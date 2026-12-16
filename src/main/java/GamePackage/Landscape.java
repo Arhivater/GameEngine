@@ -11,12 +11,14 @@ import static GamePackage.GamePrototype.*;
 class Landscape {
     static final int TILE=60;
     private static final int CHUNK=10*TILE, HALF=CHUNK/2;
-    private static final int riverX=(Crossing.RIVER+1)*TILE;
+    private final int riverX,riverCell;
+    private final int[] bridges;
     private final java.util.List<int[]> sconces=new java.util.ArrayList<>();
     private static final java.util.concurrent.ExecutorService painter=
             java.util.concurrent.Executors.newFixedThreadPool(2,r -> Thread.ofPlatform().daemon().name("Landscape").unstarted(r));
     private final java.util.concurrent.ConcurrentMap<Integer,BufferedImage> chunks=new java.util.concurrent.ConcurrentHashMap<>();
-    private final java.util.Set<Integer> pending=new java.util.HashSet<>();
+    private final java.util.Set<Integer> pending=java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final java.util.LinkedHashSet<Integer> recent=new java.util.LinkedHashSet<>();
     private final int columns,rows;
     private volatile boolean closed;
     void close() { closed=true;chunks.clear(); }
@@ -28,15 +30,19 @@ class Landscape {
     Landscape(Mission m)
     {
         keep=m.keep; camp=m.camp;
+        riverCell=m.layout==null ? Crossing.RIVER:m.layout.mid-1;
+        riverX=(riverCell+1)*TILE;
+        bridges=m.layout==null ? Crossing.bridges:m.layout.bridges;
+        int[][] roads=m.layout==null ? Crossing.roads:m.layout.paths.toArray(int[][]::new);
         scenery=java.util.List.copyOf(m.nature.PlayerEntity);
         int w=m.GameMap.width,h=m.GameMap.height;
         columns=(w*TILE+CHUNK-1)/CHUNK;rows=(h*TILE+CHUNK-1)/CHUNK;
         chart=new BufferedImage(w*3,h*3,BufferedImage.TYPE_INT_RGB);
         Graphics2D g=chart.createGraphics();
         box(g,0x423629,0,0,w*3,h*3);
-        if(w==Crossing.WIDTH && h==Crossing.HEIGHT)
+        if(m.layout!=null || w==Crossing.WIDTH && h==Crossing.HEIGHT)
         {
-            for(int[] path:Crossing.roads)
+            for(int[] path:roads)
             {
                 road.moveTo(path[0]*TILE+30,path[1]*TILE+30);
                 for(int i=2;i<path.length;i+=2)
@@ -48,18 +54,25 @@ class Landscape {
             small.setStroke(new BasicStroke(120));
             small.draw(road);
             small.dispose();
-            for(int bridge:Crossing.bridges)
+            for(int bridge:bridges)
                 for(int side:new int[]{-1,1})
                     for(int end:new int[]{bridge-1,bridge+2})
                         sconces.add(new int[]{riverX+side*93,end*TILE});
-            for(int[] path:Crossing.roads)
+            for(int[] path:roads)
                 for(int i=2;i<path.length;i+=2)
                 {
                     int x=path[i],y=path[i+1];
-                    if(Math.abs(x-Crossing.RIVER)<3 || x>=23 && x<=46 && y>=37 && y<=45) continue;
+                    if(Math.abs(x-riverCell)<3 || m.layout==null && x>=23 && x<=46 && y>=37 && y<=45) continue;
                     sconces.add(new int[]{x*TILE+77,y*TILE-28});
                 }
-            for(int[] p:new int[][]{{30,38},{34,44},{35,38},{25,44},{45,38},{44,44},{21,40},{48,35}})
+            if(m.layout!=null)
+            {
+                Skirmish a=m.layout;
+                for(int sign:new int[]{-1,1})
+                    for(int offset:new int[]{-1,1})
+                        sconces.add(new int[]{(a.west+sign*6)*TILE+30,(a.row+offset*4)*TILE+30});
+            }
+            else for(int[] p:new int[][]{{30,38},{34,44},{35,38},{25,44},{45,38},{44,44},{21,40},{48,35}})
                 sconces.add(new int[]{p[0]*TILE+48,p[1]*TILE+32});
         }
         for(int x=0;x<w;x++)
@@ -84,19 +97,23 @@ class Landscape {
             for(int i=m.cameraX/CHUNK;i<columns && i*CHUNK<m.cameraX+Game.WORLD_W;i++)
             {
                 int key=i+columns*j,ox=i*CHUNK,oy=j*CHUNK;
+                recent.remove(key);recent.add(key);
+                while(recent.size()>48) chunks.remove(recent.removeFirst());
                 BufferedImage tile=chunks.get(key);
                 if(tile!=null) g.drawImage(tile,ox,oy,null);
                 else {
                     g.drawImage(chart,ox,oy,ox+CHUNK,oy+CHUNK,i*30,j*30,i*30+30,j*30+30,null);
                     if(pending.add(key)) painter.execute(()->{
-                        if(!closed) chunks.put(key,terrain(ox,oy));
+                        try {
+                            if(!closed) chunks.put(key,terrain(ox,oy));
+                        } finally { pending.remove(key); }
                     });
                 }
             }
         firelight(g,m);
     }
 
-    boolean ready() { return chunks.size()==pending.size(); }
+    boolean ready() { return pending.isEmpty(); }
 
     // Layer low-frequency patches with clusters of individual stones and blades.
     private static double noise(int x, int y, int scale)
@@ -225,7 +242,7 @@ class Landscape {
                 box(g,0x886b57,u-6,y-7,7,2);
             }
 
-        for(int bridge:Crossing.bridges)
+        for(int bridge:bridges)
         {
             int y=(bridge-1)*TILE,h=TILE*3;
             if(y>oy+CHUNK+50 || y+h<oy-50) continue;
@@ -347,8 +364,8 @@ class Landscape {
             int side=p[0]<riverX ? 1:-1;
             for(int i=0;i<18;i++)
             {
-                int v=p[1]+(m.GameMap.water[Crossing.RIVER][p[1]/TILE-1] ? -1:1)*(12+i*4);
-                if(!m.GameMap.water[Crossing.RIVER][v/TILE]) continue;
+                int v=p[1]+(m.GameMap.water[riverCell][p[1]/TILE-1] ? -1:1)*(12+i*4);
+                if(!m.GameMap.water[riverCell][v/TILE]) continue;
                 int u=riverX-side*(44-i/2)+(int)(8*Math.sin(m.tick*.18+i*7));
                 int alpha=(19-i)*7;
                 box(g,(alpha<<24)|0xff993a,u-9,v,12+i*11%17,2);
@@ -357,12 +374,12 @@ class Landscape {
         for(GameEntity e:new GameEntity[]{m.keep,m.camp})
             if(m.world.visible(e)) flag(g,e.centerX()*30,e.centerY()*30-161,e==m.keep ? BLUE:RED,m.tick);
         if(m.active()==m.keep) flag(g,m.rallyX*TILE+30,m.rallyY*TILE-12,GREEN,m.tick);
-        for(int i=0;i<Crossing.caches.length;i++)
+        for(int i=0;i<m.caches().length;i++)
         {
             if((m.supplies&(1<<i))!=0) continue;
-            int[] p=Crossing.caches[i];
+            int[] p=m.caches()[i];
             int x=p[0]*TILE+30,y=p[1]*TILE+40;
-            if(!g.hitClip(x-60,y-60,120,120)) continue;
+            if(!m.map().visible(0,p[0],p[1]) || !g.hitClip(x-60,y-60,120,120)) continue;
             light(g,0xa9ffad30,x,y-18,54);
             supplies(g,x,y);
             diamond(g,GOLD,x,y-38+Math.sin(m.tick*.11)*3,6);
@@ -371,7 +388,7 @@ class Landscape {
         for(int i=0;i<m.GameMap.height*3;i++)
         {
             int y=(i*163+m.tick*2)%(m.GameMap.height*TILE),x=riverX-47+i*43%84;
-            if(m.GameMap.water[Crossing.RIVER][y/TILE]) box(g,0x7982979e,x,y,4+i%12,2);
+            if(m.GameMap.water[riverCell][y/TILE]) box(g,0x7982979e,x,y,4+i%12,2);
         }
     }
 

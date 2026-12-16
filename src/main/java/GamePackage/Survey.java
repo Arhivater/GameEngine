@@ -39,7 +39,7 @@ class Survey {
                         if(f==Map.LOOSE)
                             for(int j=0;j<4;j++) line(g,0xcca150,3,u+10+j*10,v+15,u+16+j*10,v+43);
                         if(f==Map.NARROW) for(int j:new int[]{0,48}) PixelArt.blocks(g,u+j,v,12,60,8,0x74605c);
-                        if(y==34 && x>=38 && x<=42)
+                        if(y==m.galleryY() && Math.abs(x-m.galleryX())<=2)
                         {
                             box(g,0x0b253a,u,v,60,60);
                             for(int j=0;j<6;j++)
@@ -59,7 +59,7 @@ class Survey {
                                 box(g,0xb87947,u,v+j,60,2);
                             }
                         }
-                        if(x==40 && y==30) title(g,"Руины перволюдей",u+30,v,15,GOLD);
+                        if(x==m.galleryX() && y==m.vaultY()) title(g,"Руины перволюдей",u+30,v,15,GOLD);
                     }
                 }
                 else {

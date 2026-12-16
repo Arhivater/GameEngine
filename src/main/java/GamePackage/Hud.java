@@ -488,10 +488,10 @@ class Hud {
         gg.drawImage(view.ground.chart,0,0,mini.width,mini.height,null);
         Survey.chart(gg,m,mini.width,mini.height);
         double sx=mini.width/(double)m.GameMap.width,sy=mini.height/(double)m.GameMap.height;
-        for(int i=0;i<Crossing.caches.length;i++)
+        for(int i=0;i<m.caches().length;i++)
         {
             if((m.supplies&(1<<i))!=0) continue;
-            int[] p=Crossing.caches[i];
+            int[] p=m.caches()[i];
             if(m.world.layer==0 && m.map().known(0,p[0],p[1])) diamond(gg,GOLD,(p[0]+.5)*sx,(p[1]+.5)*sy,4);
         }
         GameEntity objective=m.stage==3 ? m.camp:m.keep;
@@ -513,7 +513,7 @@ class Hud {
             }
         if(m.world.layer==0)
         {
-            if(!m.world.visible(m.camp)) { frame(gg,GOLD,(int)(49*sx),(int)(30*sy),(int)(7*sx),(int)(7*sy)); }
+            if(!m.world.visible(m.camp)) { frame(gg,GOLD,(int)((m.camp.x-2)*sx),(int)((m.camp.y-2)*sy),(int)(7*sx),(int)(7*sy)); }
             for(Sites.Deposit d:m.sites.deposits) if((d.known&1)!=0) diamond(gg,GOLD,(d.x+1)*sx,(d.y+1)*sy,4);
         }
         if(m.active()==m.keep && m.world.layer==0) diamond(gg,GREEN,(m.rallyX+.5)*sx,(m.rallyY+.5)*sy,4);

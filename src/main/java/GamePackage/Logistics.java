@@ -14,6 +14,7 @@ class Logistics {
     Logistics(Mission m)
     {
         this.m=m;
+        relicX=m.galleryX();relicY=m.vaultY();
         tested=new byte[m.GameMap.width*m.GameMap.height];
     }
 
@@ -110,7 +111,12 @@ class Logistics {
 
     private boolean exit(int x,int y)
     {
-        return x==48 && y==32 && !m.GameMap.solid(x,y) && m.world.gateAt(x,y)==null;
+        boolean site=m.layout==null ? x==48 && y==32:x==m.layout.right+4 && y==m.layout.hall;
+        if(!site || m.GameMap.solid(x,y) || m.world.gateAt(x,y)!=null) return false;
+        for(Player pl:new Player[]{m.TheHuman,m.enemy})
+            for(GameEntity b:pl.PlayerEntity)
+                if(!b.mobile() && b.location.depth==0 && b.distanceFrom(x,y)<=1) return false;
+        return true;
     }
 
     private int cost(Mission.Command cmd)

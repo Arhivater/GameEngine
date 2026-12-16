@@ -12,6 +12,16 @@ class Mission {
     static final GamePrototype[] Recruits={Worker,Guard,Archer};
 
     final Map GameMap;
+    final Skirmish layout;
+    int[][] caches() { return layout==null ? Crossing.caches:layout.caches; }
+    int galleryX() { return layout==null ? 40:layout.mid; }
+    int galleryY() { return layout==null ? 34:layout.hall; }
+    int vaultY() { return layout==null ? 30:layout.ruins; }
+    Mission restart()
+    {
+        if(layout!=null) return Skirmish.start(layout.size,layout.seed,faction,rival);
+        return trial ? Trials.start(faction,rival):new Mission();
+    }
     final Frontier world;
     final Sites sites;
     final Logistics logistics;
@@ -46,6 +56,7 @@ class Mission {
 
     Mission(boolean populate)
     {
+        layout=null;
         GameMap=new Map(Crossing.WIDTH,Crossing.HEIGHT);
         Crossing.river(GameMap);
         world=new Frontier(this);
@@ -56,7 +67,17 @@ class Mission {
 
     Mission(int width, int height)
     {
+        layout=null;
         GameMap=new Map(width,height);
+        world=new Frontier(this);
+        sites=new Sites(this);
+        logistics=new Logistics(this);
+    }
+
+    Mission(Skirmish plan)
+    {
+        layout=plan;
+        GameMap=new Map(plan.size,plan.size);
         world=new Frontier(this);
         sites=new Sites(this);
         logistics=new Logistics(this);
@@ -114,12 +135,12 @@ class Mission {
         for(int i=selected.size()-1;i>=0;i--)
             if(!selected.get(i).alive()) remove(selected.get(i));
         if(inspected!=null && !inspected.alive()) inspected=null;
-        if(GameMap.width==Crossing.WIDTH) collectSupplies();
+        if(layout!=null || GameMap.width==Crossing.WIDTH) collectSupplies();
         world.survey();
         sites.step();
         lost=!keep.alive();
         won=!lost && !camp.alive();
-        if(!won && !lost)
+        if(!won && !lost && !trial)
         {
             boolean raiders=enemy.PlayerEntity.stream().anyMatch(e -> e.wave==1);
             int next=wave==0 || raiders ? 0 : delivered!=3 ? 1 : recruited==0 ? 2 : 3;
@@ -137,10 +158,10 @@ class Mission {
 
     private void collectSupplies()
     {
-        for(int i=0;i<Crossing.caches.length;i++)
+        for(int i=0;i<caches().length;i++)
         {
             if((supplies&(1<<i))!=0) continue;
-            int[] p=Crossing.caches[i];
+            int[] p=caches()[i];
             for(GameEntity e:TheHuman.PlayerEntity)
                 if(e.location==GameMap && e.mobile() && e.distanceFrom(p[0],p[1])<=1)
                 {
@@ -156,6 +177,7 @@ class Mission {
 
     String objective()
     {
+        if(layout!=null) return Rules.factions[faction]+"  /  "+Rules.factions[rival]+"   •   "+seconds(nextWave-tick)+" с";
         if(trial) return "Испытание  •  "+Rules.factions[faction]+" / "+Rules.factions[rival];
         return switch(stage) {
             case 0 -> wave==0 ? "Удержите заставу. До натиска "+seconds(nextWave-tick)+" с"
@@ -243,12 +265,14 @@ class Mission {
         nextWave=tick+INTERVAL;
         for(int i=0;i<Math.min(3+wave,7);++i)
         {
-            int[] p=freeSpace(Crossing.RIVER+6+i/3,Crossing.MAIN-1+i%3,null,false);
+            int[] p=layout==null ? freeSpace(Crossing.RIVER+6+i/3,Crossing.MAIN-1+i%3,null,false)
+                    :freeSpace(layout.east-5-i/3,layout.row-1+i%3,null,false);
             if(p==null) break;
             GameEntity raider=spawn(trial ? i==0 ? Archer:i==1 ? Guard:Grunt:Grunt,GameMap,enemy,p[0],p[1],0);
             raider.wave=wave;
             raider.target=keep;
         }
+        if(trial) { say("Противник собирает отряд. Защитите заставу.",4);return; }
         say(wave==1 ? "Торн  •  За мной! Наши стада не переживут ещё день без воды."
                     : "Ива  •  Снова пыль на дороге. К заставе!",6);
     }

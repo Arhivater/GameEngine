@@ -19,6 +19,15 @@ class Sites {
     Sites(Mission m)
     {
         this.m=m;
+        if(m.layout!=null)
+        {
+            for(int i=0;i<m.layout.deposits.length;i++)
+            {
+                int[] p=m.layout.deposits[i];
+                deposits.add(new Deposit(p[0],p[1],i<2 ? 2400:i==6 ? 7200:4800));
+            }
+            return;
+        }
         if(m.GameMap.width<70) return;
         for(int i=0;i<positions.length;i++)
         {

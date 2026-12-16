@@ -25,6 +25,7 @@ class Frontier {
         cave=new Map(s.width,s.height);
         cave.depth=1;
         s.world=cave.world=this;
+        if(m.layout!=null) { m.layout.terrain(this);return; }
         if(s.width<60 || s.height<60) return;
         for(int x=0;x<s.width;x++)
             for(int y=0;y<s.height;y++)

@@ -211,7 +211,7 @@ public class Game extends JFrame {
         else if(controls.is("type",stroke)) mission.cycleType();
         else if(controls.is("home",stroke)) center(mission.keep);
         else if(controls.is("layer",stroke)) layer();
-        else if(controls.is("end",stroke)) { mission.world.switchTo(0); center(52*TILE,33*TILE); }
+        else if(controls.is("end",stroke)) { mission.world.switchTo(0); center((mission.camp.x+1)*TILE,(mission.camp.y+1)*TILE); }
         else if(controls.is("alert",stroke))
         {
             mission.world.switchTo(mission.world.lastLayer);

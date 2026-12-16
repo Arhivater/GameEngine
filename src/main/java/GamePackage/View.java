@@ -24,6 +24,63 @@ class View extends JPanel {
     Landscape ground;
     final Hud hud=new Hud(this);
     int menuTick;
+    int matchSize=128,matchSeed=1627;
+
+    private void enterCode()
+    {
+        String input=JOptionPane.showInputDialog(game,"Введите целое число для повторения карты",String.valueOf(matchSeed));
+        if(input==null) return;
+        try { matchSeed=Integer.parseInt(input.trim());game.notice=""; }
+        catch(NumberFormatException ex) { game.notice="Нужен целочисленный код от −2147483648 до 2147483647."; }
+        game.keys.clear();
+    }
+
+    private void trials(Graphics2D g)
+    {
+        panel(g,145,35,990,650);
+        title(g,"Испытания фракций",640,101,39,PAPER);
+        ornament(g,640,122,141);
+        int[] sizes={80,112,128};
+        for(int i=0;i<3;i++)
+        {
+            int size=sizes[i];
+            String caption=switch(size) { case 80 -> "Авторская   80×80"; case 112 -> "Стычка   112×112";default -> "Стычка   128×128";};
+            button(g,caption,189+i*306,148,290,48,size==matchSize,()->{matchSize=size;game.notice="";});
+        }
+        if(matchSize==80)
+            text(g,"Знакомые мосты и руины «Переправы»  •  Старт с дополнительными припасами",640,248,17,MUTE,true,false);
+        else {
+            label(g,"Код карты",195,246,18,GOLD);
+            button(g,String.valueOf(matchSeed),317,213,218,46,false,this::enterCode);
+            button(g,"Новый код",552,213,167,46,false,()->{
+                matchSeed=java.util.concurrent.ThreadLocalRandom.current().nextInt(100000,1000000);
+                game.notice="";
+            });
+            label(g,"Щёлкните по коду для ввода",747,243,16,MUTE);
+        }
+        line(g,0x765435,1,190,281,1089,281);
+        label(g,"Ваша сторона",192,314,17,GOLD);
+        label(g,"Выберите соперника",525,314,17,GOLD);
+        for(int side=0;side<3;side++)
+        {
+            int y=333+side*83,player=side;
+            GamePrototype t=new GamePrototype[]{Captain,Scout,Chief}[side];
+            g.drawImage(sprites.portrait(t,0),193,y-2,64,64,null);
+            bevel(g,192,y-3,66,66,BRASS);
+            label(g,Rules.factions[side],278,y+23,21,PAPER);
+            label(g,Trials.specialist(side).name+"  •  "+Rules.transport[side+1],278,y+50,15,MUTE);
+            for(int j=1;j<=2;j++)
+            {
+                int rival=(side+j)%3;
+                button(g,"против  "+Rules.factions[rival],525+290*(j-1),y+3,273,54,false,
+                        ()->game.startMission(matchSize==80 ? Trials.start(player,rival):
+                                Skirmish.start(matchSize,matchSeed,player,rival)));
+            }
+        }
+        text(g,game.notice.isEmpty() ? "Сохраните свою заставу и разрушьте лагерь за рекой. Тесирит даст доступ к элите.":game.notice,
+                640,597,16,game.notice.isEmpty() ? MUTE:RED,true,false);
+        button(g,"Назад",499,616,282,45,false,game::menu);
+    }
     Point drag,mouse=new Point(-1,-1);
     boolean shift,scrolling;
     record Button(Rectangle bounds, Runnable action) {}
@@ -201,22 +258,7 @@ class View extends JPanel {
                 }
                 if(!game.notice.isEmpty()) text(g,game.notice,315,682,15,GOLD,true,false);
             }
-            case TRIAL -> {
-                panel(g,186,66,908,592);
-                title(g,"Испытания фракций",640,142,38,GOLD);
-                text(g,"Авторская карта   •   выберите свою сторону и противника",640,191,18,PAPER,true,false);
-                for(int i=0;i<3;i++)
-                {
-                    int y=239+i*96,side=i;
-                    label(g,Rules.factions[i],223,y+33,20,GOLD);
-                    for(int j=1;j<=2;j++)
-                    {
-                        int rival=(side+j)%3;
-                        button(g,"против  "+Rules.factions[rival],436+302*(j-1),y,288,52,false,()->game.startMission(Trials.start(side,rival)));
-                    }
-                }
-                button(g,"Назад",498,551,284,52,true,game::menu);
-            }
+            case TRIAL -> trials(g);
             case BRIEFING -> briefing(g);
             case SETTINGS -> {
                 panel(g,380,142,520,436);
@@ -230,7 +272,9 @@ class View extends JPanel {
             case PAUSE -> {
                 panel(g,383,101,514,518);
                 title(g,"Пауза",640,182,40,PAPER);
-                ornament(g,640,210,120);
+                Skirmish plan=game.mission.layout;
+                if(plan==null) ornament(g,640,210,120);
+                else text(g,"Стычка "+plan.size+"×"+plan.size+"    •    Код карты "+plan.seed,640,218,16,GOLD,true,false);
                 button(g,"Продолжить",470,250,340,52,true,()->game.showScreen(PLAY));
                 button(g,"Сохранить",470,317,340,52,false,game::save);
                 button(g,"Справка",470,384,340,52,false,()->game.showScreen(HELP));
@@ -272,7 +316,7 @@ class View extends JPanel {
                         "Застава пала. Торн провёл стада к воде.",640,330,21,PAPER,true,true);
                 text(g,won ? "Ива вывела стада на нижний берег. Повозки снова идут через мост.":
                         "Рада отводит людей. В следующий раз встретьте отряд у моста.",640,380,17,MUTE,true,false);
-                button(g,"Заново",328,464,294,54,true,()->game.startMission(game.mission.trial ? Trials.start(game.mission.faction,game.mission.rival):new Mission()));
+                button(g,"Заново",328,464,294,54,true,()->game.startMission(game.mission.restart()));
                 button(g,"В главное меню",658,464,294,54,false,game::menu);
             }
         }
@@ -349,12 +393,18 @@ class View extends JPanel {
             tag(map,x,y+92,e.origin.name,e==m.keep ? PAPER:0xff9f78);
             bar(map,x-61,y+100,122,e);
         }
-        if(m.world.layer==0 && m.GameMap.known(0,25,39)) tag(map,25*TILE,40*TILE-9,"Золото",GOLD);
-        if(m.world.layer==0 && m.GameMap.known(0,25,44)) tag(map,25*TILE,45*TILE-10,"Дерево",0xbce99e);
-        for(int i=0;i<Crossing.caches.length;i++)
-            if(m.world.layer==0 && (m.supplies&(1<<i))==0 && m.map().visible(0,Crossing.caches[i][0],Crossing.caches[i][1]))
+        if(m.world.layer==0)
+        {
+            Sites.Deposit start=m.sites.deposits.get(0);
+            if((start.known&1)!=0 && start.gold>0 && m.GameMap.remembered(m.GameMap.index(start.x,start.y))==null)
+                tag(map,(start.x+1)*TILE,(start.y+2)*TILE-9,"Золото",GOLD);
+            int treeX=m.layout==null ? 25:m.layout.west-4,treeY=m.layout==null ? 45:m.layout.row+4;
+            if(m.GameMap.known(0,treeX,treeY-1)) tag(map,treeX*TILE,treeY*TILE-10,"Дерево",0xbce99e);
+        }
+        for(int i=0;i<m.caches().length;i++)
+            if(m.world.layer==0 && (m.supplies&(1<<i))==0 && m.map().visible(0,m.caches()[i][0],m.caches()[i][1]))
             {
-                int[] p=Crossing.caches[i];
+                int[] p=m.caches()[i];
                 tag(map,p[0]*TILE+30,p[1]*TILE+62,"Припасы",GOLD);
             }
         List<GameEntity> units=new ArrayList<>(m.TheHuman.PlayerEntity);

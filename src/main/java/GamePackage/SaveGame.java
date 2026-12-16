@@ -9,13 +9,14 @@ import java.util.zip.CRC32;
 import static GamePackage.GamePrototype.*;
 
 class SaveGame {
-    static final int MAGIC=0x54455349, VERSION=3;
-    final Path directory,slot,legacy;
+    static final int MAGIC=0x54455349, VERSION=4;
+    final Path directory,slot,legacy,previous;
 
     SaveGame(Path directory)
     {
         this.directory=directory;
-        slot=directory.resolve("crossing-v3.sav");
+        previous=directory.resolve("crossing-v3.sav");
+        slot=directory.resolve("crossing-v4.sav");
         legacy=directory.resolve("mission.sav");
     }
 
@@ -38,7 +39,7 @@ class SaveGame {
 
     boolean legacyOnly()
     {
-        return !Files.exists(slot) && (Files.exists(legacy) || Files.exists(directory.resolve("crossing-v2.sav")));
+        return !Files.exists(slot) && !Files.exists(previous) && (Files.exists(legacy) || Files.exists(directory.resolve("crossing-v2.sav")));
     }
 
     boolean fullScreen()
@@ -73,7 +74,8 @@ class SaveGame {
         ByteArrayOutputStream data=new ByteArrayOutputStream();
         try(DataOutputStream out=new DataOutputStream(data))
         {
-            for(int n:new int[]{MAGIC,VERSION,Rules.GEOMETRY,m.nextId,m.GameMap.width,m.GameMap.height,
+            for(int n:new int[]{MAGIC,VERSION,Rules.GEOMETRY,
+                    m.layout==null ? 0:Skirmish.GENERATION,m.layout==null ? 0:m.layout.seed,m.nextId,m.GameMap.width,m.GameMap.height,
                     m.rallyX,m.rallyY,m.supplies,m.tick,m.wave,m.nextWave,m.training,m.delivered,
                     m.recruited,m.stage,m.cameraX,m.cameraY,m.TheHuman.Gold,m.TheHuman.Wood})
                 out.writeInt(n);
@@ -171,8 +173,9 @@ class SaveGame {
 
     Mission load() throws IOException
     {
-        if(Files.size(slot)>2000000) throw new IOException();
-        return decode(Files.readAllBytes(slot));
+        Path source=Files.exists(slot) || !Files.exists(previous) ? slot:previous;
+        if(Files.size(source)>2000000) throw new IOException();
+        return decode(Files.readAllBytes(source));
     }
 
     private static int read(DataInputStream in, int min, int max) throws IOException
@@ -187,15 +190,17 @@ class SaveGame {
         try(DataInputStream in=new DataInputStream(new ByteArrayInputStream(bytes)))
         {
             if(bytes.length<16 || java.nio.ByteBuffer.wrap(bytes).getLong(bytes.length-8)!=checksum(bytes,bytes.length-8)
-                    || in.readInt()!=MAGIC || in.readInt()!=VERSION) throw new IOException();
-            Mission m=new Mission(false);
-            if(in.readInt()!=Rules.GEOMETRY) throw new IOException();
-            int nextId=in.readInt();
-            int width=m.GameMap.width,height=m.GameMap.height;
-            if(in.readInt()!=width || in.readInt()!=height) throw new IOException();
+                    || in.readInt()!=MAGIC) throw new IOException();
+            int version=read(in,3,VERSION);
+            if(in.readInt()!=(version==3 ? 3:Rules.GEOMETRY)) throw new IOException();
+            int generator=version==3 ? 0:read(in,0,Skirmish.GENERATION);
+            int seed=version==3 ? 0:in.readInt();
+            int nextId=in.readInt(),width=in.readInt(),height=in.readInt();
+            if(width!=height || generator==0 && width!=Crossing.WIDTH) throw new IOException();
+            Mission m=generator==0 ? new Mission(false):new Mission(new Skirmish(width,seed));
             m.rallyX=read(in,0,width-1);
             m.rallyY=read(in,0,height-1);
-            m.supplies=read(in,0,(1<<Crossing.caches.length)-1);
+            m.supplies=read(in,0,(1<<m.caches().length)-1);
             m.tick=read(in,0,Integer.MAX_VALUE-Mission.INTERVAL);
             m.wave=read(in,0,m.tick);
             m.nextWave=read(in,m.tick+1,m.tick+Mission.INTERVAL);
