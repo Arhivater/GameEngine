@@ -13,7 +13,7 @@ import static GamePackage.Landscape.TILE;
 import static GamePackage.Mission.Command.*;
 
 public class Game extends JFrame {
-    enum Screen { MENU, BRIEFING, SETTINGS, PLAY, PAUSE, HELP, VICTORY, DEFEAT }
+    enum Screen { MENU, BRIEFING, SETTINGS, TRIAL, PLAY, PAUSE, HELP, VICTORY, DEFEAT }
     static final int WIDTH=1920, HEIGHT=1080, TOP=72, BOTTOM=828;
     static final double ZOOM=1.2;
     static final int WORLD_W=(int)(WIDTH/ZOOM),WORLD_H=(int)((BOTTOM-TOP)/ZOOM);

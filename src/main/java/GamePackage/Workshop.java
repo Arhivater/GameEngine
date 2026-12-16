@@ -34,23 +34,74 @@ class Workshop {
         }
         else if(e.origin.building==Building.FOOD)
         {
-            box(g,0x5f3226,x+6,y+6,w-12,h-12);
-            for(int j=14;j<h-9;j+=12)
+            int side=e.location.world.m.battle.side(e);
+            if(side==1)
             {
-                line(g,0x332021,5,x+10,y+j,x+w-12,y+j);
-                for(int i=14;i<w-10;i+=8)
+                box(g,0x343b1e,x+6,y+6,w-12,h-12);
+                for(int i=0;i<3;i++)
                 {
-                    if(phase==0 || phase==3 && i<w/2) continue;
-                    line(g,phase==1 ? 0x87a845:GOLD,3,x+i,y+j,x+i+2,y+j-8);
+                    int u=x+(2*i+1)*w/6;
+                    line(g,0x662d20,9,u,cy+32,u,cy-15);
+                    oval(g,0x193720,u,cy-16,32,31);
+                    oval(g,0x558041,u-6,cy-21,24,21);
+                    for(int j=0;j<phase*4;j++) diamond(g,phase==1 ? PAPER:0xef5034,
+                            u-18+j*17%36,cy-32+j*13%34,4);
+                }
+                line(g,BRASS,6,cx-18,cy+40,cx,cy+16);line(g,BRASS,6,cx,cy+16,cx+18,cy+40);
+            }
+            else if(side==2)
+            {
+                box(g,0x703421,x+4,y+6,w-8,h-12);
+                for(int i=8;i<w-8;i+=12) for(int j:new int[]{y+12,y+h-14})
+                    box(g,BRASS,x+i,j-14,6,25);
+                poly(g,0xae4c21,x+6,y+47,cx,y-30,x+w-6,y+47);
+                for(int i=0;i<5;i++)
+                {
+                    int u=x+18+((i*33+phase*13)%(w-38)),v=cy+12+i%2*20;
+                    oval(g,0x311e26,u,v+3,14,9);
+                    oval(g,0xdd8a67,u,v,13,8);
+                    oval(g,0xffac89,u+11,v,6,5);
+                    box(g,INK,u+10,v-2,2,2);
                 }
             }
-            Landscape.tower(g,cx,cy+16,48,40);
-            for(int i=0;i<phase;i++) box(g,0xe1a044,cx+32+10*i,cy,8,18);
+            else {
+                box(g,0x5f3226,x+6,y+6,w-12,h-12);
+                for(int j=14;j<h-9;j+=12)
+                {
+                    line(g,0x332021,5,x+10,y+j,x+w-12,y+j);
+                    for(int i=14;i<w-10;i+=8)
+                    {
+                        if(phase==0 || phase==3 && i<w/2) continue;
+                        line(g,phase==1 ? 0x87a845:GOLD,3,x+i,y+j,x+i+2,y+j-8);
+                    }
+                }
+                Landscape.tower(g,cx,cy+16,48,40);
+                for(int i=0;i<phase;i++) box(g,0xe1a044,cx+32+10*i,cy,8,18);
+            }
         }
         else if(e.origin==Lamp) PixelArt.torch(g,cx,cy,tick,1);
         else {
             int height=e.origin==Tower ? 115:e.origin==Shrine ? 94:62;
-            Landscape.tower(g,cx,cy+36,Math.min(w-22,100),height);
+            int side=e.location.world.m.battle.side(e);
+            if(side==1)
+            {
+                Landscape.iconTree(g,cx,cy+41,height+65);
+                for(int sign:new int[]{-1,1})
+                {
+                    line(g,0x5f3522,14,cx+sign*38,cy+35,cx,cy-height);
+                    line(g,0x93bf64,4,cx+sign*38,cy+35,cx,cy-height);
+                    diamond(g,GOLD,cx+sign*24,cy-41+phase,7);
+                }
+            }
+            else if(side==2)
+            {
+                for(int d:new int[]{-1,1}) line(g,BRASS,9,cx+d*42,cy+15,cx-d*18,cy-height-21);
+                poly(g,0xaa4324,x+5,cy+23,cx,cy-height,x+w-5,cy+23);
+                poly(g,0xea8043,x+15,cy+13,cx,cy-height,cx-16,cy+13);
+                poly(g,INK,cx-16,cy+23,cx,cy-height/2,cx+16,cy+23);
+                line(g,GOLD,4,x+13,cy+5,x+w-13,cy+5);
+            }
+            else Landscape.tower(g,cx,cy+36,Math.min(w-22,100),height);
             if(e.origin==Shrine)
             {
                 for(int s:new int[]{-1,1})
@@ -82,7 +133,7 @@ class Workshop {
         Logistics l=m.logistics;
         if(l.freeRelic() && m.world.layer==l.depth && m.map().visible(0,l.relicX,l.relicY))
             crystal(g,l.relicX*TILE+30,l.relicY*TILE+22);
-        if(l.altar!=null && m.world.visible(l.altar)) crystal(g,l.altar.centerX()*30,l.altar.centerY()*30-143);
+
         if(m.world.layer==0)
             for(Sites.Deposit d:m.sites.deposits)
                 if((d.known&1)!=0 && d.gold>0 && m.GameMap.objects[0][m.GameMap.index(d.x,d.y)]==0)
@@ -96,6 +147,19 @@ class Workshop {
                 if(!e.mobile() && e!=m.keep && e!=m.camp && m.world.visible(e) &&
                         g.hitClip(e.x*TILE-50,e.y*TILE-150,400,400))
                     structure(g,e,m.tick);
+        if(l.altar!=null && m.world.visible(l.altar)) crystal(g,l.altar.centerX()*30,l.altar.centerY()*30-143);
+        if(l.carrier!=null && m.world.visible(l.carrier) && l.carrier.workTime>0 &&
+                l.carrier.order!=null && l.carrier.order.command()==Mission.Command.INSTALL)
+        {
+            GameEntity e=l.carrier.order.target();
+            double a=1-l.carrier.workTime/60.;
+            int x=(int)(View.x(l.carrier)*(1-a)+e.centerX()*30*a);
+            int y=(int)(View.y(l.carrier)*(1-a)+(e.centerY()*30-143)*a);
+            for(int sign:new int[]{-1,1})
+                line(g,m.faction==1 ? GREEN:m.faction==2 ? RED:BRASS,5,e.centerX()*30+sign*64,
+                        e.centerY()*30-32,x+sign*10,y);
+            crystal(g,x,y);
+        }
     }
 
     static void crystal(Graphics2D g,int x,int y)

@@ -60,7 +60,7 @@ public class GamePrototype {
     static final GamePrototype Grunt=new TagrGuard();
     static final GamePrototype Chief=new GamePrototype(Race.Tagr,"Торн",230,1,1,0,0,22,1,8);
     // Exercised on an isolated map only.
-    static final GamePrototype Flyer=new GamePrototype(Race.Tagr,"Крылатый разведчик",60,1,1,0,0,0,0,6);
+    static final GamePrototype Flyer=new GamePrototype(Race.Divnye,"Дозорный",60,1,1,45,20,0,0,6);
     static final GamePrototype Shaft=new GamePrototype(Race.Human,"Рудник",300,2,2,0,30,0,0,0);
     static final GamePrototype Field=new GamePrototype(Race.Human,"Поле",230,4,2,30,35,0,0,0);
     static final GamePrototype Tower=new GamePrototype(Race.Human,"Башня",360,2,2,60,55,17,5,0);
@@ -69,10 +69,12 @@ public class GamePrototype {
     static final GamePrototype Lamp=new GamePrototype(Race.Human,"Светильник",45,1,1,0,10,0,0,0);
     static final GamePrototype Priest=new GamePrototype(Race.Human,"Жрица Лейф",115,1,1,50,25,14,4,7);
     static final GamePrototype Warden=new GamePrototype(Race.Human,"Хранитель",260,1,1,100,60,24,2,7);
-    static final GamePrototype[] Types={Keep,Camp,Mine,Pine,Rock,Worker,Guard,Archer,Captain,Scout,Grunt,Chief,Flyer,Shaft,Field,Tower,Shop,Shrine,Lamp,Priest,Warden};
+    static final GamePrototype Sapper=new GamePrototype(Race.Human,"Сапёр",110,1,1,35,20,10,1,7);
+    static final GamePrototype Rider=new GamePrototype(Race.Tagr,"Всадник",160,1,1,55,25,17,1,4);
+    static final GamePrototype[] Types={Keep,Camp,Mine,Pine,Rock,Worker,Guard,Archer,Captain,Scout,Grunt,Chief,Flyer,Shaft,Field,Tower,Shop,Shrine,Lamp,Priest,Warden,Sapper,Rider};
 
     static final String[] ids={"outpost","camp","ore","pine","rock","worker","guard","archer",
-            "rada","iva","tagr","thorn","flyer","shaft","field","tower","shop","shrine","lamp","priest","warden"};
+            "rada","iva","tagr","thorn","flyer","shaft","field","tower","shop","shrine","lamp","priest","warden","sapper","rider"};
 
     String id() { return ids[java.util.Arrays.asList(Types).indexOf(this)]; }
 
@@ -158,7 +160,7 @@ class GameEntity {
             }
         HitPoints=origin.HitPointsMax;
         abilities.addAll(origin.abilities);
-        if(origin==GamePrototype.Worker)
+        if(origin==GamePrototype.Worker || origin==GamePrototype.Sapper)
         {
             abilities.add(new GoldPicker());
             abilities.add(new WoodPicker());
@@ -170,7 +172,7 @@ class GameEntity {
 
     boolean mobile() { return origin.ticksToMove>0; }
     boolean alive() { return HitPoints>0; }
-    boolean worker() { return origin==GamePrototype.Worker; }
+    boolean worker() { return origin==GamePrototype.Worker || origin==GamePrototype.Sapper; }
     int centerX() { return x*2+width(); }
     int centerY() { return y*2+height(); }
 

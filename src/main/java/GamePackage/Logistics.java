@@ -169,7 +169,7 @@ class Logistics {
                 return true;
             }
             e.owner.Wood-=cost(cmd);
-            e.workTime=switch(cmd) { case INSTALL -> 60;case DIG -> m.faction==2 ? 18:36;default -> 16; };
+            e.workTime=switch(cmd) { case INSTALL -> 60;case DIG -> m.faction==2 ? 18:36;case SHORE -> e.origin==Sapper ? 6:16;default -> 16; };
             e.facing=GameEntity.direction(x-e.x,y-e.y);
         }
         if(--e.workTime>0) return true;
@@ -220,6 +220,7 @@ class Logistics {
     void write(DataOutputStream out,List<GameEntity> all) throws IOException
     {
         for(int n:new int[]{m.faction,relicX,relicY,depth,dug,all.indexOf(carrier),all.indexOf(altar),all.indexOf(elite)}) out.writeInt(n);
+        out.writeBoolean(m.trial);out.writeInt(m.rival);
         out.writeBoolean(research);
         out.write(tested);
     }
@@ -231,6 +232,7 @@ class Logistics {
         if(a>=0) carrier=all.get(a);
         if(b>=0) altar=all.get(b);
         if(c>=0) elite=all.get(c);
+        m.trial=in.readBoolean();m.rival=in.readInt();
         research=in.readBoolean();
         in.readFully(tested);
     }

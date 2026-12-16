@@ -42,16 +42,18 @@ class Hud {
                                 m.queue.size()>=4 ? "Очередь заполнена":
                                 m.sites.used()+m.sites.reserved()+Rules.cost(t)>m.sites.cap() ? "Отряд полон":
                                 m.TheHuman.Gold<t.GoldCost ? "Мало золота":m.TheHuman.Wood<t.WoodCost ? "Мало дерева":"";
-                        slots.add(new Slot(i,"ZCV".charAt(i),t.name,cost,reason,null,t));
+                        slots.add(new Slot(i,"ZCV".charAt(i),m.name(t),cost,reason,null,t));
                     }
+                    GamePrototype extra=Trials.specialist(m.faction);
+                    slots.add(new Slot(2+3,'E',extra.name,extra.GoldCost+" зол. "+extra.WoodCost+" дер.","",null,extra));
                     slots.add(new Slot(4,'J',"Методика","40 зол.",m.logistics.research ? "Изучено":"",LEARN,null));
                     slots.add(new Slot(3,'T',"Точка сбора","ПКМ по земле","",RALLY,null));
                 }
                 case SHRINE -> {
-                    slots.add(new Slot(0,'Z',Priest.name,"50 зол. 25 дер.","",null,Priest));
+                    slots.add(new Slot(0,'Z',m.name(Priest),"50 зол. 25 дер.","",null,Priest));
                     String reason=m.logistics.altar!=e ? "Нужен тесирит":
                             m.logistics.elite!=null || m.queue.contains(Warden) ? "Элита уже есть":"";
-                    slots.add(new Slot(1,'C',Warden.name,"100 зол. 60 дер.",reason,null,Warden));
+                    slots.add(new Slot(1,'C',m.name(Warden),"100 зол. 60 дер.",reason,null,Warden));
                 }
                 default -> { /* Passive functions are displayed in the info pane. */ }
             }
@@ -78,7 +80,7 @@ class Hud {
             for(int i=0;i<types.length;i++)
             {
                 GamePrototype t=types[i];
-                slots.add(new Slot(i,"ZCVFT".charAt(i),t.name,t.GoldCost+" зол.  "+t.WoodCost+" дер.","",BUILD,t));
+                slots.add(new Slot(i,"ZCVFT".charAt(i),m.name(t),t.GoldCost+" зол.  "+t.WoodCost+" дер.","",BUILD,t));
             }
             return slots;
         }
@@ -100,9 +102,9 @@ class Hud {
         }
         if(fighters && !workers && m.battle.side(e)!=2)
             slots.add(new Slot(5,'O',e.torch ? "Погасить":"Взять свет","У заставы",!e.torch && e.distanceTo(m.keep)>3 ? "Далеко от заставы":"",TORCH,null));
-        if(e.origin==Warden) slots.add(new Slot(8,'Y',"Сила тесирита","Радиус 4",e.cooldown>0 ? "Откат "+Mission.seconds(e.cooldown)+" с":"",POWER,null));
+        if(e.origin==Warden || e.origin==Priest && m.faction==1) slots.add(new Slot(8,'Y',"Сила тесирита","Радиус 4",e.cooldown>0 ? "Откат "+Mission.seconds(e.cooldown)+" с":"",POWER,null));
         int cd=m.selected.stream().filter(u -> u.origin.canHeal()).mapToInt(u -> u.cooldown).min().orElse(-1);
-        if(cd>=0)
+        if(cd>=0 && !(e.origin==Priest && m.faction==1))
         {
             String reason=cd>0 ? "Откат "+Mission.seconds(cd)+" с":
                     m.selected.stream().anyMatch(t -> t.origin.canHeal() && t.cooldown==0 &&
@@ -187,7 +189,7 @@ class Hud {
         }
         if(e==m.keep)
         {
-            label(g,"Найм   5 с",GRID+475,958,19,PAPER);
+
             label(g,"Новобранцы идут к зелёному флагу. Точку можно задать на мини-карте.",GRID,1036,16,MUTE);
         }
     }
@@ -284,9 +286,9 @@ class Hud {
             icon.dispose();
         }
         bevel(g,20,851,162,162,BRASS);
-        label(g,e.origin.name,198,885,e.origin.name.length()>10 ? 20:24,GOLD);
-        label(g,e.owner==m.enemy ? "Тагры":e.owner==m.nature ? "Местность":
-                e.origin==Scout ? "Дивные":"Люди",198,916,18,MUTE);
+        String name=Trials.name(e.origin,m.battle.side(e));
+        label(g,name,198,885,name.length()>13 ? 16:name.length()>10 ? 19:23,GOLD);
+        label(g,e.owner==m.nature ? "Местность":e.origin==Scout ? "Дивные":Rules.factions[m.battle.side(e)],198,916,18,MUTE);
         if(e.owner!=m.nature)
         {
             label(g,e.HitPoints+" / "+e.origin.HitPointsMax,198,955,21,PAPER);

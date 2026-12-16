@@ -214,7 +214,7 @@ class SaveGame {
             for(int i=0;i<queued;++i)
             {
                 GamePrototype type=GamePrototype.type(in.readUTF());
-                if(!Arrays.asList(Mission.Recruits).contains(type) && type!=Priest && type!=Warden) throw new IOException();
+                if(!Arrays.asList(Mission.Recruits).contains(type) && type!=Priest && type!=Warden && type!=Sapper && type!=Rider && type!=Flyer) throw new IOException();
                 m.queue.add(type);
             }
             int count=read(in,2,width*height*2);

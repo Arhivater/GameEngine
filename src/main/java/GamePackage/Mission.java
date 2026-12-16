@@ -15,7 +15,9 @@ class Mission {
     final Frontier world;
     final Sites sites;
     final Logistics logistics;
-    int faction;
+    int faction,rival=2;
+    boolean trial;
+    String name(GamePrototype t) { return Trials.name(t,faction); }
     final Battle battle=new Battle(this);
     Map map() { return world.layer==0 ? GameMap:world.cave; }
     Player TheHuman=new Player(0,0,0), enemy=new Player(0,0,0), nature=new Player(0,0,0);
@@ -152,6 +154,7 @@ class Mission {
 
     String objective()
     {
+        if(trial) return "Испытание  •  "+Rules.factions[faction]+" / "+Rules.factions[rival];
         return switch(stage) {
             case 0 -> wave==0 ? "Удержите заставу. До натиска "+seconds(nextWave-tick)+" с"
                               : "Отбейте отряд у переправы";
@@ -186,7 +189,7 @@ class Mission {
             if(queue.isEmpty()) training=TRAIN;
             queue.add(type);
             producers.add(producer);
-            say(type.name+" в очереди. Пойдёт к флажку.",3);
+            say(name(type)+" в очереди. Пойдёт к флажку.",3);
             return true;
         }
         return false;
@@ -240,7 +243,7 @@ class Mission {
         {
             int[] p=freeSpace(Crossing.RIVER+6+i/3,Crossing.MAIN-1+i%3,null,false);
             if(p==null) break;
-            GameEntity raider=add(Grunt,p[0],p[1]);
+            GameEntity raider=spawn(trial ? i==0 ? Archer:Guard:Grunt,GameMap,enemy,p[0],p[1],0);
             raider.wave=wave;
             raider.target=keep;
         }
@@ -579,7 +582,7 @@ class Mission {
     void impact(GameEntity e)
     {
         GameEntity t=e.opponent;
-        if(e.motion==HEAL && e.origin==Warden) { battle.applyPower(e);return; }
+        if(e.motion==HEAL && (e.origin==Warden || e.origin==Priest && faction==1)) { battle.applyPower(e);return; }
         if(e.motion==HEAL)
         {
             for(GameEntity ally:TheHuman.PlayerEntity)

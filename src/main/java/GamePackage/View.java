@@ -192,12 +192,29 @@ class View extends JPanel {
                 button(g,"Загрузка миссии",145,398,340,54,false,game::load);
                 button(g,"Настройки",145,466,340,54,false,()->game.showScreen(SETTINGS));
                 button(g,"Выход",145,534,340,54,false,()->game.dispatchEvent(new WindowEvent(game,WindowEvent.WINDOW_CLOSING)));
+                button(g,"Испытания фракций",886,622,316,49,false,()->game.showScreen(TRIAL));
                 if(game.saves.legacyOnly())
                 {
                     text(g,"Сохранение 25×25 осталось на диске.",315,619,15,GOLD,true,false);
                     text(g,"Карта изменилась. Выберите «Кампания» для старта.",315,646,14,PAPER,true,false);
                 }
                 if(!game.notice.isEmpty()) text(g,game.notice,315,682,15,GOLD,true,false);
+            }
+            case TRIAL -> {
+                panel(g,186,66,908,592);
+                title(g,"Испытания фракций",640,142,38,GOLD);
+                text(g,"Авторская карта   •   выберите свою сторону и противника",640,191,18,PAPER,true,false);
+                for(int i=0;i<3;i++)
+                {
+                    int y=239+i*96,side=i;
+                    label(g,Rules.factions[i],223,y+33,20,GOLD);
+                    for(int j=1;j<=2;j++)
+                    {
+                        int rival=(side+j)%3;
+                        button(g,"против  "+Rules.factions[rival],436+302*(j-1),y,288,52,false,()->game.startMission(Trials.start(side,rival)));
+                    }
+                }
+                button(g,"Назад",498,551,284,52,true,game::menu);
             }
             case BRIEFING -> briefing(g);
             case SETTINGS -> {
@@ -369,7 +386,7 @@ class View extends JPanel {
                 box(map,0x43241a,x-38,y-17,25,14);
                 box(map,BRASS,x-37,y-15,23,5);
                 if(e.transport==1) oval(map,INK,x-27,y-4,6,6);
-                if(e==m.logistics.carrier) Workshop.crystal(map,x-27,y-28);
+                if(e==m.logistics.carrier && e.workTime==0) Workshop.crystal(map,x-27,y-28);
             }
             if(e.workTime>0 && e.order!=null) tag(map,x,y-81,e.order.command().name,GOLD);
             if(e.cargo()!=null) diamond(map,e.cargo() instanceof GoldPicker ? GOLD:0xc2ec84,x+18,y-38,6);

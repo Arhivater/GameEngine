@@ -360,6 +360,8 @@ class Landscape {
         }
     }
 
+    static void iconTree(Graphics2D g,int x,int y,int h) { pine(g,x,y,h); }
+
     private static void pine(Graphics2D g, int x, int y, int h)
     {
         Random r=new Random(x*37L+y);

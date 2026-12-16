@@ -29,7 +29,7 @@ class Battle {
 
     int side(GameEntity e)
     {
-        if(e.owner==m.enemy) return 2;
+        if(e.owner==m.enemy) return m.rival;
         return e.origin==Scout ? 1:m.faction;
     }
 
@@ -97,6 +97,7 @@ class Battle {
     {
         if(roll(100)>=accuracy(e)) return 0;
         int damage=e.origin.minDamage()+roll(e.origin.maxDamage()-e.origin.minDamage()+1);
+        if(side(e)==2 && e.origin==Guard && (!t.mobile() || e.location.depth==1)) damage+=6;
         int dealt=Math.max(1,damage-armor(t));
         if(t.protectedUntil>m.tick) dealt=Math.max(1,dealt*2/3);
         t.inflictDamage(dealt);
@@ -119,7 +120,7 @@ class Battle {
     void power()
     {
         GameEntity caster=m.active();
-        if(caster==null || caster.cooldown>0 || caster.origin!=Warden) return;
+        if(caster==null || caster.cooldown>0 || caster.origin!=Warden && !(caster.origin==Priest && m.faction==1)) return;
         caster.cooldown=400;
         caster.start(GameEntity.Motion.HEAL,20);
     }
@@ -130,7 +131,7 @@ class Battle {
             if(e.mobile() && e.distanceTo(caster)<=4)
             {
                 if(m.faction==0) e.protectedUntil=Math.max(e.protectedUntil,m.tick+110);
-                if(m.faction==1) e.rootUntil=Math.max(e.rootUntil,m.tick+60);
+                if(m.faction==1) e.rootUntil=Math.max(e.rootUntil,m.tick+(caster.origin==Priest ? 30:60));
                 if(m.faction==2) e.slowUntil=Math.max(e.slowUntil,m.tick+110);
                 e.effectSource=caster.id;
             }
