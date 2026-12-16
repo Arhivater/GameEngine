@@ -37,8 +37,8 @@ public class MissionTest {
     private static void action()
     {
         Mission m=new Mission();
-        GameEntity e=m.add(Guard,4,5);
-        GameEntity other=m.add(Grunt,5,5);
+        GameEntity e=m.add(Guard,4,1);
+        GameEntity other=m.add(Grunt,5,1);
         m.chooseAction(e);
         assert e.motion==ATTACK && e.facing==0;
         for(int i=0;i<9;i++) e.action(m);
@@ -70,8 +70,8 @@ public class MissionTest {
         {
             m.selected.clear();
             m.selected.add(e);
-            int y=e.y==11 ? 9:14;
-            m.order(1,y,m.GameMap.GroundLevel[1][y]);
+            int y=e.y==40 ? 38:43;
+            m.order(25,y,m.GameMap.GroundLevel[25][y]);
         }
     }
 
@@ -107,7 +107,10 @@ public class MissionTest {
         assert m.hire(Worker);
         run(m,101);
         assert m.workers()==2;
-        run(m,Mission.FIRST-m.tick+80);
+        m.select(m.TheHuman.PlayerEntity.get(m.TheHuman.PlayerEntity.size()-1));
+        m.order(25,43,m.GameMap.GroundLevel[25][43]);
+        assert m.hire(Archer);
+        run(m,Mission.FIRST-m.tick+138);
         assert m.wave==1 && m.stage==0;
         m.selectArmy(false);
         m.heal();
@@ -117,7 +120,7 @@ public class MissionTest {
         run(m,350);
         assert m.stage==3 && !m.lost;
         m.selectArmy(false);
-        m.order(20,5,m.camp);
+        m.order(m.camp.x,m.camp.y,m.camp);
         run(m,1100);
         assert m.won && !m.lost;
     }
@@ -164,7 +167,7 @@ public class MissionTest {
         assert m.stage==3;
         Mission defeat=new Mission();
         defeat.selectArmy(false);
-        defeat.order(3,5,null);
+        defeat.order(20,32,null);
         run(defeat,Mission.FIRST+650);
         assert defeat.lost && !defeat.won;
     }

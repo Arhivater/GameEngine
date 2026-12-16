@@ -18,15 +18,16 @@ class View extends JPanel {
     final Game game;
     final Sprites sprites=new Sprites();
     final BufferedImage panorama=Panorama.draw();
-    final BufferedImage belt=slate(1280,172);
-    final BufferedImage cap=slate(1280,54);
+    final BufferedImage belt=slate(Game.WIDTH,Game.HEIGHT-BOTTOM);
+    final BufferedImage cap=slate(Game.WIDTH,TOP);
     final BufferedImage flame=new BufferedImage(400,344,BufferedImage.TYPE_INT_ARGB);
-    BufferedImage ground;
+    Landscape ground;
+    final Hud hud=new Hud(this);
     int menuTick;
-    Point drag, mouse=new Point(-1,-1);
+    Point drag,mouse=new Point(-1,-1);
+    boolean shift,scrolling;
     record Button(Rectangle bounds, Runnable action) {}
     List<Button> buttons=new ArrayList<>();
-    static final int MINI=1118, MAP_Y=562, MAP_SIZE=144;
 
     View(Game game)
     {
@@ -39,42 +40,46 @@ class View extends JPanel {
                 if(game.screen!=PLAY) repaint();
             }
 
-            public void mouseDragged(MouseEvent e) { mouseMoved(e); }
+            public void mouseDragged(MouseEvent e)
+            {
+                mouseMoved(e);
+                if(scrolling && game.screen==PLAY) hud.navigate(mouse,false,false);
+            }
 
             public void mousePressed(MouseEvent e)
             {
                 mouse=point(e);
-                int x=mouse.x,y=mouse.y;
-                if(SwingUtilities.isLeftMouseButton(e))
-                {
+                shift=e.isShiftDown();
+                boolean left=SwingUtilities.isLeftMouseButton(e),right=SwingUtilities.isRightMouseButton(e);
+                if(left)
                     for(Button b:buttons) if(b.bounds.contains(mouse))
                     {
                         b.action.run();
+                        shift=false;
                         repaint();
                         return;
                     }
-                }
-                if(game.screen!=PLAY) return;
-                Mission m=game.mission;
-                if(new Rectangle(MINI,MAP_Y,MAP_SIZE,MAP_SIZE).contains(mouse))
+                shift=false;
+                if(game.screen!=PLAY || !left && !right) return;
+                int x=mouse.x,y=mouse.y;
+                if(Hud.mini.contains(mouse))
                 {
-                    int u=(x-MINI)*1500/MAP_SIZE,v=(y-MAP_Y)*1500/MAP_SIZE;
-                    if(SwingUtilities.isLeftMouseButton(e)) game.center(u,v);
-                    else if(SwingUtilities.isRightMouseButton(e))
-                        m.order(u/TILE,v/TILE,m.GameMap.GroundLevel[u/TILE][v/TILE]);
+                    scrolling=left && game.targeting==null;
+                    hud.navigate(mouse,right,e.isShiftDown());
                     return;
                 }
                 if(y<TOP || y>=BOTTOM || x<0 || x>=Game.WIDTH) return;
                 Point p=world(mouse);
-                if(SwingUtilities.isLeftMouseButton(e)) drag=p;
-                if(SwingUtilities.isRightMouseButton(e)) m.order(p.x/TILE,p.y/TILE,game.hit(p.x,p.y));
+                if(left && game.targeting==null) drag=p;
+                else game.clickGoal(p.x,p.y,game.hit(p.x,p.y),e.isShiftDown(),right);
             }
 
             public void mouseReleased(MouseEvent e)
             {
+                scrolling=false;
                 if(drag!=null && SwingUtilities.isLeftMouseButton(e) && game.screen==PLAY)
                 {
-                    game.select(drag,world(point(e)));
+                    game.select(drag,world(point(e)),e.isShiftDown());
                     drag=null;
                 }
             }
@@ -87,13 +92,14 @@ class View extends JPanel {
 
     private Point point(MouseEvent e)
     {
-        double s=scale();
-        return new Point((int)((e.getX()-getWidth()*.5)/s+Game.WIDTH*.5),(int)((e.getY()-getHeight()*.5)/s+Game.HEIGHT*.5));
+        double s=scale(),ui=game.screen==PLAY ? 1:1.5;
+        return new Point((int)Math.floor((e.getX()-(getWidth()-Game.WIDTH*s)/2)/(s*ui)),
+                (int)Math.floor((e.getY()-(getHeight()-Game.HEIGHT*s)/2)/(s*ui)));
     }
 
     private Point world(Point p)
     {
-        return new Point(p.x+game.mission.cameraX,p.y+game.mission.cameraY-TOP);
+        return new Point((int)(p.x/ZOOM)+game.mission.cameraX,(int)((p.y-TOP)/ZOOM)+game.mission.cameraY);
     }
 
     @Override protected void paintComponent(Graphics graphics)
@@ -106,6 +112,8 @@ class View extends JPanel {
         g.scale(s,s);
         g.clipRect(0,0,Game.WIDTH,Game.HEIGHT);
         buttons.clear();
+        if(game.mission!=null) battlefield(g,game.mission);
+        if(game.screen!=PLAY) g.scale(1.5,1.5);
         if(game.mission==null)
         {
             g.drawImage(panorama,0,0,null);
@@ -118,12 +126,12 @@ class View extends JPanel {
             f.dispose();
             g.drawImage(flame,698,0,800,688,null);
         }
-        else battlefield(g,game.mission);
+
         if(game.screen!=PLAY) menus(g);
         g.dispose();
     }
 
-    private void button(Graphics2D g, String name, int x, int y, int w, int h, boolean important, Runnable click)
+    void button(Graphics2D g, String name, int x, int y, int w, int h, boolean important, Runnable click)
     {
         Rectangle r=new Rectangle(x,y,w,h);
         buttons.add(new Button(r,click));
@@ -176,7 +184,12 @@ class View extends JPanel {
                 button(g,"Загрузка миссии",145,398,340,54,false,game::load);
                 button(g,"Настройки",145,466,340,54,false,()->game.showScreen(SETTINGS));
                 button(g,"Выход",145,534,340,54,false,()->game.dispatchEvent(new WindowEvent(game,WindowEvent.WINDOW_CLOSING)));
-                text(g,game.notice,315,635,16,GOLD,true,false);
+                if(game.saves.legacyOnly())
+                {
+                    text(g,"Сохранение 25×25 осталось на диске.",315,619,15,GOLD,true,false);
+                    text(g,"Карта изменилась. Выберите «Кампания» для старта.",315,646,14,PAPER,true,false);
+                }
+                if(!game.notice.isEmpty()) text(g,game.notice,315,682,15,GOLD,true,false);
             }
             case BRIEFING -> briefing(g);
             case SETTINGS -> {
@@ -201,15 +214,15 @@ class View extends JPanel {
                 panel(g,174,56,932,608);
                 title(g,"Справка",640,126,37,PAPER);
                 String[][] lines={
-                        {"ЛКМ / рамка","Выберите одного или нескольких союзников."},
-                        {"ПКМ","Земля — идти, противник — атаковать, жила или сосна — собирать."},
-                        {"Стрелки / WASD","Двигайте камеру или щёлкните по мини-карте. Home — к заставе."},
-                        {"Добыча","Дайте каждому рабочему свою цель. Груз доставляется автоматически."},
-                        {"Найм","Кнопки внизу. Плата сразу, обучение 5 с. До двух рабочих бесплатно."},
-                        {"1 / 2 / X","Выбрать бойцов / рабочих / остановить выбранных."},
-                        {"Q","Рада или страж лечит союзников в трёх клетках на 65. Откат 20 с."},
-                        {"Победа","Удержите заставу. End — к лагерю тагров. Разрушьте его бойцами."},
-                        {"Esc / F1","Пауза и сохранение / справка. Пока вы здесь, время остановлено."}
+                        {"ЛКМ / рамка","1 — бойцы, 2 — рабочие. Карточка — активный, Shift+клик — убрать."},
+                        {"Tab / Shift","Tab меняет тип. Shift добавляет приказ. Esc отменяет выбор цели."},
+                        {"ПКМ / M","ПКМ по цели — атака или сбор. По земле или M — идти."},
+                        {"F / P / H / X","F — атака цели или путь с боем. P — патруль. H — держать. X — стоп."},
+                        {"G / R","Рабочие носят золото и дерево сами. G — собрать, R — сдать груз."},
+                        {"B  Застава","Z, C, V — найм за 5 с. Плата сразу. Флаг сбора — ПКМ или T."},
+                        {"Q  Перевязка","Рада и стражи лечат на 65 в радиусе 3 клеток. Откат 20 с."},
+                        {"WASD / стрелки","Камера, также ЛКМ на карте. Home — к заставе, End — к лагерю."},
+                        {"Победа","Удержите заставу и разрушьте лагерь. Esc — пауза и сохранение."}
                 };
                 for(int i=0;i<lines.length;i++)
                 {
@@ -255,16 +268,16 @@ class View extends JPanel {
         line(g,0x746543,1,200,464,1080,464);
         label(g,"ЦЕЛИ",202,504,16,GOLD);
         label(g,"Удержите заставу. Если она падёт, переправа потеряна.",300,504,17,PAPER);
-        label(g,"Отправьте рабочих за золотом и деревом. Наймите подкрепление.",300,534,17,PAPER);
-        label(g,"Разрушьте лагерь Торна на северо-востоке.",300,564,17,PAPER);
+        label(g,"Соберите золото и дерево. Наймите бойцов на заставе (B).",300,534,17,PAPER);
+        label(g,"Разрушьте лагерь на северо-востоке. У обходных мостов есть запасы.",300,564,17,PAPER);
         button(g,"Назад",200,595,234,50,false,game::menu);
         button(g,"Начать миссию",774,595,306,50,true,()->game.startMission(new Mission()));
     }
 
     static int x(GameEntity e) { return (int)Math.round(e.centerX()*30+TILE*e.moveOffsetX()); }
-    static int y(GameEntity e) { return (int)Math.round(e.centerY()*30+TILE*e.moveOffsetY())+19; }
+    static int y(GameEntity e) { return (int)Math.round(e.centerY()*30+TILE*e.moveOffsetY())+19-(e.origin.air ? 54:0); }
 
-    private void bar(Graphics2D g, int x, int y, int width, GameEntity e)
+    void bar(Graphics2D g, int x, int y, int width, GameEntity e)
     {
         box(g,INK,x-1,y-1,width+2,7);
         box(g,e.owner==game.mission.enemy ? RED:GREEN,x,y,width*e.HitPoints/e.origin.HitPointsMax,5);
@@ -282,10 +295,12 @@ class View extends JPanel {
     {
         Graphics2D map=(Graphics2D)g.create();
         map.clipRect(0,TOP,Game.WIDTH,BOTTOM-TOP);
-        map.translate(-m.cameraX,TOP-m.cameraY);
-        map.drawImage(ground,0,0,null);
+        map.translate(0,TOP);
+        map.scale(ZOOM,ZOOM);
+        map.translate(-m.cameraX,-m.cameraY);
+        ground.draw(map,m);
         map.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_OFF);
-        Landscape.firelight(map,m);
+
         for(GameEntity e:new GameEntity[]{m.keep,m.camp})
         {
             if(!e.alive()) continue;
@@ -294,22 +309,29 @@ class View extends JPanel {
             tag(map,x,y+92,e.origin.name,e==m.keep ? PAPER:0xff9f78);
             bar(map,x-61,y+100,122,e);
         }
-        tag(map,65,652,"Золото",GOLD);
-        tag(map,84,949,"Дерево",0xbce99e);
+        tag(map,25*TILE,40*TILE-9,"Золото",GOLD);
+        tag(map,25*TILE,45*TILE-10,"Дерево",0xbce99e);
+        for(int i=0;i<Crossing.caches.length;i++)
+            if((m.supplies&(1<<i))==0)
+            {
+                int[] p=Crossing.caches[i];
+                tag(map,p[0]*TILE+30,p[1]*TILE+62,"Припасы",GOLD);
+            }
         List<GameEntity> units=new ArrayList<>(m.TheHuman.PlayerEntity);
         units.addAll(m.enemy.PlayerEntity);
-        units.sort(Comparator.comparingInt(View::y));
+        units.sort(Comparator.comparingInt(e -> y(e)+(e.origin.air ? 10000:0)));
         for(GameEntity e:units)
         {
             if(!e.mobile()) continue;
             int x=x(e),y=y(e);
-            oval(map,0x9a14101e,x,y,23,8);
-            poly(map,0x55140f1c,x-11,y,x+7,y-3,x+25,y+11,x+20,y+18,x+13,y+15);
+            if(!map.hitClip(x-72,y-90,144,148)) continue;
+            oval(map,0x9a14101e,x,y+(e.origin.air ? 54:0),23,8);
+            if(!e.origin.air) poly(map,0x55140f1c,x-11,y,x+7,y-3,x+25,y+11,x+20,y+18,x+13,y+15);
             if(e.owner==m.enemy) light(map,0x52e44926,x,y-22,38);
-            boolean selected=m.selected.contains(e);
+            boolean selected=m.selected.contains(e) || m.inspected==e;
             if(selected || e.motion==GameEntity.Motion.HEAL)
             {
-                map.setColor(color(GREEN));
+                map.setColor(color(e.owner==m.enemy ? RED:m.active()==e && m.selected.size()>1 ? GOLD:GREEN));
                 map.setStroke(new BasicStroke(2.5f));
                 map.drawOval(x-25,y-9,50,17);
                 if(e.motion==GameEntity.Motion.HEAL)
@@ -318,7 +340,7 @@ class View extends JPanel {
                     map.drawOval(x-180,y-180,360,360);
                 }
             }
-            map.drawImage(sprites.sprite(e.origin,e.facing,e.motion,e.frame()),x-Sprites.FOOT_X,y-Sprites.FOOT_Y,null);
+            map.drawImage(sprites.sprite(e.origin,e.shownFacing,e.motion,e.frame()),x-Sprites.FOOT_X,y-Sprites.FOOT_Y,null);
             if(selected || e.HitPoints<e.origin.HitPointsMax || e.owner==m.enemy)
                 bar(map,x-21,y-67,42,e);
             if(e.cargo()!=null) diamond(map,e.cargo() instanceof GoldPicker ? GOLD:0xc2ec84,x+18,y-38,6);
@@ -356,8 +378,7 @@ class View extends JPanel {
             frame(map,GREEN,rect.x,rect.y,rect.width,rect.height);
         }
         map.dispose();
-        if(m.tick<m.hintUntil) tag(g,640,BOTTOM-20,m.hint,GOLD);
-        if(game.screen==PLAY) hud(g,m);
+        if(game.screen==PLAY) hud.draw(g,m);
         else {
             box(g,INK,0,0,Game.WIDTH,TOP);
             box(g,INK,0,BOTTOM,Game.WIDTH,Game.HEIGHT-BOTTOM);
@@ -404,99 +425,4 @@ class View extends JPanel {
         }
     }
 
-    private void hud(Graphics2D g, Mission m)
-    {
-        g.drawImage(cap,0,0,null);
-        bevel(g,0,0,Game.WIDTH-1,TOP-1,0x92653c);
-        for(int i=0;i<3;i++)
-        {
-            int x=20+i*4,y=28-i*4;
-            box(g,0x49271e,x-8,y-4,17,10);
-            box(g,0xd18c2d,x-7,y,15,5);
-            box(g,GOLD,x-7,y-3,15,4);
-            box(g,PAPER,x-5,y-3,8,2);
-        }
-        label(g,"Золото  "+m.TheHuman.Gold,44,33,16,GOLD);
-        for(int i=0;i<3;i++)
-        {
-            int x=185+i*6,y=i==1 ? 27:34;
-            line(g,0x191320,10,x,y,x+7,y-15);
-            line(g,0xb2662f,7,x,y,x+7,y-15);
-            line(g,0x854324,3,x,y,x+7,y-15);
-            oval(g,0xffcb76,x,y,4,3);
-        }
-        label(g,"Дерево  "+m.TheHuman.Wood,208,33,16,0xc0e99c);
-        label(g,"Застава  "+Math.max(0,m.keep.HitPoints)+" / 480",376,32,16,PAPER);
-        bar(g,376,39,164,m.keep);
-        diamond(g,BRASS,588,26,6);
-        label(g,m.objective(),610,33,17,PAPER);
-        button(g,"Пауза  Esc",1146,10,116,34,false,()->game.showScreen(PAUSE));
-
-        g.drawImage(belt,0,BOTTOM,null);
-        bevel(g,0,BOTTOM,Game.WIDTH-1,Game.HEIGHT-BOTTOM-1,0xa07043);
-        for(int x:new int[]{354,596,1100}) line(g,0x675e44,1,x,562,x,702);
-        if(m.selected.isEmpty())
-        {
-            label(g,"Выберите отряд",25,598,21,GOLD);
-            label(g,"ЛКМ по бойцу или рамка.",25,636,16,PAPER);
-            label(g,"ПКМ — приказ по цели.",25,664,16,MUTE);
-        }
-        else {
-            GameEntity e=m.selected.get(0);
-            g.drawImage(sprites.portrait(e.origin,m.tick),16,570,124,124,null);
-            bevel(g,14,568,128,128,BRASS);
-            String name=e.origin.name+(m.selected.size()>1 ? "  +"+(m.selected.size()-1):"");
-            label(g,name,156,592,21,GOLD);
-            label(g,"Здоровье  "+e.HitPoints+" / "+e.origin.HitPointsMax,156,620,14,PAPER);
-            bar(g,156,629,176,e);
-            label(g,e.worker() ? e.cargo()==null ? "ПКМ по жиле / сосне":"Несёт груз к заставе" :
-                    "Урон "+e.origin.damage+"   Дальность "+e.origin.range,156,659,14,PAPER);
-            label(g,e.worker() ? "Сбор автоматически":"ПКМ — идти / атаковать",156,686,13,MUTE);
-        }
-
-        button(g,"1  Бойцы",371,565,98,35,false,()->m.selectArmy(false));
-        button(g,"2  Рабочие",477,565,103,35,false,()->m.selectArmy(true));
-        button(g,"X   Стой",371,609,209,35,false,game::stop);
-        int cd=m.selected.stream().filter(e -> e.origin.canHeal()).mapToInt(e -> e.cooldown).min().orElse(-1);
-        button(g,"Q   Перевязка"+(cd>0 ? "   "+Mission.seconds(cd)+" с":""),371,652,209,34,cd==0,m::heal);
-        text(g,cd<0 ? "Нужен страж или Рада":"+65 здоровья  •  20 с",476,705,13,cd==0 ? GREEN:MUTE,true,false);
-
-        label(g,"НАЙМ   /   5 с",614,582,15,GOLD);
-        if(!m.queue.isEmpty())
-            box(g,GREEN,798,586,276*(Mission.TRAIN-m.training)/Mission.TRAIN,3);
-        String q=m.queue.isEmpty() ? "Очередь пуста" : m.queue.peek().name+"  "+Mission.seconds(m.training)+" с   •   В очереди "+m.queue.size();
-        label(g,q,797,582,15,MUTE);
-        for(int i=0;i<3;i++)
-        {
-            GamePrototype type=Mission.Recruits[i];
-            int x=614+i*158;
-            button(g,"     "+type.name,x,596,148,42,type!=Worker && m.TheHuman.Gold>=type.GoldCost &&
-                    m.TheHuman.Wood>=type.WoodCost,()->m.hire(type));
-            g.drawImage(sprites.portrait(type,0),x+9,602,30,30,null);
-            frame(g,0x966437,x+9,602,30,30);
-            String price=type==Worker ? "Бесплатно  "+m.workers()+"/2" : type.GoldCost+" зол.  "+type.WoodCost+" дер.";
-            text(g,price,x+74,659,14,PAPER,true,false);
-        }
-        label(g,"WASD  Камера    •    End  Лагерь    •    F1  Справка",614,698,15,MUTE);
-        minimap(g,m);
-    }
-
-    private void minimap(Graphics2D g, Mission m)
-    {
-        Graphics2D gg=(Graphics2D)g.create();
-        gg.translate(MINI,MAP_Y);
-        gg.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-        gg.drawImage(ground,0,0,MAP_SIZE,MAP_SIZE,null);
-        frame(gg,BRASS,-1,-1,MAP_SIZE+2,MAP_SIZE+2);
-        for(GameEntity e:m.entities())
-        {
-            if(e.owner==m.nature) continue;
-            int x=e.centerX()*MAP_SIZE/50,y=e.centerY()*MAP_SIZE/50;
-            int c=e.owner==m.enemy ? 0xff6947:0x84e7ff;
-            diamond(gg,INK,x,y,e.mobile() ? 4:11);
-            diamond(gg,c,x,y,e.mobile() ? 3:9);
-        }
-        frame(gg,PAPER,m.cameraX*MAP_SIZE/1500,m.cameraY*MAP_SIZE/1500,Game.WIDTH*MAP_SIZE/1500,(BOTTOM-TOP)*MAP_SIZE/1500);
-        gg.dispose();
-    }
 }

@@ -10,9 +10,78 @@ import static GamePackage.GamePrototype.*;
 
 class Landscape {
     static final int TILE=60;
-    private static final int[][] sconces={{687,660},{873,660},{687,840},{873,840},
-            {687,300},{873,420},{687,1140},{873,1260},{95,623},{277,798},{384,798},
-            {1254,394},{1052,608},{996,916},{367,555},{1392,706},{136,936},{240,1123},{1170,1264}};
+    private static final int CHUNK=10*TILE, HALF=CHUNK/2;
+    private static final int riverX=(Crossing.RIVER+1)*TILE;
+    private final java.util.List<int[]> sconces=new java.util.ArrayList<>();
+    private final BufferedImage[][] chunks;
+    private final Path2D road=new Path2D.Double();
+    final BufferedImage chart;
+    private final GameEntity keep,camp;
+    private final java.util.List<GameEntity> scenery;
+
+    Landscape(Mission m)
+    {
+        keep=m.keep; camp=m.camp;
+        scenery=m.nature.PlayerEntity;
+        int w=m.GameMap.width,h=m.GameMap.height;
+        chunks=new BufferedImage[(w*TILE+CHUNK-1)/CHUNK][(h*TILE+CHUNK-1)/CHUNK];
+        chart=new BufferedImage(w*3,h*3,BufferedImage.TYPE_INT_RGB);
+        Graphics2D g=chart.createGraphics();
+        box(g,0x423629,0,0,w*3,h*3);
+        if(w==Crossing.WIDTH && h==Crossing.HEIGHT)
+        {
+            for(int[] path:Crossing.roads)
+            {
+                road.moveTo(path[0]*TILE+30,path[1]*TILE+30);
+                for(int i=2;i<path.length;i+=2)
+                    road.lineTo(path[i]*TILE+30,path[i+1]*TILE+30);
+            }
+            Graphics2D small=(Graphics2D)g.create();
+            small.scale(3./TILE,3./TILE);
+            small.setColor(color(0x98633e));
+            small.setStroke(new BasicStroke(120));
+            small.draw(road);
+            small.dispose();
+            for(int bridge:Crossing.bridges)
+                for(int side:new int[]{-1,1})
+                    for(int end:new int[]{bridge-1,bridge+2})
+                        sconces.add(new int[]{riverX+side*93,end*TILE});
+            for(int[] path:Crossing.roads)
+                for(int i=2;i<path.length;i+=2)
+                {
+                    int x=path[i],y=path[i+1];
+                    if(Math.abs(x-Crossing.RIVER)<3 || x>=23 && x<=46 && y>=37 && y<=45) continue;
+                    sconces.add(new int[]{x*TILE+77,y*TILE-28});
+                }
+            for(int[] p:new int[][]{{30,38},{34,44},{35,38},{25,44},{45,38},{44,44},{21,40},{48,35}})
+                sconces.add(new int[]{p[0]*TILE+48,p[1]*TILE+32});
+        }
+        for(int x=0;x<w;x++)
+            for(int y=0;y<h;y++)
+                if(m.GameMap.water[x][y]) box(g,0x427896,3*x,3*y,3,3);
+        for(GameEntity e:scenery)
+        {
+            box(g,e.origin==Pine ? 0x253c28:e.origin==Mine ? GOLD:0x685654,
+                    e.x*3,e.y*3,e.origin.width*3,e.origin.height*3);
+            if(e.origin==Mine) sconces.add(new int[]{e.centerX()*30+35,e.centerY()*30+23});
+        }
+        g.dispose();
+        for(int side:new int[]{-1,1}) sconces.add(new int[]{keep.centerX()*30+side*54,keep.centerY()*30+48});
+        sconces.add(new int[]{camp.centerX()*30-6,camp.centerY()*30+64});
+    }
+
+    // Only rasterise chunks touched by the camera. The minimap uses a separate
+    // three-pixel-per-cell chart, never a scaled copy of the full terrain.
+    void draw(Graphics2D g, Mission m)
+    {
+        for(int j=m.cameraY/CHUNK;j<chunks[0].length && j*CHUNK<m.cameraY+Game.WORLD_H;j++)
+            for(int i=m.cameraX/CHUNK;i<chunks.length && i*CHUNK<m.cameraX+Game.WORLD_W;i++)
+            {
+                if(chunks[i][j]==null) chunks[i][j]=terrain(i*CHUNK,j*CHUNK);
+                g.drawImage(chunks[i][j],i*CHUNK,j*CHUNK,null);
+            }
+        firelight(g,m);
+    }
 
     // Layer low-frequency patches with clusters of individual stones and blades.
     private static double noise(int x, int y, int scale)
@@ -30,51 +99,40 @@ class Landscape {
         return (n&255)/255.-.5;
     }
 
-    static BufferedImage terrain(Mission m)
+    private BufferedImage terrain(int ox, int oy)
     {
-        BufferedImage image=new BufferedImage(750,750,BufferedImage.TYPE_INT_RGB);
+        BufferedImage image=new BufferedImage(HALF,HALF,BufferedImage.TYPE_INT_RGB);
         Graphics2D g=pixels(image);
-        Random r=new Random(24);
-        Path2D road=new Path2D.Double();
-        road.moveTo(-20,750);
-        road.curveTo(220,770,420,730,760,750);
-        road.curveTo(1120,760,1110,630,1260,350);
-        road.moveTo(760,750);
-        road.curveTo(1130,760,1210,680,1560,780);
-        road.moveTo(310,750);
-        road.curveTo(275,533,110,620,85,564);
-        road.moveTo(450,750);
-        road.curveTo(585,580,600,370,750,348);
-        road.lineTo(1240,312);
-        road.moveTo(250,780);
-        road.curveTo(90,1150,600,1205,820,1200);
-        road.lineTo(1550,1150);
+        Random r=new Random(24L+oy*33L+ox);
+        g.translate(-ox,-oy);
         for(int i=0;i<8;i++)
         {
             g.setStroke(new BasicStroke(143-i*15,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
             g.setColor(new Color(29+i*30,0,0));
             g.draw(road);
         }
-        for(int y=0;y<750;y++)
-            for(int x=0;x<750;x++)
+        for(int y=0;y<HALF;y++)
+            for(int x=0;x<HALF;x++)
             {
-                double field=86*noise(x,y,52)+42*noise(x,y,16)+26*noise(x,y,4);
-                double dirt=(image.getRGB(x,y)>>16&255)+field*1.6+noise(x,y,8)*53;
+                int u=x+ox/2,v=y+oy/2;
+                double field=86*noise(u,v,52)+42*noise(u,v,16)+26*noise(u,v,4);
+                double dirt=(image.getRGB(x,y)>>16&255)+field*1.6+noise(u,v,8)*53;
                 int base=field>8 ? 0x524831:0x3e392c;
                 if(dirt>86) base=dirt>145 ? 0x925c3e:0x66412f;
-                if(Math.abs(x-390)<36) base=0x594036;
+                if(Math.abs(u-riverX/2)<36) base=0x594036;
                 image.setRGB(x,y,shade(base,(int)(field*.52)));
             }
+        g.translate(ox,oy);
         // Only the centre of the old causeway is still paved.
-        for(int y=0;y<1488;y+=18)
-            for(int x=(y/18%2)*14;x<1470;x+=30)
+        for(int y=0;y<CHUNK-10;y+=18)
+            for(int x=(y/18%2)*14;x<CHUNK-16;x+=30)
             {
                 if((image.getRGB(x/2+7,y/2+4)>>16&255)<115 || r.nextInt(8)==0) continue;
                 slab(g,r,x,y);
             }
-        for(int i=0;i<7900;i++)
+        for(int i=0;i<1280;i++)
         {
-            int x=r.nextInt(1490)+4,y=r.nextInt(1490)+4;
+            int x=r.nextInt(CHUNK-8)+4,y=r.nextInt(CHUNK-8)+4;
             int c=image.getRGB(x/2,y/2);
             if((c>>16&255)>94)
             {
@@ -93,63 +151,13 @@ class Landscape {
                 if(i%11==0) fern(g,r,x,y);
             }
         }
-        // The narrow dark banks and stepped reflections keep water distinct at dusk.
-        for(int y=0;y<1500;y+=2)
-        {
-            int w=56+(int)(Math.sin(y*.025)*3+Math.cos(y*.11)*2)+r.nextInt(5);
-            for(int i=0;i<4;i++)
-                box(g,new int[]{0x302331,0x171929,0x566162,0x25354b}[i],
-                        780-w-12+5*i,y,2*w+24-10*i,2);
-        }
-        for(int i=0;i<4300;i++)
-        {
-            int x=r.nextInt(102)+729,y=r.nextInt(1500);
-            box(g,i%3==0 ? 0x5481a3a2:0x68141e38,x,y,6+r.nextInt(20),2+r.nextInt(3));
-        }
-        for(int y=0;y<1500;y+=15)
-            for(int x:new int[]{714,846})
-            {
-                int u=x+r.nextInt(12);
-                oval(g,0x281e27,u,y,9,7);
-                oval(g,0x564744,u-2,y-3,7,5);
-                box(g,0x886b57,u-6,y-7,7,2);
-            }
-
-        for(int[] bridge:new int[][]{{300,120},{660,180},{1140,120}})
-        {
-            int y=bridge[0],h=bridge[1];
-            box(g,0xb5171220,690,y+12,184,h);
-            for(int x=696;x<864;x+=12)
-            {
-                box(g,0x251e20,x,y,12,h);
-                box(g,shade(0x774a32,r.nextInt(25)-12),x+1,y+2,10,h-4);
-                line(g,0x8be4a058,2,x+3,y+1,x+3,y+h-4);
-                for(int k=0;k<11;k++)
-                {
-                    int v=y+10+r.nextInt(h-40),u=x+3+r.nextInt(7);
-                    line(g,0x82442220,1,u,v,u,v+r.nextInt(30));
-                }
-                for(int v:new int[]{y+16,y+h-16}) box(g,0x201923,x+4,v,4,4);
-            }
-            for(int v:new int[]{y,y+h})
-            {
-                blocks(g,683,v-8,194,16,16,0x6f5750);
-                for(int x:new int[]{687,873})
-                {
-                    box(g,0x241924,x-20,v+10,40,9);
-                    blocks(g,x-16,v-29,33,40,10,0x885d4a);
-                    box(g,0x6a201524,x+8,v-25,8,36);
-                    box(g,0x282028,x-19,v-27,39,9);
-                    box(g,0x996c49,x-19,v-30,39,5);
-                    diamond(g,0x35222a,x,v-3,9);
-                    diamond(g,0xbf8841,x,v-3,5);
-                }
-            }
-        }
-        for(GameEntity e:m.entities())
+        g.translate(-ox,-oy);
+        if(ox<=riverX+120 && ox+CHUNK>=riverX-120) river(g,oy);
+        for(GameEntity e:scenery)
         {
             int x=e.centerX()*30,y=e.centerY()*30;
-            if(e.mobile()) continue;
+            if(x<ox-140 || y<oy-140 || x>ox+CHUNK+140 || y>oy+CHUNK+140) continue;
+            r.setSeed(x*61L+y);
             int w=e.origin.width*28;
             oval(g,0x65130f1b,x+26,y+24,w+25,41);
             poly(g,0x55191521,x-w,y+26,x+w,y+26,x+w+48,y+98,x+33,y+82);
@@ -163,18 +171,78 @@ class Landscape {
             }
             if(e.origin==Pine) pine(g,x,y+47,106+r.nextInt(15));
         }
-        for(GameEntity e:new GameEntity[]{m.keep,m.camp})
+        for(GameEntity e:new GameEntity[]{keep,camp})
         {
             int x=e.centerX()*30,y=e.centerY()*30;
+            if(x<ox-250 || y<oy-250 || x>ox+CHUNK+250 || y>oy+CHUNK+250) continue;
             light(g,0x44ed7532,x,y,244);
             building(g,e);
+            if(e==keep) supplies(g,x-68,y+66);
+            supplies(g,x+(e==keep ? 65:95),y+(e==keep ? 66:45));
         }
-        supplies(g,262,816);
-        supplies(g,395,816);
-        supplies(g,1355,375);
         g.dispose();
-        illuminate(image);
+        illuminate(image,ox,oy);
         return finish(image,3);
+    }
+
+    private void river(Graphics2D g, int oy)
+    {
+        Random r=new Random(oy+121L);
+        // The narrow dark banks and stepped reflections keep water distinct at dusk.
+        for(int y=oy;y<oy+CHUNK;y+=2)
+        {
+            int w=56+(int)(Math.sin(y*.025)*3+Math.cos(y*.11)*2)+r.nextInt(5);
+            for(int i=0;i<4;i++)
+                box(g,new int[]{0x302331,0x171929,0x566162,0x25354b}[i],
+                        riverX-w-12+5*i,y,2*w+24-10*i,2);
+        }
+        for(int i=0;i<1720;i++)
+        {
+            int x=r.nextInt(102)+riverX-51,y=oy+r.nextInt(CHUNK);
+            box(g,i%3==0 ? 0x5481a3a2:0x68141e38,x,y,6+r.nextInt(20),2+r.nextInt(3));
+        }
+        for(int y=oy;y<oy+CHUNK;y+=15)
+            for(int x:new int[]{riverX-66,riverX+66})
+            {
+                int u=x+r.nextInt(12);
+                oval(g,0x281e27,u,y,9,7);
+                oval(g,0x564744,u-2,y-3,7,5);
+                box(g,0x886b57,u-6,y-7,7,2);
+            }
+
+        for(int bridge:Crossing.bridges)
+        {
+            int y=(bridge-1)*TILE,h=TILE*3;
+            if(y>oy+CHUNK+50 || y+h<oy-50) continue;
+            r.setSeed(bridge);
+            box(g,0xb5171220,riverX-90,y+12,184,h);
+            for(int x=riverX-84;x<riverX+84;x+=12)
+            {
+                box(g,0x251e20,x,y,12,h);
+                box(g,shade(0x774a32,r.nextInt(25)-12),x+1,y+2,10,h-4);
+                line(g,0x8be4a058,2,x+3,y+1,x+3,y+h-4);
+                for(int k=0;k<11;k++)
+                {
+                    int v=y+10+r.nextInt(h-40),u=x+3+r.nextInt(7);
+                    line(g,0x82442220,1,u,v,u,v+r.nextInt(30));
+                }
+                for(int v:new int[]{y+16,y+h-16}) box(g,0x201923,x+4,v,4,4);
+            }
+            for(int v:new int[]{y,y+h})
+            {
+                blocks(g,riverX-97,v-8,194,16,16,0x6f5750);
+                for(int x:new int[]{riverX-93,riverX+93})
+                {
+                    box(g,0x241924,x-20,v+10,40,9);
+                    blocks(g,x-16,v-29,33,40,10,0x885d4a);
+                    box(g,0x6a201524,x+8,v-25,8,36);
+                    box(g,0x282028,x-19,v-27,39,9);
+                    box(g,0x996c49,x-19,v-30,39,5);
+                    diamond(g,0x35222a,x,v-3,9);
+                    diamond(g,0xbf8841,x,v-3,5);
+                }
+            }
+        }
     }
 
     private static void supplies(Graphics2D g, int x, int y)
@@ -226,26 +294,26 @@ class Landscape {
 
     // Compute the light on the materials once. An additive glow alone would
     // flatten the brickwork, so the diffuse term scales with the albedo.
-    private static void illuminate(BufferedImage image)
+    private void illuminate(BufferedImage image, int ox, int oy)
     {
-        float[][] light=new float[750][750];
+        float[][] light=new float[HALF][HALF];
         for(int[] p:sconces)
         {
-            int u=p[0]/2,v=p[1]/2-12;
+            int u=(p[0]-ox)/2,v=(p[1]-oy)/2-12;
             int radius=96;
-            for(int y=Math.max(0,v-radius);y<Math.min(750,v+radius);y++)
-                for(int x=Math.max(0,u-radius);x<Math.min(750,u+radius);x++)
+            for(int y=Math.max(0,v-radius);y<Math.min(HALF,v+radius);y++)
+                for(int x=Math.max(0,u-radius);x<Math.min(HALF,u+radius);x++)
                 {
                     double f=Math.max(0,1-Math.hypot(x-u,y-v)/radius);
                     light[y][x]+=f*f;
                 }
         }
-        for(int y=0;y<750;y++)
-            for(int x=0;x<750;x++)
+        for(int y=0;y<HALF;y++)
+            for(int x=0;x<HALF;x++)
             {
                 int rgb=image.getRGB(x,y);
                 double l=Math.min(1.16,light[y][x]);
-                double ambient=.56+noise(x,y,86)*.38;
+                double ambient=.56+noise(x+ox/2,y+oy/2,86)*.38;
                 int red=(int)((rgb>>16&255)*(ambient+1.1*l)+22*l+4);
                 int green=(int)((rgb>>8&255)*(ambient*.94+.8*l)+8*l+2);
                 int blue=(int)((rgb&255)*(ambient+.28*l)+10);
@@ -253,30 +321,42 @@ class Landscape {
             }
     }
 
-    static void firelight(Graphics2D g, Mission m)
+    private void firelight(Graphics2D g, Mission m)
     {
         for(int[] p:sconces)
-            if(p[1]>m.cameraY-90 && p[1]<m.cameraY+608)
+            if(g.hitClip(p[0]-100,p[1]-145,200,230))
                 torch(g,p[0],p[1]-27,m.tick,1);
         for(int[] p:sconces)
         {
-            if(p[0]!=687 && p[0]!=873) continue;
-            int side=p[0]==687 ? 1:-1;
+            if(Math.abs(p[0]-riverX)!=93 || !g.hitClip(p[0]-150,p[1]-100,300,200)) continue;
+            int side=p[0]<riverX ? 1:-1;
             for(int i=0;i<18;i++)
             {
-                int v=p[1]+(p[1]==300 || p[1]==660 || p[1]==1140 ? -1:1)*(12+i*4);
-                if(!m.GameMap.water[12][v/TILE]) continue;
-                int u=780-side*(44-i/2)+(int)(8*Math.sin(m.tick*.18+i*7));
+                int v=p[1]+(m.GameMap.water[Crossing.RIVER][p[1]/TILE-1] ? -1:1)*(12+i*4);
+                if(!m.GameMap.water[Crossing.RIVER][v/TILE]) continue;
+                int u=riverX-side*(44-i/2)+(int)(8*Math.sin(m.tick*.18+i*7));
                 int alpha=(19-i)*7;
                 box(g,(alpha<<24)|0xff993a,u-9,v,12+i*11%17,2);
             }
         }
         for(GameEntity e:new GameEntity[]{m.keep,m.camp})
             flag(g,e.centerX()*30,e.centerY()*30-161,e==m.keep ? BLUE:RED,m.tick);
-        for(int i=0;i<64;i++)
+        if(m.active()==m.keep) flag(g,m.rallyX*TILE+30,m.rallyY*TILE-12,GREEN,m.tick);
+        for(int i=0;i<Crossing.caches.length;i++)
         {
-            int y=(i*163+m.tick*2)%1500,x=733+i*43%84;
-            if(m.GameMap.water[12][y/TILE]) box(g,0x7982979e,x,y,4+i%12,2);
+            if((m.supplies&(1<<i))!=0) continue;
+            int[] p=Crossing.caches[i];
+            int x=p[0]*TILE+30,y=p[1]*TILE+40;
+            if(!g.hitClip(x-60,y-60,120,120)) continue;
+            light(g,0xa9ffad30,x,y-18,54);
+            supplies(g,x,y);
+            diamond(g,GOLD,x,y-38+Math.sin(m.tick*.11)*3,6);
+        }
+        if(!g.hitClip(riverX-90,m.cameraY,180,Game.WORLD_H)) return;
+        for(int i=0;i<m.GameMap.height*3;i++)
+        {
+            int y=(i*163+m.tick*2)%(m.GameMap.height*TILE),x=riverX-47+i*43%84;
+            if(m.GameMap.water[Crossing.RIVER][y/TILE]) box(g,0x7982979e,x,y,4+i%12,2);
         }
     }
 
@@ -379,6 +459,15 @@ class Landscape {
             for(int j=u+3;j<x+5*i;j+=10) box(g,0x86213247,j,v-6,2,6);
         }
         diamond(g,GOLD,x,y-h-w*.8,3);
+    }
+
+    static void icon(Graphics2D g, GameEntity e)
+    {
+        int x=e.centerX()*30,y=e.centerY()*30;
+        if(e.origin==Mine) mine(g,x,y);
+        else if(e.origin==Pine) pine(g,x,y+55,115);
+        else if(e.origin==Rock) rock(g,x,y+33,58);
+        else building(g,e);
     }
 
     static void building(Graphics2D g, GameEntity e)

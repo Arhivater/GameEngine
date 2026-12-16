@@ -51,8 +51,24 @@ class Sprites {
         double angle=p.dir*Math.PI/8, fx=Math.cos(angle), fy=Math.sin(angle);
         double cycle=p.frame*Math.PI/4;
         double stride=p.motion==WALK ? Math.sin(cycle):0;
-        double swing=p.motion==ATTACK || p.motion==WORK ? Math.sin(p.frame*Math.PI/7):0;
-        double cast=p.motion==HEAL ? Math.sin(p.frame*Math.PI/7):0;
+        double phase=p.frame<=4 ? p.frame/4.:1-(p.frame-4)/3.;
+        double swing=p.motion==ATTACK ? phase*phase:p.motion==WORK ? phase:0;
+        double cast=p.motion==HEAL ? Math.sin(phase*Math.PI/2):0;
+        if(t.air)
+        {
+            for(int side:new int[]{-1,1})
+            {
+                double tip=side*(32+Math.cos(cycle)*6),v=-30+Math.sin(cycle)*14;
+                poly(g,INK,0,-36,tip,v-10,tip*.7,v+5,side*4,-14);
+                poly(g,0x855446,0,-33,tip*.9,v-6,tip*.65,v+3,side*4,-18);
+                line(g,GOLD,2,side*4,-32,tip*.9,v-5);
+            }
+            oval(g,INK,0,-25,10,15);
+            oval(g,0xd66a35,fx*5,-28+fy*6,7,9);
+            diamond(g,GOLD,fx*11,-28+fy*12,4);
+            g.dispose();
+            return PixelArt.finish(image,2);
+        }
         int coat=cloth(t), trim=captain || t==Chief ? GOLD:0xc2d5d5;
 
         if(tagr) g.scale(1.08,1.01);
@@ -67,7 +83,7 @@ class Sprites {
             line(g,0x322627,6,x,y-3,x+fx*3,y-2);
             line(g,0xa9744d,1.5,x-2,y-6,x+2,y-6);
         }
-        g.translate(fx*swing*3,-lift+swing*2);
+        g.translate(fx*swing*3,-lift+swing*(p.motion==WORK ? 6:2));
         if(fy>=0 && t!=Worker)
             poly(g,INK,-7,-34,8,-33,12-fx*10,-8+stride*2,-fx*12,-12,-12-fx*9,-7-stride*2);
         if(fy>=0 && t!=Worker)
@@ -125,7 +141,7 @@ class Sprites {
         line(g,0x332332,8,0,-31,fx,-37);
         h.translate(fx*(1+3*swing),-39+fy*1.6);
         h.scale(1.07,1.04);
-        head(h,t,fx,fy,false);
+        head(h,t,fx,fy,0);
         h.dispose();
         arm(g,p,-far,fx,fy,stride,swing,cast);
         if(cast>0)
@@ -169,11 +185,13 @@ class Sprites {
         {
             double angle=-1.05+stride*.18;
             if(p.motion==ATTACK || p.motion==WORK)
-                angle=-1.7+Math.max(0,1-Math.abs(4-p.frame)/3.0)*2.1;
+            {
+                double windup=p.frame<=2 ? p.frame*.5:p.frame<=4 ? (4-p.frame)*.5:0;
+                angle+=swing*(p.motion==WORK ? 1.72:1.28)-windup*(p.motion==WORK ? 1.52:1.08);
+            }
             double len=t==Worker ? 16:tagr ? 19:23;
             double u=x+fx*Math.cos(angle)*len+side*fy*6;
-            if(p.motion==IDLE || p.motion==WALK)
-                u+=fx*(tagr || t==Worker ? 12:6);
+            u+=fx*(tagr || t==Worker ? 12:6)*(1-swing);
             double v=y+Math.sin(angle)*len+fy*Math.cos(angle)*len*.52;
             line(g,INK,5,x,y,u,v);
             line(g,tagr || t==Worker ? 0xc68a54:0xe1f2eb,2.7,x,y,u,v);
@@ -215,7 +233,7 @@ class Sprites {
 
     // The small sprite and the animated close-up use the same features and
     // headgear. Angular colour planes give the torch side a warm rim.
-    private static void head(Graphics2D g, GamePrototype t, double fx, double fy, boolean blink)
+    private static void head(Graphics2D g, GamePrototype t, double fx, double fy, double blink)
     {
         boolean tagr=t.Alignment==Race.Tagr, hood=t.bow(), helm=t==Guard || t==Captain;
         boolean scout=t==Scout;
@@ -252,11 +270,16 @@ class Sprites {
                 double x=a+s*(3.25-Math.abs(fx)*.9);
                 poly(g,deep,x-s*2,-.2,x+s*2.9,-1.7,x+s*1.6,1.4,x-s*1.6,1.7);
                 line(g,hair,tagr ? 1.8:1,x-s*1.6,-.65,x+s*2,-1.6);
-                if(!blink)
+                if(blink<1)
                 {
                     poly(g,0xffddb4,x-s*1.4,1.15,x+s*1.5,.1,x+s,1.3,x,1.65);
                     box(g,scout ? 0x2fc470:tagr ? 0xf18622:0x281f26,x-.55+.4*fx,.45,1.2,1.1);
                     box(g,PAPER,x+.25,.47,.45,.45);
+                    if(blink>0)
+                    {
+                        box(g,dark,x-1.6,-.6,3.3,blink*2.35);
+                        line(g,deep,.42,x-1.6,blink*1.5,x+1.6,blink*1.5-.3);
+                    }
                 }
                 else line(g,dark,.8,x-1.7,1,x+1.7,1);
                 line(g,0x8e4731,.4,x-s*.65,2,x+s*1.8,1.55);
@@ -358,16 +381,16 @@ class Sprites {
 
     BufferedImage portrait(GamePrototype type, int tick)
     {
-        int frame=tick/3%28;
-        BufferedImage[] frames=faces.computeIfAbsent(type,t -> new BufferedImage[28]);
+        int frame=tick%84;
+        BufferedImage[] frames=faces.computeIfAbsent(type,t -> new BufferedImage[84]);
         if(frames[frame]!=null) return frames[frame];
         BufferedImage image=new BufferedImage(72,72,BufferedImage.TYPE_INT_RGB);
         Graphics2D g=PixelArt.pixels(image);
         grad(g,0x1d1922,0x272238,0,0,144,144);
         light(g,0xe3e46b23,15,54,102);
         light(g,0x696978a5,130,100,78);
-        double nod=Math.sin(frame*Math.PI/14);
-        g.translate(72+nod*2,73+nod*2);
+        double nod=Math.sin(frame*Math.PI/42);
+        g.translate(72,73+nod*1.45);
         g.scale(4.05,4.05);
         int coat=cloth(type);
         poly(g,INK,-23,18,-15,11,-6,9,7,9,17,12,22,18,0,21);
@@ -385,8 +408,9 @@ class Sprites {
         poly(g,coat,-10,10,-2,13,8,10,3,14,0,15);
         diamond(g,GOLD,0,15,2.2);
         diamond(g,0x854230,0,15,1);
-        g.rotate(nod*.045);
-        head(g,type,.28+nod*.11,.95,frame==22);
+        g.rotate(nod*.018);
+        double blink=Math.max(0,1-Math.abs(frame-66)/3.);
+        head(g,type,.28+nod*.045,.95,blink);
         g.dispose();
         return frames[frame]=PixelArt.finish(image,6);
     }

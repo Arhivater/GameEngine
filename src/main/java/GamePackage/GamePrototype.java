@@ -2,13 +2,19 @@ package GamePackage;
 
 import java.util.ArrayList;
 import java.util.Queue;
+import java.util.ArrayDeque;
 
 /**
  * @author Дима
  */
 public class GamePrototype {
     public enum Race { Human, Tagr, Nature, Divnye }
+    enum Building { NONE, OUTPOST, BARRACKS, TOWER, ECONOMY }
+    enum Weapon { NONE, GROUND, AIR, BOTH }
     final Race Alignment;
+    Building building=Building.NONE;
+    Weapon weapon;
+    boolean air;
     final String name;
     final int width, height, HitPointsMax, GoldCost, WoodCost;
     final int damage, range, ticksToMove;
@@ -29,6 +35,7 @@ public class GamePrototype {
         height=h;
         GoldCost=gold;
         WoodCost=wood;
+        weapon=damage==0 ? Weapon.NONE:Weapon.GROUND;
         this.damage=damage;
         this.range=range;
         ticksToMove=speed;
@@ -52,11 +59,22 @@ public class GamePrototype {
     static final GamePrototype Scout=new GamePrototype(Race.Divnye,"Ива",108,1,1,0,0,16,5,6);
     static final GamePrototype Grunt=new TagrGuard();
     static final GamePrototype Chief=new GamePrototype(Race.Tagr,"Торн",230,1,1,0,0,22,1,8);
-    static final GamePrototype[] Types={Keep,Camp,Mine,Pine,Rock,Worker,Guard,Archer,Captain,Scout,Grunt,Chief};
+    // Exercised on an isolated map only.
+    static final GamePrototype Flyer=new GamePrototype(Race.Tagr,"Крылатый разведчик",60,1,1,0,0,0,0,6);
+    static final GamePrototype[] Types={Keep,Camp,Mine,Pine,Rock,Worker,Guard,Archer,Captain,Scout,Grunt,Chief,Flyer};
 
     static {
+        Keep.building=Building.OUTPOST;
+        Mine.building=Building.ECONOMY;
+        Archer.weapon=Scout.weapon=Weapon.BOTH;
+        Flyer.air=true;
         Keep.addAbility(Ability.GoldStorage);
         Keep.addAbility(Ability.WoodStorage);
+    }
+
+    boolean canHit(GamePrototype target)
+    {
+        return weapon==Weapon.BOTH || weapon==(target.air ? Weapon.AIR:Weapon.GROUND);
     }
 
     boolean bow() { return this==Archer || this==Scout; }
@@ -73,6 +91,10 @@ class GameEntity {
     Player owner;
     ArrayList<Ability> abilities=new ArrayList<>();
     Queue<Integer> path;
+    int pathX=-1,pathY=-1,pathRange;
+    Mission.Order order;
+    final ArrayDeque<Mission.Order> orders=new ArrayDeque<>();
+    int patrolX,patrolY,shownFacing=2;
     int cadre=0, movedir=-1, facing=2;
     GameEntity target, source, opponent;
     Motion motion=Motion.IDLE;
@@ -89,8 +111,8 @@ class GameEntity {
         for(int i=0;i<basedOn.height;++i)
             for(int j=0;j<basedOn.width;++j)
             {
-                if(!l.free(x+j,y+i)) throw new IllegalArgumentException("Занятая клетка");
-                l.GroundLevel[x+j][y+i]=this;
+                if(!l.free(x+j,y+i,origin.air)) throw new IllegalArgumentException("Занятая клетка");
+                l.level(origin.air)[x+j][y+i]=this;
             }
         HitPoints=origin.HitPointsMax;
         abilities.addAll(origin.abilities);
@@ -101,7 +123,7 @@ class GameEntity {
         }
         owner=o;
         o.PlayerEntity.add(this);
-        if(origin.Alignment==GamePrototype.Race.Tagr) facing=6;
+        if(origin.Alignment==GamePrototype.Race.Tagr) facing=shownFacing=6;
     }
 
     boolean mobile() { return origin.ticksToMove>0; }
@@ -118,7 +140,7 @@ class GameEntity {
         {
             for(int i=0;i<origin.height;++i)
                 for(int j=0;j<origin.width;++j)
-                    location.GroundLevel[x+j][y+i]=null;
+                    location.level(origin.air)[x+j][y+i]=null;
             owner.PlayerEntity.remove(this);
             return false;
         }
@@ -176,6 +198,13 @@ class GameEntity {
 
     void stop()
     {
+        orders.clear();
+        clearAction();
+    }
+
+    void clearAction()
+    {
+        order=null;
         tx=ty=-1;
         target=source=opponent=null;
         path=null;
@@ -193,10 +222,10 @@ class GameEntity {
     void step(int dir)
     {
         movedir=dir;
-        location.GroundLevel[x][y]=null;
+        location.level(origin.air)[x][y]=null;
         x+=Map.dx[dir];
         y+=Map.dy[dir];
-        location.GroundLevel[x][y]=this;
+        location.level(origin.air)[x][y]=this;
         facing=direction(Map.dx[dir],Map.dy[dir]);
         start(Motion.WALK,origin.ticksToMove*(dir%2==1 ? 14:10)/10);
     }
@@ -211,8 +240,15 @@ class GameEntity {
     }
 
     // Effects belong to the midpoint of a fixed simulation cycle, never to paint().
+    void turn()
+    {
+        int delta=(facing-shownFacing)&15;
+        if(delta!=0) shownFacing=(shownFacing+(delta<=8 ? 1:15))&15;
+    }
+
     void action(Mission mission)
     {
+        turn();
         if(cooldown>0) --cooldown;
         if(motion==Motion.WALK) ++walkFrame;
         if(cadre>0)

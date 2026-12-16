@@ -1,0 +1,365 @@
+package GamePackage;
+
+import java.awt.*;
+import java.util.ArrayList;
+import java.util.List;
+import static GamePackage.Art.*;
+import static GamePackage.PixelArt.*;
+import static GamePackage.Game.*;
+import static GamePackage.GamePrototype.*;
+import static GamePackage.Mission.Command.*;
+import static GamePackage.Landscape.TILE;
+
+class Hud {
+    static final Rectangle mini=new Rectangle(1680,845,218,218);
+    private final View view;
+    private static final int GRID=983,ROW=846,STEP=222;
+    private static final int CARDS=435;
+    private record Slot(int cell, char key, String title, String detail, String disabled,
+                        Mission.Command command, GamePrototype hire) {}
+
+    Hud(View view) { this.view=view; }
+
+    private List<Slot> slots(Mission m)
+    {
+        List<Slot> slots=new ArrayList<>();
+        GameEntity e=m.active();
+        if(e==null || e.owner!=m.TheHuman) return slots;
+        if(!e.mobile())
+        {
+            switch(e.origin.building) {
+                case OUTPOST,BARRACKS -> {
+                    for(int i=0;i<Mission.Recruits.length;i++)
+                    {
+                        GamePrototype t=Mission.Recruits[i];
+                        String cost=t==Worker ? "Бесплатно  "+m.workers()+"/2":t.GoldCost+" зол.  "+t.WoodCost+" дер.";
+                        String reason=t==Worker && m.workers()>=2 ? "Рабочих уже двое":
+                                m.queue.size()>=4 ? "Очередь заполнена":
+                                m.TheHuman.PlayerEntity.size()-1+m.queue.size()>=Mission.LIMIT ? "Отряд полон":
+                                m.TheHuman.Gold<t.GoldCost ? "Мало золота":m.TheHuman.Wood<t.WoodCost ? "Мало дерева":"";
+                        slots.add(new Slot(i,"ZCV".charAt(i),t.name,cost,reason,null,t));
+                    }
+                    slots.add(new Slot(3,'T',"Точка сбора","ПКМ по земле","",RALLY,null));
+                }
+                case TOWER,ECONOMY,NONE -> { /* Passive functions are displayed in the info pane. */ }
+            }
+            return slots;
+        }
+        boolean workers=m.selected.stream().anyMatch(GameEntity::worker);
+        boolean fighters=m.selected.stream().anyMatch(t -> t.origin.weapon!=GamePrototype.Weapon.NONE);
+        slots.add(new Slot(0,'M',"Идти","Без боя","",MOVE,null));
+        if(fighters)
+        {
+            slots.add(new Slot(1,'F',"Атаковать","Цель или земля","",ATTACK,null));
+            slots.add(new Slot(2,'P',"Патруль","Туда и обратно","",PATROL,null));
+            slots.add(new Slot(4,'H',"Держать позицию","Без погони","",HOLD,null));
+        }
+        slots.add(new Slot(3,'X',"Стоп","Сброс очереди","",STOP,null));
+        if(workers)
+        {
+            slots.add(new Slot(5,'G',"Собрать","Жила или сосна","",GATHER,null));
+            boolean cargo=m.selected.stream().anyMatch(u -> u.cargo()!=null);
+            slots.add(new Slot(7,'R',"Сдать груз","На заставу",cargo ? "":"Нет груза",RETURN,null));
+        }
+        int cd=m.selected.stream().filter(u -> u.origin.canHeal()).mapToInt(u -> u.cooldown).min().orElse(-1);
+        if(cd>=0)
+        {
+            String reason=cd>0 ? "Откат "+Mission.seconds(cd)+" с":
+                    m.selected.stream().anyMatch(t -> t.origin.canHeal() && t.cooldown==0 &&
+                            t.motion!=GameEntity.Motion.WALK && t.motion!=GameEntity.Motion.HEAL) ? "":"Остановитесь";
+            slots.add(new Slot(6,'Q',"Перевязка","+65  •  3 клетки",reason,HEAL,null));
+        }
+        return slots;
+    }
+
+    void shortcut(int code)
+    {
+        for(Slot slot:slots(view.game.mission))
+            if(slot.key==code) { invoke(slot); return; }
+    }
+
+    private void invoke(Slot slot)
+    {
+        if(!slot.disabled.isEmpty()) view.game.mission.say(slot.disabled,2);
+        else if(slot.hire!=null) view.game.mission.hire(slot.hire);
+        else view.game.command(slot.command);
+    }
+
+    private void commandGrid(Graphics2D g, Mission m)
+    {
+        GameEntity e=m.active();
+        if(e==null || e.owner!=m.TheHuman)
+        {
+            label(g,e==null ? "Выберите союзника":"Осмотр",GRID+25,919,26,GOLD);
+            label(g,e==null ? "ЛКМ по бойцу или рамка вокруг отряда.":
+                    e.owner==m.enemy ? "Выберите бойцов (1), затем ПКМ по врагу.":
+                    e.origin==Rock ? "Скала закрывает проход.":"Выберите рабочих (2), затем ПКМ по источнику.",
+                    GRID+25,965,20,PAPER);
+            return;
+        }
+        if(e.mobile())
+            for(int i=0;i<9;i++)
+            {
+                int x=GRID+i%3*STEP,y=ROW+i/3*75;
+                box(g,0x540c0912,x,y,211,65);
+                frame(g,0x503839,x,y,211,65);
+            }
+        for(Slot slot:slots(m))
+        {
+            int x=GRID+slot.cell%3*STEP,y=ROW+slot.cell/3*75;
+            Rectangle area=new Rectangle(x,y,211,65);
+            boolean over=area.contains(view.mouse),enabled=slot.disabled.isEmpty();
+            boolean hot=enabled && (over || slot.command!=null && view.game.targeting==slot.command ||
+                    e.order!=null && slot.command==e.order.command());
+            int trim=!enabled ? 0x594440:hot ? GOLD:0x9a7046;
+            grad(g,hot ? 0x98502a:enabled ? 0x48322a:0x2a2022,0x160f19,x,y,211,65);
+            bevel(g,x,y,211,65,trim);
+            box(g,INK,x+8,y+9,27,25);
+            frame(g,trim,x+8,y+9,27,25);
+            text(g,String.valueOf(slot.key),x+22,y+28,17,enabled ? GOLD:MUTE,true,false);
+            int size=slot.title.length()>14 ? 16:19;
+            label(g,slot.title,x+43,y+27,size,enabled ? PAPER:MUTE);
+            String detail=enabled || slot.hire!=null ? slot.detail:slot.disabled;
+            int c=enabled ? slot.command==HEAL ? GREEN:MUTE:0xf39678;
+            if(slot.hire!=null)
+            {
+                g.drawImage(view.sprites.portrait(slot.hire,0),x+167,y+7,35,35,null);
+                frame(g,trim,x+167,y+7,35,35);
+                if(!enabled)
+                {
+                    if(slot.hire==Worker) detail=slot.disabled;
+                    else detail=slot.hire.GoldCost+"/"+slot.hire.WoodCost+"  "+slot.disabled;
+                }
+            }
+            text(g,detail,x+105,y+53,detail.length()>19 ? 14:16,c,true,false);
+            view.buttons.add(new View.Button(area,()->shortcut(slot.key)));
+        }
+        if(e==m.keep)
+        {
+            label(g,"Найм занимает 5 с. Плата при заказе.",GRID+233,952,18,PAPER);
+            label(g,"Золото / дерево",GRID+233,980,17,GOLD);
+            label(g,"Новобранцы идут к зелёному флагу. Точку можно задать на мини-карте.",GRID,1036,16,MUTE);
+        }
+    }
+
+    void draw(Graphics2D g, Mission m)
+    {
+        g.drawImage(view.cap,0,0,null);
+        bevel(g,0,0,Game.WIDTH-1,TOP-1,0x92653c);
+        for(int i=0;i<3;i++)
+        {
+            int x=27+i*5,y=42-i*5;
+            box(g,0x49271e,x-10,y-5,21,13);
+            box(g,0xd18c2d,x-9,y,19,6);
+            box(g,GOLD,x-9,y-4,19,5);
+            box(g,PAPER,x-7,y-4,11,2);
+            x=206+i*8; y=i==1 ? 36:45;
+            line(g,0x191320,13,x,y,x+10,y-19);
+            line(g,0xb2662f,9,x,y,x+10,y-19);
+            line(g,0x854324,4,x,y,x+10,y-19);
+            oval(g,0xffcb76,x,y,5,4);
+        }
+        label(g,"Золото",64,28,16,GOLD);
+        label(g,String.valueOf(m.TheHuman.Gold),64,55,23,PAPER);
+        label(g,"Дерево",240,28,16,0xc0e99c);
+        label(g,String.valueOf(m.TheHuman.Wood),240,55,23,PAPER);
+        label(g,"Застава   "+Math.max(0,m.keep.HitPoints)+" / "+Keep.HitPointsMax,382,35,20,PAPER);
+        view.bar(g,382,48,214,m.keep);
+        diamond(g,BRASS,644,36,8);
+        label(g,m.objective(),670,44,22,PAPER);
+        view.button(g,"1  Бойцы",1260,14,138,43,false,()->view.game.chooseArmy(false));
+        view.button(g,"2  Рабочие",1410,14,145,43,false,()->view.game.chooseArmy(true));
+        view.button(g,"B  Застава",1567,14,151,43,m.active()==m.keep,view.game::chooseKeep);
+        view.button(g,"Esc  Пауза",1733,14,166,43,false,()->view.game.showScreen(Game.Screen.PAUSE));
+
+        g.drawImage(view.belt,0,BOTTOM,null);
+        bevel(g,0,BOTTOM,Game.WIDTH-1,Game.HEIGHT-BOTTOM-1,0xa07043);
+        for(int x:new int[]{410,965,1660}) line(g,0x75513b,2,x,848,x,1060);
+        portrait(g,m);
+        group(g,m);
+        commandGrid(g,m);
+        minimap(g,m);
+        String hint=m.tick<m.hintUntil ? m.hint:"";
+        if(view.game.targeting!=null)
+            hint=view.game.targeting.name+"   •   ЛКМ по цели   /   Shift в очередь   /   Esc отмена";
+        if(!hint.isEmpty())
+        {
+            g.setFont(SANS.deriveFont(20f));
+            int w=g.getFontMetrics().stringWidth(hint)+44;
+            box(g,0xe7191018,960-w/2,BOTTOM-49,w,39);
+            frame(g,0x896038,960-w/2,BOTTOM-49,w,39);
+            text(g,hint,960,BOTTOM-23,20,GOLD,true,false);
+        }
+    }
+
+    private void portrait(Graphics2D g, Mission m)
+    {
+        GameEntity e=m.active();
+        if(e==null)
+        {
+            label(g,"Переправа",32,911,29,GOLD);
+            label(g,"1   Бойцы      2   Рабочие",32,963,21,PAPER);
+            label(g,"B   Застава и найм",32,1001,21,PAPER);
+            return;
+        }
+        if(e.mobile()) g.drawImage(view.sprites.portrait(e.origin,m.tick),22,853,158,158,null);
+        else {
+            int x=e.centerX()*30,y=e.centerY()*30;
+            Graphics2D icon=(Graphics2D)g.create(22,853,158,158);
+            grad(icon,0x723623,0x14111c,0,0,158,158);
+            double scale=e.origin==Camp ? .63:e.origin==Keep ? .72:1;
+            icon.translate(79,e==m.keep || e==m.camp ? 102:79);
+            icon.scale(scale,scale);
+            icon.translate(-x,-y);
+            Landscape.icon(icon,e);
+            icon.dispose();
+        }
+        bevel(g,20,851,162,162,BRASS);
+        label(g,e.origin.name,198,885,e.origin.name.length()>10 ? 20:24,GOLD);
+        label(g,e.owner==m.enemy ? "Тагры":e.owner==m.nature ? "Местность":
+                e.origin==Scout ? "Дивные":"Люди",198,916,18,MUTE);
+        if(e.owner!=m.nature)
+        {
+            label(g,e.HitPoints+" / "+e.origin.HitPointsMax,198,955,21,PAPER);
+            view.bar(g,198,971,187,e);
+        }
+        else label(g,e.origin==Rock ? "Преграда":"Источник",198,963,20,PAPER);
+        String status=e.order==null ? e.motion==GameEntity.Motion.ATTACK ? "В бою":"На месте":e.order.command().name;
+        if(e.orders.size()>0) status+="    +"+e.orders.size()+" в очереди";
+        label(g,e.mobile() ? status:e==m.keep ? "Застава  •  Найм и точка сбора":"Осмотр объекта",22,1048,19,PAPER);
+    }
+
+    private String composition(List<GameEntity> units)
+    {
+        StringBuilder s=new StringBuilder();
+        GamePrototype[] types={Captain,Scout,Worker,Guard,Archer};
+        String[][] names={{"Рада"},{"Ива"},{"рабочий","рабочих","рабочих"},
+                {"страж","стража","стражей"},{"лучник","лучника","лучников"}};
+        for(int i=0;i<types.length;i++)
+        {
+            int n=0;
+            for(GameEntity e:units) if(e.origin==types[i]) ++n;
+            if(n==0) continue;
+            if(!s.isEmpty()) s.append(" · ");
+            s.append(i<2 ? names[i][0]:n+" "+names[i][n==1 ? 0:n<=4 ? 1:2]);
+        }
+        return s.toString();
+    }
+
+    private void group(Graphics2D g, Mission m)
+    {
+        GameEntity e=m.active();
+        if(e==m.keep || e!=null && e.origin.building==Building.BARRACKS)
+        {
+            label(g,"Найм   "+m.queue.size()+" / 4",CARDS,877,24,GOLD);
+            label(g,"Сбор   "+(m.rallyX+1)+", "+(m.rallyY+1),760,876,18,GREEN);
+            int i=0;
+            for(GamePrototype type:m.queue)
+            {
+                int x=CARDS+83*i++;
+                g.drawImage(view.sprites.portrait(type,0),x,897,69,69,null);
+                bevel(g,x,897,69,69,i==1 ? GOLD:BRASS);
+            }
+            if(m.queue.isEmpty()) label(g,"Очередь пуста",CARDS,945,21,MUTE);
+            else label(g,Mission.seconds(m.training)+" с",820,946,23,PAPER);
+            box(g,INK,CARDS,990,492,11);
+            if(!m.queue.isEmpty()) box(g,GREEN,CARDS,990,492*(Mission.TRAIN-m.training)/Mission.TRAIN,10);
+            label(g,"Рабочих  "+m.workers()+" / 2      В строю  "+(m.TheHuman.PlayerEntity.size()-1)+" / "+Mission.LIMIT,
+                    CARDS,1044,18,PAPER);
+            return;
+        }
+        if(m.selected.size()<2)
+        {
+            label(g,e==null ? "Управление":e.mobile() ? "Выбрано: 1":"Сведения",CARDS,878,24,GOLD);
+            String first="Зажмите ЛКМ и обведите союзников.",second="Shift+клик меняет состав группы.";
+            if(e!=null && e.worker())
+            {
+                first=e.cargo()==null ? "Грузов нет":e.cargo() instanceof GoldPicker ? "Несёт 20 золота":"Несёт 15 дерева";
+                second="ПКМ по жиле или сосне. Доставка автоматическая.";
+            }
+            else if(e!=null && (e.mobile() || e.origin.building==Building.TOWER))
+            {
+                first="Урон  "+e.origin.damage+"     Дальность  "+e.origin.range;
+                second=e.origin.weapon==GamePrototype.Weapon.BOTH ? "Цели на земле и в воздухе":"Наземные цели";
+            }
+            else if(e!=null)
+            {
+                first=e==m.camp ? "Лагерь Торна":e.origin==Rock ? "Не пройти по земле":"Запасы не иссякают";
+                second=e==m.camp ? "Разрушьте лагерь, сохранив заставу.":e.origin==Mine ? "20 золота за рейс":
+                        e.origin==Pine ? "15 дерева за рейс":"Ищите обход.";
+            }
+            label(g,first,CARDS,926,21,PAPER);
+            label(g,second,CARDS,963,17,MUTE);
+            label(g,"WASD   Камера     •     End   Лагерь     •     F1   Справка",CARDS,1044,16,GOLD);
+            return;
+        }
+        label(g,"Выбрано: "+m.selected.size(),CARDS,865,23,GOLD);
+        label(g,"Tab   Сменить тип",747,864,17,PAPER);
+        String description=composition(m.selected);
+        int size=18;
+        while(size>13 && g.getFontMetrics(SANS.deriveFont((float)size)).stringWidth(description)>510) --size;
+        label(g,description,CARDS,892,size,PAPER);
+        for(int i=0;i<m.selected.size();i++)
+        {
+            GameEntity unit=m.selected.get(i);
+            int x=CARDS+i%8*64,y=905+i/8*66;
+            Rectangle area=new Rectangle(x,y,55,58);
+            g.drawImage(view.sprites.portrait(unit.origin,0),x,y,55,52,null);
+            view.bar(g,x,y+52,55,unit);
+            bevel(g,x-1,y-1,57,60,unit==e ? GOLD:area.contains(view.mouse) ? PAPER:0x785337);
+            if(unit==e) { frame(g,GOLD,x-2,y-2,59,62); diamond(g,GOLD,x+27,y-1,5); }
+            view.buttons.add(new View.Button(area,()->{
+                if(!m.selected.contains(unit)) return;
+                view.game.targeting=null;
+                if(view.shift) m.remove(unit);
+                else m.leader=unit;
+            }));
+        }
+        label(g,"ЛКМ  Активный     •     Shift+клик  Убрать из группы",CARDS,1057,16,MUTE);
+    }
+
+    void navigate(Point point, boolean context, boolean shift)
+    {
+        Mission m=view.game.mission;
+        Map map=m.GameMap;
+        int x=Math.clamp(point.x-mini.x,0,mini.width-1)*map.width*TILE/mini.width;
+        int y=Math.clamp(point.y-mini.y,0,mini.height-1)*map.height*TILE/mini.height;
+        if(context || view.game.targeting!=null)
+            view.game.clickGoal(x,y,map.GroundLevel[x/TILE][y/TILE],shift,context);
+        else view.game.center(x,y);
+    }
+
+    private void minimap(Graphics2D g, Mission m)
+    {
+        Graphics2D gg=(Graphics2D)g.create(mini.x,mini.y,mini.width,mini.height);
+        gg.drawImage(view.ground.chart,0,0,mini.width,mini.height,null);
+        double sx=mini.width/(double)m.GameMap.width,sy=mini.height/(double)m.GameMap.height;
+        for(int i=0;i<Crossing.caches.length;i++)
+        {
+            if((m.supplies&(1<<i))!=0) continue;
+            int[] p=Crossing.caches[i];
+            diamond(gg,GOLD,(p[0]+.5)*sx,(p[1]+.5)*sy,4);
+        }
+        GameEntity objective=m.stage==3 ? m.camp:m.keep;
+        for(Player player:new Player[]{m.TheHuman,m.enemy})
+            for(GameEntity e:player.PlayerEntity)
+            {
+                double x=e.centerX()*sx/2,y=e.centerY()*sy/2;
+                int c=e.owner==m.enemy ? 0xff6947:0x84e7ff;
+                if(e==objective)
+                {
+                    gg.setStroke(new BasicStroke(2));
+                    gg.setColor(color(GOLD));
+                    int r=12+(int)(2*Math.sin(m.tick*.18));
+                    gg.drawOval((int)x-r,(int)y-r,2*r,2*r);
+                }
+                diamond(gg,INK,x,y,e.mobile() ? 3.5:8);
+                diamond(gg,c,x,y,e.mobile() ? 2.5:6);
+            }
+        if(m.active()==m.keep) diamond(gg,GREEN,(m.rallyX+.5)*sx,(m.rallyY+.5)*sy,4);
+        frame(gg,PAPER,(int)(m.cameraX*sx/TILE),(int)(m.cameraY*sy/TILE),
+                (int)(WORLD_W*sx/TILE)-1,(int)(WORLD_H*sy/TILE)-1);
+        gg.dispose();
+        bevel(g,mini.x-2,mini.y-2,mini.width+3,mini.height+3,BRASS);
+    }
+}

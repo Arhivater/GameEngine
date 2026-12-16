@@ -10,10 +10,15 @@ import java.util.HashSet;
 import static GamePackage.GamePrototype.*;
 import static GamePackage.Game.Screen.*;
 import static GamePackage.Landscape.TILE;
+import static GamePackage.Mission.Command.*;
 
 public class Game extends JFrame {
     enum Screen { MENU, BRIEFING, SETTINGS, PLAY, PAUSE, HELP, VICTORY, DEFEAT }
-    static final int WIDTH=1280, HEIGHT=720, TOP=54, BOTTOM=548;
+    static final int WIDTH=1920, HEIGHT=1080, TOP=72, BOTTOM=828;
+    static final double ZOOM=1.2;
+    static final int WORLD_W=(int)(WIDTH/ZOOM),WORLD_H=(int)((BOTTOM-TOP)/ZOOM);
+    Mission.Command targeting;
+    boolean append;
     final SaveGame saves=new SaveGame(Path.of(System.getProperty("user.home"),".tesiliset"));
     final View view=new View(this);
     final HashSet<Integer> keys=new HashSet<>();
@@ -30,6 +35,8 @@ public class Game extends JFrame {
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         setIconImage(view.sprites.portrait(Captain,0));
         setContentPane(view);
+        setFocusTraversalKeysEnabled(false);
+        view.setFocusTraversalKeysEnabled(false);
         addKeyListener(new KeyAdapter() {
             public void keyPressed(KeyEvent event)
             {
@@ -58,7 +65,9 @@ public class Game extends JFrame {
         setUndecorated(full);
         if(full) setBounds(area);
         else {
-            double ratio=Math.min(1,Math.min((area.width-48.0)/WIDTH,(area.height-100.0)/HEIGHT));
+            Insets insets=Toolkit.getDefaultToolkit().getScreenInsets(getGraphicsConfiguration());
+            double ratio=Math.min(1,Math.min((area.width-insets.left-insets.right-24.0)/WIDTH,
+                    (area.height-insets.top-insets.bottom-64.0)/HEIGHT));
             view.setPreferredSize(new Dimension((int)(WIDTH*ratio),(int)(HEIGHT*ratio)));
             pack();
             setLocationRelativeTo(null);
@@ -80,7 +89,9 @@ public class Game extends JFrame {
     {
         screen=next;
         notice="";
+        targeting=null;
         view.drag=null;
+        view.scrolling=false;
         view.buttons.clear();
         keys.clear();
         clock=System.nanoTime();
@@ -91,7 +102,7 @@ public class Game extends JFrame {
     void startMission(Mission m)
     {
         mission=m;
-        view.ground=Landscape.terrain(m);
+        view.ground=new Landscape(m);
         pan(0,0);
         showScreen(PLAY);
     }
@@ -114,6 +125,11 @@ public class Game extends JFrame {
     void load()
     {
         try {
+            if(saves.legacyOnly())
+            {
+                notice="Слот 25×25 сохранён. Для 80×80 начните кампанию.";
+                return;
+            }
             startMission(saves.load());
             mission.say("Миссия загружена. "+mission.objective(),4);
         } catch(NoSuchFileException ex) { notice="Сохранённой миссии пока нет."; }
@@ -124,6 +140,12 @@ public class Game extends JFrame {
     {
         if(code==KeyEvent.VK_ESCAPE)
         {
+            if(screen==PLAY && targeting!=null)
+            {
+                targeting=null;
+                mission.say("Выбор цели отменён.",2);
+                return;
+            }
             switch(screen) {
                 case PLAY,HELP -> showScreen(PAUSE);
                 case PAUSE -> showScreen(PLAY);
@@ -135,19 +157,45 @@ public class Game extends JFrame {
         if(screen!=PLAY) return;
         switch(code) {
             case KeyEvent.VK_SPACE -> showScreen(PAUSE);
-            case KeyEvent.VK_Q -> mission.heal();
-            case KeyEvent.VK_1 -> mission.selectArmy(false);
-            case KeyEvent.VK_2 -> mission.selectArmy(true);
-            case KeyEvent.VK_X -> stop();
+            case KeyEvent.VK_1 -> chooseArmy(false);
+            case KeyEvent.VK_2 -> chooseArmy(true);
+            case KeyEvent.VK_B -> chooseKeep();
+            case KeyEvent.VK_TAB -> mission.cycleType();
             case KeyEvent.VK_HOME -> center(mission.keep);
             case KeyEvent.VK_END -> center(mission.camp);
+            default -> view.hud.shortcut(code);
         }
     }
 
-    void stop()
+    void chooseKeep()
     {
-        for(GameEntity e:mission.selected) e.stop();
-        mission.say("Стой. Бойцы защищают позицию.",2);
+        targeting=null;
+        mission.select(mission.keep);
+    }
+
+    void chooseArmy(boolean workers)
+    {
+        targeting=null;
+        mission.selectArmy(workers);
+    }
+
+    void command(Mission.Command command)
+    {
+        targeting=null;
+        append=keys.contains(KeyEvent.VK_SHIFT) || view.shift;
+        switch(command) {
+            case HEAL -> mission.heal();
+            case STOP,HOLD,RETURN -> mission.issue(command,mission.keep.x,mission.keep.y,mission.keep,append);
+            default -> targeting=command;
+        }
+    }
+
+    void clickGoal(int x, int y, GameEntity at, boolean shift, boolean context)
+    {
+        Mission.Command command=context ? null:targeting;
+        if(context && mission.active()==mission.keep) command=RALLY;
+        mission.issue(command,x/TILE,y/TILE,at,shift || !context && append);
+        targeting=null;
     }
 
     private int down(int a, int b) { return keys.contains(a) || keys.contains(b) ? 1:0; }
@@ -178,13 +226,14 @@ public class Game extends JFrame {
         pan(22*(down(KeyEvent.VK_RIGHT,KeyEvent.VK_D)-down(KeyEvent.VK_LEFT,KeyEvent.VK_A)),
                 22*(down(KeyEvent.VK_DOWN,KeyEvent.VK_S)-down(KeyEvent.VK_UP,KeyEvent.VK_W)));
         mission.step();
+        if(mission.active()==null) targeting=null;
         if(mission.won || mission.lost) showScreen(mission.won ? VICTORY:DEFEAT);
     }
 
     void pan(int dx, int dy)
     {
-        mission.cameraX=Math.clamp(mission.cameraX+dx,0,Map.SIZE*TILE-WIDTH);
-        mission.cameraY=Math.clamp(mission.cameraY+dy,0,Map.SIZE*TILE-(BOTTOM-TOP));
+        mission.cameraX=Math.clamp(mission.cameraX+dx,0,Math.max(0,mission.GameMap.width*TILE-WORLD_W));
+        mission.cameraY=Math.clamp(mission.cameraY+dy,0,Math.max(0,mission.GameMap.height*TILE-WORLD_H));
     }
 
     void center(GameEntity e)
@@ -194,38 +243,60 @@ public class Game extends JFrame {
 
     void center(int x, int y)
     {
-        mission.cameraX=x-WIDTH/2;
-        mission.cameraY=y-(BOTTOM-TOP)/2;
+        mission.cameraX=x-WORLD_W/2;
+        mission.cameraY=y-WORLD_H/2;
         pan(0,0);
     }
 
     GameEntity hit(int x, int y)
     {
-        for(GameEntity e:mission.entities())
-            if(e.mobile() && Math.abs(View.x(e)-x)<=22 && y>=View.y(e)-53 && y<=View.y(e)+6)
-                return e;
-        return Map.inside(x/TILE,y/TILE) ? mission.GameMap.GroundLevel[x/TILE][y/TILE]:null;
+        GameEntity best=null;
+        for(Player player:new Player[]{mission.TheHuman,mission.enemy})
+            for(GameEntity e:player.PlayerEntity)
+            {
+                if(!e.mobile()) continue;
+                int u=x-View.x(e)+Sprites.FOOT_X,v=y-View.y(e)+Sprites.FOOT_Y;
+                java.awt.image.BufferedImage image=view.sprites.sprite(e.origin,e.shownFacing,e.motion,e.frame());
+                if(u<0 || v<0 || u>=image.getWidth() || v>=image.getHeight()) continue;
+                if((image.getRGB(u,v)>>>24)<100 && (e.origin.air || Math.abs(x-View.x(e))>14 ||
+                        y<View.y(e)-45 || y>View.y(e))) continue;
+                if(best==null || e.origin.air && !best.origin.air ||
+                        e.origin.air==best.origin.air && View.y(e)>=View.y(best)) best=e;
+            }
+        if(best!=null) return best;
+        if(!mission.GameMap.inside(x/TILE,y/TILE)) return null;
+        GameEntity tile=mission.GameMap.GroundLevel[x/TILE][y/TILE];
+        return tile!=null && !tile.mobile() ? tile:null;
     }
 
-    void select(Point a, Point b)
+    void select(Point a, Point b, boolean shift)
     {
-        mission.selected.clear();
         Rectangle rect=new Rectangle(a);
-        rect.add(b);
+        rect.add(worldLimit(b));
         if(rect.width<6 && rect.height<6)
         {
             GameEntity e=hit(a.x,a.y);
-            if(e!=null && e.owner==mission.TheHuman && e.mobile()) mission.selected.add(e);
-            else if(e!=null)
+            if(shift && e!=null && e.owner==mission.TheHuman && e.mobile())
             {
-                if(e==mission.camp || e==mission.keep) mission.say(e.origin.name+"  •  "+e.HitPoints+" здоровья",3);
-                else mission.say(e.origin.name+(e.owner==mission.enemy ? "  •  Выберите бойцов и нажмите ПКМ для атаки."
-                        : "  •  Выберите рабочего и нажмите ПКМ для сбора."),3);
+                if(mission.selected.contains(e)) mission.remove(e);
+                else { mission.inspected=null; mission.selected.add(e); }
             }
+            else mission.select(e);
+            return;
         }
-        else for(GameEntity e:mission.TheHuman.PlayerEntity)
-            if(e.mobile() && rect.intersects(View.x(e)-12,View.y(e)-42,24,40))
+        if(!shift) mission.select(null);
+        for(GameEntity e:mission.TheHuman.PlayerEntity)
+            if(e.mobile() && rect.intersects(View.x(e)-12,View.y(e)-42,24,40) && !mission.selected.contains(e))
+            {
+                mission.inspected=null;
                 mission.selected.add(e);
+            }
+    }
+
+    private Point worldLimit(Point b)
+    {
+        return new Point(Math.clamp(b.x,mission.cameraX,mission.cameraX+WORLD_W-1),
+                Math.clamp(b.y,mission.cameraY,mission.cameraY+WORLD_H-1));
     }
 
     public static void main(String[] args)

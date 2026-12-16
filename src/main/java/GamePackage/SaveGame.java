@@ -9,13 +9,14 @@ import java.util.zip.CRC32;
 import static GamePackage.GamePrototype.*;
 
 class SaveGame {
-    static final int MAGIC=0x54455349, VERSION=1;
-    final Path directory, slot;
+    static final int MAGIC=0x54455349, VERSION=2;
+    final Path directory,slot,legacy;
 
     SaveGame(Path directory)
     {
         this.directory=directory;
-        slot=directory.resolve("mission.sav");
+        slot=directory.resolve("crossing-v2.sav");
+        legacy=directory.resolve("mission.sav");
     }
 
     private void replace(Path file, byte[] data) throws IOException
@@ -33,6 +34,11 @@ class SaveGame {
         } finally {
             Files.deleteIfExists(temp);
         }
+    }
+
+    boolean legacyOnly()
+    {
+        return !Files.exists(slot) && Files.exists(legacy);
     }
 
     boolean fullScreen()
@@ -67,22 +73,36 @@ class SaveGame {
         ByteArrayOutputStream data=new ByteArrayOutputStream();
         try(DataOutputStream out=new DataOutputStream(data))
         {
-            for(int n:new int[]{MAGIC,VERSION,m.tick,m.wave,m.nextWave,m.training,m.delivered,
+            for(int n:new int[]{MAGIC,VERSION,m.GameMap.width,m.GameMap.height,
+                    m.rallyX,m.rallyY,m.supplies,m.tick,m.wave,m.nextWave,m.training,m.delivered,
                     m.recruited,m.stage,m.cameraX,m.cameraY,m.TheHuman.Gold,m.TheHuman.Wood})
                 out.writeInt(n);
             out.writeInt(m.queue.size());
             for(GamePrototype type:m.queue) out.writeInt(Arrays.asList(Types).indexOf(type));
             List<GameEntity> all=m.entities();
+            java.util.IdentityHashMap<GameEntity,Integer> ids=new java.util.IdentityHashMap<>();
+            for(int i=0;i<all.size();i++) ids.put(all.get(i),i);
             out.writeInt(all.size());
             for(GameEntity e:all)
             {
+                out.writeInt(Arrays.asList(Types).indexOf(e.origin));
+                out.writeInt(e.x); out.writeInt(e.y); out.writeInt(e.HitPoints);
+                if(!e.mobile()) continue;
                 Picker cargo=e.cargo();
-                for(int n:new int[]{Arrays.asList(Types).indexOf(e.origin),e.x,e.y,e.HitPoints,
+                for(int n:new int[]{e.shownFacing,e.patrolX,e.patrolY,
                         e.tx,e.ty,e.cadre,e.movedir,e.facing,e.motion.ordinal(),e.duration,
-                        e.cooldown,e.blocked,e.wave,e.walkFrame,all.indexOf(e.target),all.indexOf(e.source),
-                        all.indexOf(e.opponent),cargo==null ? 0:cargo instanceof GoldPicker ? 1:2})
+                        e.cooldown,e.blocked,e.wave,e.walkFrame,ids.getOrDefault(e.target,-1),ids.getOrDefault(e.source,-1),
+                        ids.getOrDefault(e.opponent,-1),cargo==null ? 0:cargo instanceof GoldPicker ? 1:2})
                     out.writeInt(n);
+                out.writeInt(e.pathX); out.writeInt(e.pathY); out.writeInt(e.pathRange);
+                out.writeInt(e.path==null ? 0:e.path.size());
+                if(e.path!=null) for(int step:e.path) out.writeByte(step);
+                writeOrder(out,e.order,ids);
+                out.writeInt(e.orders.size());
+                for(Mission.Order order:e.orders) writeOrder(out,order,ids);
             }
+            out.writeInt(ids.getOrDefault(m.leader,-1));
+            out.writeInt(ids.getOrDefault(m.inspected,-1));
             out.writeInt(m.selected.size());
             for(GameEntity e:m.selected) out.writeInt(all.indexOf(e));
             out.writeLong(checksum(data.toByteArray(),data.size()));
@@ -90,9 +110,33 @@ class SaveGame {
         return data.toByteArray();
     }
 
+    private static void writeOrder(DataOutputStream out, Mission.Order order,
+                                   java.util.IdentityHashMap<GameEntity,Integer> ids) throws IOException
+    {
+        if(order==null || order.target()!=null && !ids.containsKey(order.target()))
+        {
+            out.writeInt(-1);
+            return;
+        }
+        out.writeInt(order.command().ordinal());
+        out.writeInt(order.x()); out.writeInt(order.y());
+        out.writeInt(ids.getOrDefault(order.target(),-1));
+    }
+
+    private record Pending(GameEntity unit, boolean current, int kind, int x, int y, int id) {}
+
+    private static void readOrder(DataInputStream in, GameEntity e, boolean current, int count,
+                                  List<Pending> pending) throws IOException
+    {
+        int kind=read(in,-1,Mission.Command.values().length-1);
+        if(kind<0) return;
+        pending.add(new Pending(e,current,kind,read(in,0,e.location.width-1),
+                read(in,0,e.location.height-1),read(in,-1,count-1)));
+    }
+
     Mission load() throws IOException
     {
-        if(Files.size(slot)>100000) throw new IOException();
+        if(Files.size(slot)>2000000) throw new IOException();
         return decode(Files.readAllBytes(slot));
     }
 
@@ -109,6 +153,11 @@ class SaveGame {
         {
             if(bytes.length<16 || in.readInt()!=MAGIC || in.readInt()!=VERSION) throw new IOException();
             Mission m=new Mission(false);
+            int width=m.GameMap.width,height=m.GameMap.height;
+            if(in.readInt()!=width || in.readInt()!=height) throw new IOException();
+            m.rallyX=read(in,0,width-1);
+            m.rallyY=read(in,0,height-1);
+            m.supplies=read(in,0,(1<<Crossing.caches.length)-1);
             m.tick=read(in,0,Integer.MAX_VALUE-Mission.INTERVAL);
             m.wave=read(in,0,m.tick);
             m.nextWave=read(in,m.tick+1,m.tick+Mission.INTERVAL);
@@ -116,8 +165,8 @@ class SaveGame {
             m.delivered=read(in,0,3);
             m.recruited=read(in,0,m.tick);
             m.stage=read(in,0,3);
-            m.cameraX=read(in,0,1500);
-            m.cameraY=read(in,0,1500);
+            m.cameraX=read(in,0,width*Landscape.TILE);
+            m.cameraY=read(in,0,height*Landscape.TILE);
             m.TheHuman.Gold=read(in,0,Integer.MAX_VALUE);
             m.TheHuman.Wood=read(in,0,Integer.MAX_VALUE);
             int queued=read(in,0,4);
@@ -127,19 +176,24 @@ class SaveGame {
                 if(!Arrays.asList(Mission.Recruits).contains(type)) throw new IOException();
                 m.queue.add(type);
             }
-            int count=read(in,2,Map.SIZE*Map.SIZE);
+            int count=read(in,2,width*height*2);
+            List<Pending> pending=new ArrayList<>();
             int[][] links=new int[count][3];
             List<GameEntity> all=new ArrayList<>();
             for(int i=0;i<count;++i)
             {
                 GamePrototype type=Types[read(in,0,Types.length-1)];
-                GameEntity e=m.add(type,read(in,0,24),read(in,0,24));
+                GameEntity e=m.add(type,read(in,0,width-1),read(in,0,height-1));
                 all.add(e);
                 if(type==Keep) m.keep=e;
                 if(type==Camp) m.camp=e;
                 e.HitPoints=read(in,1,type.HitPointsMax);
-                e.tx=read(in,-1,24);
-                e.ty=read(in,-1,24);
+                if(!e.mobile()) continue;
+                e.shownFacing=read(in,0,15);
+                e.patrolX=read(in,0,width-1);
+                e.patrolY=read(in,0,height-1);
+                e.tx=read(in,-1,width-1);
+                e.ty=read(in,-1,height-1);
                 e.cadre=read(in,0,36);
                 e.movedir=read(in,-1,7);
                 e.facing=read(in,0,15);
@@ -157,16 +211,41 @@ class SaveGame {
                     Picker p=(Picker)e.getAbility(cargo==1 ? "GoldPicker":"WoodPicker");
                     p.amount=p.maxamount;
                 }
+                e.pathX=read(in,-1,width-1);
+                e.pathY=read(in,-1,height-1);
+                e.pathRange=read(in,0,width);
+                int steps=read(in,0,width*height);
+                if(steps>0) e.path=new java.util.ArrayDeque<>();
+                while(steps-->0)
+                {
+                    int dir=in.readUnsignedByte();
+                    if(dir>7) throw new IOException();
+                    e.path.add(dir);
+                }
+                readOrder(in,e,true,count,pending);
+                int orders=read(in,0,64);
+                while(orders-->0) readOrder(in,e,false,count,pending);
             }
             if(m.keep==null || m.camp==null) throw new IOException();
             for(int i=0;i<count;i++)
             {
                 GameEntity e=all.get(i);
+                if(!e.mobile()) continue;
                 if(links[i][0]>=0) e.target=all.get(links[i][0]);
                 if(links[i][1]>=0) e.source=all.get(links[i][1]);
                 if(links[i][2]>=0) e.opponent=all.get(links[i][2]);
             }
-            int selected=read(in,0,count);
+            for(Pending p:pending)
+            {
+                Mission.Order order=new Mission.Order(Mission.Command.values()[p.kind],p.x,p.y,
+                        p.id<0 ? null:all.get(p.id));
+                if(p.current) p.unit.order=order;
+                else p.unit.orders.add(order);
+            }
+            int leader=read(in,-1,count-1),inspected=read(in,-1,count-1);
+            if(leader>=0) m.leader=all.get(leader);
+            if(inspected>=0) m.inspected=all.get(inspected);
+            int selected=read(in,0,Mission.LIMIT);
             for(int i=0;i<selected;i++) m.selected.add(all.get(read(in,0,count-1)));
             if(in.available()!=8 || in.readLong()!=checksum(bytes,bytes.length-8)) throw new IOException();
             return m;
