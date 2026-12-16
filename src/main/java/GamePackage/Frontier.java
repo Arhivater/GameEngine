@@ -110,9 +110,11 @@ class Frontier {
         for(Player player:new Player[]{m.TheHuman,m.enemy})
             for(GameEntity e:player.PlayerEntity)
             {
+                if(e.origin==Lamp || e.building!=0) continue;
                 Map map=e.location;
                 int side=e.owner==m.TheHuman ? 0:1;
                 int r=map.depth==1 ? 5:e==m.keep || e==m.camp ? 10:e.origin.air ? 10:7;
+                r=m.battle.vision(e,r);
                 if(map.depth==0) r+=map.altitude[e.x][e.y];
                 int cx=e.centerX()/2,cy=e.centerY()/2;
                 for(int x=Math.max(0,cx-r);x<=Math.min(map.width-1,cx+r);x++)

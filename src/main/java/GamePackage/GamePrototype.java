@@ -98,6 +98,10 @@ public class GamePrototype {
         Keep.addAbility(Ability.WoodStorage);
     }
 
+    int minDamage() { return Math.max(0,damage-2); }
+    int maxDamage() { return damage==0 ? 0:damage+2; }
+    int interval() { return bow() ? 24:20; }
+
     boolean canHit(GamePrototype target)
     {
         return weapon==Weapon.BOTH || weapon==(target.air ? Weapon.AIR:Weapon.GROUND);
@@ -113,7 +117,8 @@ class GameEntity {
     GamePrototype origin;
     Map location;
     int id,HitPoints,transport,rotation,building,workTime;
-    boolean plinth,auto;
+    boolean plinth,auto,torch;
+    int protectedUntil,rootUntil,slowUntil,effectSource;
     int width() { return rotation%2==0 ? origin.width:origin.height; }
     int height() { return rotation%2==0 ? origin.height:origin.width; }
     int doorX() { return Sites.doorX(x,width(),rotation); }
@@ -267,6 +272,7 @@ class GameEntity {
         location.level(origin.air)[x][y]=this;
         facing=direction(Map.dx[dir],Map.dy[dir]);
         int time=origin.ticksToMove*(dir%2==1 ? 14:10)/10;
+        if(location.world!=null && slowUntil>location.world.m.tick) time+=5;
         if(transport==3 && (location.floor[x][y]==Map.MUD ||
                 location.altitude[x][y]>location.altitude[x-Map.dx[dir]][y-Map.dy[dir]])) time+=4;
         start(Motion.WALK,(time*Rules.delay[transport]+50)/100);

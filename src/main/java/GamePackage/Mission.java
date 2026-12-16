@@ -16,6 +16,7 @@ class Mission {
     final Sites sites;
     final Logistics logistics;
     int faction;
+    final Battle battle=new Battle(this);
     Map map() { return world.layer==0 ? GameMap:world.cave; }
     Player TheHuman=new Player(0,0,0), enemy=new Player(0,0,0), nature=new Player(0,0,0);
     GameEntity keep,camp,leader,inspected;
@@ -94,6 +95,7 @@ class Mission {
         if(won || lost) return;
         ++tick;
         sites.step();
+        battle.step();
         world.survey();
         effects.removeIf(e -> e.end<=tick);
         if(wave>0 && tick==nextWave-15*SECOND)
@@ -515,7 +517,7 @@ class Mission {
         e.face(goal);
         e.opponent=goal;
         if(e.worker()) e.start(WORK,goal==keep ? 12:36);
-        else e.start(ATTACK,e.origin.bow() ? 24:20);
+        else e.start(ATTACK,e.origin.interval());
     }
 
     private void advance(GameEntity e, GameEntity goal, int range)
@@ -525,6 +527,7 @@ class Mission {
 
     void advance(GameEntity e,int x,int y,GameEntity goal,int range)
     {
+        if(e.rootUntil>tick) return;
         Map GameMap=e.location;
         if(e.path==null || e.path.isEmpty() || x!=e.pathX || y!=e.pathY || range!=e.pathRange ||
                 !GameMap.canStep(e,e.x,e.y,e.path.peek()))
@@ -576,6 +579,7 @@ class Mission {
     void impact(GameEntity e)
     {
         GameEntity t=e.opponent;
+        if(e.motion==HEAL && e.origin==Warden) { battle.applyPower(e);return; }
         if(e.motion==HEAL)
         {
             for(GameEntity ally:TheHuman.PlayerEntity)
@@ -592,8 +596,8 @@ class Mission {
             if(t==keep && (t.HitPoints==Keep.HitPointsMax || t.HitPoints%100<e.origin.damage))
                 say("Застава под ударом! Нажмите Home, чтобы вернуться к ней.",4);
             e.face(t);
-            t.inflictDamage(e.origin.damage);
-            effects.add(new Effect(t.centerX(),t.centerY(),tick+12,"−"+e.origin.damage,0xffdb9a,
+            int damage=battle.strike(e,t);
+            effects.add(new Effect(t.centerX(),t.centerY(),tick+12,damage==0 ? "Мимо":"−"+damage,0xffdb9a,
                     e.origin.bow() ? e.centerX():-1,e.centerY(),t.location.depth));
         }
         if(e.motion==WORK)

@@ -307,6 +307,12 @@ class View extends JPanel {
         map.scale(ZOOM,ZOOM);
         map.translate(-m.cameraX,-m.cameraY);
         if(m.world.layer==0) ground.draw(map,m);
+        if(m.world.layer==0)
+        {
+            double day=m.battle.daylight();
+            if(day>.05) box(map,((int)(day*35)<<24)|0xffcf78,m.cameraX,m.cameraY,WORLD_W,WORLD_H);
+            if(day<.95) box(map,((int)((1-day)*72)<<24)|0x0b1546,m.cameraX,m.cameraY,WORLD_W,WORLD_H);
+        }
         Survey.ground(map,m);
         Workshop.draw(map,m);
         map.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_OFF);
@@ -336,7 +342,11 @@ class View extends JPanel {
             int x=x(e),y=y(e);
             if(!map.hitClip(x-72,y-90,144,148)) continue;
             oval(map,0x9a14101e,x,y+(e.origin.air ? 54:0),23,8);
-            if(!e.origin.air) poly(map,0x55140f1c,x-11,y,x+7,y-3,x+25,y+11,x+20,y+18,x+13,y+15);
+            if(!e.origin.air && m.world.layer==0)
+            {
+                double d=m.battle.phase()%2==1 ? 1.7:m.battle.daylight();
+                poly(map,0x55140f1c,x-11,y,x+7,y-3,x+25*d,y+11*d,x+20*d,y+18*d,x+13*d,y+15*d);
+            }
             if(e.owner==m.enemy) light(map,0x52e44926,x,y-22,38);
             boolean selected=m.selected.contains(e) || m.inspected==e;
             if(selected || e.motion==GameEntity.Motion.HEAL)
@@ -353,6 +363,7 @@ class View extends JPanel {
             map.drawImage(sprites.sprite(e.origin,e.shownFacing,e.motion,e.frame()),x-Sprites.FOOT_X,y-Sprites.FOOT_Y,null);
             if(selected || e.HitPoints<e.origin.HitPointsMax || e.owner==m.enemy)
                 bar(map,x-21,y-67,42,e);
+            if(e.torch) torch(map,x+17,y-31,m.tick,.8);
             if(e.transport!=0)
             {
                 box(map,0x43241a,x-38,y-17,25,14);

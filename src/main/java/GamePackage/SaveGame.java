@@ -78,6 +78,8 @@ class SaveGame {
                     m.recruited,m.stage,m.cameraX,m.cameraY,m.TheHuman.Gold,m.TheHuman.Wood})
                 out.writeInt(n);
             Frontier f=m.world;
+            out.writeInt(m.battle.rng);out.writeInt(m.battle.rolls);out.writeInt(m.battle.speed);
+            out.writeInt(f.lastX);out.writeInt(f.lastY);out.writeInt(f.lastLayer);
             out.writeInt(f.layer);
             for(Map map:new Map[]{m.GameMap,f.cave})
             {
@@ -100,6 +102,8 @@ class SaveGame {
                 out.writeBoolean(e.plinth);out.writeBoolean(e.auto);
                 out.writeInt(e.x); out.writeInt(e.y); out.writeInt(e.HitPoints);
                 if(!e.mobile()) continue;
+                out.writeBoolean(e.torch);
+                out.writeInt(e.protectedUntil);out.writeInt(e.rootUntil);out.writeInt(e.slowUntil);out.writeInt(e.effectSource);
                 Picker cargo=e.cargo();
                 for(int n:new int[]{e.shownFacing,e.patrolX,e.patrolY,
                         e.tx,e.ty,e.cadre,e.movedir,e.facing,e.motion.ordinal(),e.duration,
@@ -196,6 +200,8 @@ class SaveGame {
             m.TheHuman.Gold=read(in,0,Integer.MAX_VALUE);
             m.TheHuman.Wood=read(in,0,Integer.MAX_VALUE);
             Frontier f=m.world;
+            m.battle.rng=in.readInt();m.battle.rolls=in.readInt();m.battle.speed=read(in,1,2);
+            f.lastX=in.readInt();f.lastY=in.readInt();f.lastLayer=read(in,0,1);
             f.layer=read(in,0,1);
             for(Map map:new Map[]{m.GameMap,f.cave})
             {
@@ -231,6 +237,8 @@ class SaveGame {
                 if(type==Camp) m.camp=e;
                 e.HitPoints=read(in,1,type.HitPointsMax);
                 if(!e.mobile()) continue;
+                e.torch=in.readBoolean();
+                e.protectedUntil=in.readInt();e.rootUntil=in.readInt();e.slowUntil=in.readInt();e.effectSource=in.readInt();
                 e.shownFacing=read(in,0,15);
                 e.patrolX=read(in,0,width-1);
                 e.patrolY=read(in,0,height-1);

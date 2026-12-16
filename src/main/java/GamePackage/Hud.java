@@ -98,6 +98,9 @@ class Hud {
             boolean cargo=m.selected.stream().anyMatch(u -> u.cargo()!=null);
             slots.add(new Slot(7,'R',"Сдать груз","На заставу",cargo ? "":"Нет груза",RETURN,null));
         }
+        if(fighters && !workers && m.battle.side(e)!=2)
+            slots.add(new Slot(5,'O',e.torch ? "Погасить":"Взять свет","У заставы",!e.torch && e.distanceTo(m.keep)>3 ? "Далеко от заставы":"",TORCH,null));
+        if(e.origin==Warden) slots.add(new Slot(8,'Y',"Сила тесирита","Радиус 4",e.cooldown>0 ? "Откат "+Mission.seconds(e.cooldown)+" с":"",POWER,null));
         int cd=m.selected.stream().filter(u -> u.origin.canHeal()).mapToInt(u -> u.cooldown).min().orElse(-1);
         if(cd>=0)
         {
@@ -213,7 +216,18 @@ class Hud {
         label(g,"Застава   "+Math.max(0,m.keep.HitPoints)+" / "+Keep.HitPointsMax,382,35,20,PAPER);
         view.bar(g,382,48,214,m.keep);
         diamond(g,BRASS,644,36,8);
-        label(g,m.objective(),670,44,22,PAPER);
+        label(g,m.objective(),670,32,20,PAPER);
+        label(g,"Места  "+m.sites.used()+" + "+m.sites.reserved()+" / "+m.sites.cap()+
+                "      •      Волна  "+m.wave+"      •      ×"+m.battle.speed,670,56,16,MUTE);
+        int phase=m.battle.phase();
+        boolean night=phase==2;
+        oval(g,night ? 0x9bceff:GOLD,1101,35,13,13);
+        if(night) oval(g,0x231824,1107,29,11,11);
+        else for(int i=0;i<8;i++) diamond(g,GOLD,1101+20*Math.sin(i*Math.PI/4),35+20*Math.cos(i*Math.PI/4),2);
+        g.setColor(color(BRASS));g.setStroke(new BasicStroke(2));
+        g.drawArc(1075,9,52,52,90,-m.tick/Mission.SECOND%360);
+        label(g,Rules.phaseName[phase],1135,33,18,PAPER);
+        label(g,m.battle.left()+" с",1135,55,16,GOLD);
         view.button(g,"1  Бойцы",1260,14,138,43,false,()->view.game.chooseArmy(false));
         view.button(g,"2  Рабочие",1410,14,145,43,false,()->view.game.chooseArmy(true));
         view.button(g,"B  Застава",1567,14,151,43,m.active()==m.keep,view.game::chooseKeep);
@@ -231,6 +245,11 @@ class Hud {
         if(view.game.targeting!=null)
             hint=view.game.targeting.name+"   •   ЛКМ по цели   /   Shift в очередь   /   Esc отмена";
         if(view.game.placing!=null) hint=view.game.placing.name+"   •   R / Shift+R  Поворот     ЛКМ  Стройка     Esc  Отмена";
+        GameEntity current=m.active();
+        if(current!=null && current.mobile() && view.mouse.x<400 && view.mouse.y>BOTTOM)
+            hint="Урон "+current.origin.minDamage()+"–"+current.origin.maxDamage()+"   Броня "+m.battle.armor(current)+
+                    "   Точность "+m.battle.accuracy(current)+"% из 90%   •   "+m.battle.reason(current)+
+                    "   •   Интервал "+current.origin.interval()/20.0+" с    Обзор "+m.battle.vision(current,7);
         if(!hint.isEmpty())
         {
             g.setFont(SANS.deriveFont(20f));
@@ -276,6 +295,14 @@ class Hud {
         else label(g,e.origin==Rock ? "Преграда":"Источник",198,963,20,PAPER);
         String status=e.order==null ? e.motion==GameEntity.Motion.ATTACK ? "В бою":"На месте":e.order.command().name;
         if(e.orders.size()>0) status+="    +"+e.orders.size()+" в очереди";
+        if(e.mobile())
+        {
+            String state=e.protectedUntil>m.tick ? "Защита "+Mission.seconds(e.protectedUntil-m.tick)+" с":
+                    e.rootUntil>m.tick ? "Корни "+Mission.seconds(e.rootUntil-m.tick)+" с":
+                    e.slowUntil>m.tick ? "Замедление "+Mission.seconds(e.slowUntil-m.tick)+" с":m.battle.reason(e);
+            label(g,state,198,1008,16,GOLD);
+            label(g,e.location.depth==0 ? "Поверхность":"Штрек",268,1048,15,MUTE);
+        }
         label(g,e.mobile() ? status:e==m.keep ? "Застава  •  Найм и точка сбора":"Осмотр объекта",22,1048,19,PAPER);
     }
 
@@ -333,8 +360,9 @@ class Hud {
             }
             else if(e!=null && (e.mobile() || e.origin.building==Building.TOWER))
             {
-                first="Урон  "+e.origin.damage+"     Дальность  "+e.origin.range;
-                second=e.origin.weapon==GamePrototype.Weapon.BOTH ? "Цели на земле и в воздухе":"Наземные цели";
+                first="Урон "+e.origin.minDamage()+"–"+e.origin.maxDamage()+"    Броня "+m.battle.armor(e)+"    Точность "+m.battle.accuracy(e)+"%";
+                second=m.battle.reason(e)+"    •    Дальность "+e.origin.range+
+                        (e.origin.weapon==GamePrototype.Weapon.BOTH ? "    Земля и воздух":"    Земля");
             }
             else if(e!=null)
             {

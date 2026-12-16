@@ -165,6 +165,7 @@ public class Game extends JFrame {
             return;
         }
         switch(code) {
+            case KeyEvent.VK_F2 -> mission.battle.speed=mission.battle.speed==1 ? 2:1;
             case KeyEvent.VK_SPACE -> showScreen(PAUSE);
             case KeyEvent.VK_1 -> chooseArmy(false);
             case KeyEvent.VK_2 -> chooseArmy(true);
@@ -206,6 +207,8 @@ public class Game extends JFrame {
         append=keys.contains(KeyEvent.VK_SHIFT) || view.shift;
         switch(command) {
             case HEAL -> mission.heal();
+            case TORCH -> mission.battle.torch();
+            case POWER -> mission.battle.power();
             case EQUIP -> mission.logistics.equip(mission.sites.worker());
             case LEARN -> mission.logistics.learn();
             case AUTO -> { GameEntity e=mission.sites.worker(); if(e!=null) e.auto=!e.auto; }
@@ -227,7 +230,7 @@ public class Game extends JFrame {
     private void updateClock()
     {
         long now=System.nanoTime();
-        elapsed+=now-clock;
+        elapsed+=Math.min(now-clock,250000000L)*(screen==PLAY ? mission.battle.speed:1);
         clock=now;
         if(screen==MENU && elapsed>=50000000L)
         {
