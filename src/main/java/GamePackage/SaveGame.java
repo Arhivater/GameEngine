@@ -77,6 +77,15 @@ class SaveGame {
                     m.rallyX,m.rallyY,m.supplies,m.tick,m.wave,m.nextWave,m.training,m.delivered,
                     m.recruited,m.stage,m.cameraX,m.cameraY,m.TheHuman.Gold,m.TheHuman.Wood})
                 out.writeInt(n);
+            Frontier f=m.world;
+            out.writeInt(f.layer);
+            for(Map map:new Map[]{m.GameMap,f.cave})
+            {
+                out.writeInt(f.cameraX[map.depth]); out.writeInt(f.cameraY[map.depth]);
+                for(byte[] row:map.floor) out.write(row);
+                for(int side=0;side<2;side++) { out.write(map.memory[side]);out.write(map.objects[side]); }
+            }
+            for(Sites.Deposit d:m.sites.deposits) { out.writeInt(d.gold); out.writeInt(d.known); }
             out.writeInt(m.queue.size());
             for(GamePrototype type:m.queue) out.writeUTF(type.id());
             List<GameEntity> all=m.entities();
@@ -86,6 +95,9 @@ class SaveGame {
             for(GameEntity e:all)
             {
                 out.writeUTF(e.origin.id()); out.writeInt(e.id);
+                out.writeInt(e.owner==m.TheHuman ? 0:e.owner==m.enemy ? 1:2);
+                out.writeInt(e.location.depth);out.writeInt(e.rotation);out.writeInt(e.building);
+                out.writeBoolean(e.plinth);
                 out.writeInt(e.x); out.writeInt(e.y); out.writeInt(e.HitPoints);
                 if(!e.mobile()) continue;
                 Picker cargo=e.cargo();
@@ -94,12 +106,20 @@ class SaveGame {
                         e.cooldown,e.blocked,e.wave,e.walkFrame,ids.getOrDefault(e.target,-1),ids.getOrDefault(e.source,-1),
                         ids.getOrDefault(e.opponent,-1),cargo==null ? 0:cargo instanceof GoldPicker ? 1:2})
                     out.writeInt(n);
+                if(cargo!=null) out.writeInt(cargo.amount);
+                out.writeInt(e.workTime);
                 out.writeInt(e.pathX); out.writeInt(e.pathY); out.writeInt(e.pathRange);
                 out.writeInt(e.path==null ? 0:e.path.size());
                 if(e.path!=null) for(int step:e.path) out.writeByte(step);
                 writeOrder(out,e.order,ids);
                 out.writeInt(e.orders.size());
                 for(Mission.Order order:e.orders) writeOrder(out,order,ids);
+            }
+            out.writeInt(f.gates.size());
+            for(Frontier.Gate gate:f.gates)
+            {
+                out.writeInt(gate.x);out.writeInt(gate.y);out.writeInt(gate.busy);
+                out.writeInt(ids.getOrDefault(gate.mine,-1));
             }
             out.writeInt(ids.getOrDefault(m.leader,-1));
             out.writeInt(ids.getOrDefault(m.inspected,-1));
@@ -119,11 +139,12 @@ class SaveGame {
             return;
         }
         out.writeUTF(order.command().name());
+        out.writeInt(order.layer());
         out.writeInt(order.x()); out.writeInt(order.y());
         out.writeInt(ids.getOrDefault(order.target(),-1));
     }
 
-    private record Pending(GameEntity unit, boolean current, int kind, int x, int y, int id) {}
+    private record Pending(GameEntity unit, boolean current, int kind,int layer, int x, int y, int id) {}
 
     private static void readOrder(DataInputStream in, GameEntity e, boolean current, int count,
                                   List<Pending> pending) throws IOException
@@ -131,7 +152,7 @@ class SaveGame {
         String name=in.readUTF();
         if(name.isEmpty()) return;
         int kind=Mission.Command.valueOf(name).ordinal();
-        pending.add(new Pending(e,current,kind,read(in,0,e.location.width-1),
+        pending.add(new Pending(e,current,kind,read(in,0,1),read(in,0,e.location.width-1),
                 read(in,0,e.location.height-1),read(in,-1,count-1)));
     }
 
@@ -172,6 +193,15 @@ class SaveGame {
             m.cameraY=read(in,0,height*Landscape.TILE);
             m.TheHuman.Gold=read(in,0,Integer.MAX_VALUE);
             m.TheHuman.Wood=read(in,0,Integer.MAX_VALUE);
+            Frontier f=m.world;
+            f.layer=read(in,0,1);
+            for(Map map:new Map[]{m.GameMap,f.cave})
+            {
+                f.cameraX[map.depth]=read(in,0,width*60); f.cameraY[map.depth]=read(in,0,height*60);
+                for(byte[] row:map.floor) in.readFully(row);
+                for(int side=0;side<2;side++) { in.readFully(map.memory[side]);in.readFully(map.objects[side]); }
+            }
+            for(Sites.Deposit d:m.sites.deposits) { d.gold=read(in,0,10000); d.known=read(in,0,3); }
             int queued=read(in,0,4);
             for(int i=0;i<queued;++i)
             {
@@ -187,7 +217,12 @@ class SaveGame {
             {
                 GamePrototype type=GamePrototype.type(in.readUTF());
                 int id=read(in,1,nextId-1);
-                GameEntity e=m.add(type,read(in,0,width-1),read(in,0,height-1));
+                Player player=new Player[]{m.TheHuman,m.enemy,m.nature}[read(in,0,2)];
+                Map map=read(in,0,1)==0 ? m.GameMap:f.cave;
+                int angle=read(in,0,3),building=read(in,0,Sites.TIME);
+                boolean plinth=in.readBoolean();
+                GameEntity e=m.spawn(type,map,player,read(in,0,width-1),read(in,0,height-1),angle);
+                e.building=building;e.plinth=plinth;
                 e.id=id;
                 all.add(e);
                 if(type==Keep) m.keep=e;
@@ -214,8 +249,9 @@ class SaveGame {
                 if(cargo!=0)
                 {
                     Picker p=(Picker)e.getAbility(cargo==1 ? "GoldPicker":"WoodPicker");
-                    p.amount=p.maxamount;
+                    p.amount=read(in,1,100);
                 }
+                e.workTime=read(in,0,10000);
                 e.pathX=read(in,-1,width-1);
                 e.pathY=read(in,-1,height-1);
                 e.pathRange=read(in,0,width);
@@ -244,16 +280,24 @@ class SaveGame {
             for(Pending p:pending)
             {
                 Mission.Order order=new Mission.Order(Mission.Command.values()[p.kind],p.x,p.y,
-                        p.id<0 ? null:all.get(p.id));
+                        p.id<0 ? null:all.get(p.id),p.layer);
                 if(p.current) p.unit.order=order;
                 else p.unit.orders.add(order);
+            }
+            f.gates.clear();
+            int gates=read(in,0,100);
+            while(gates-->0)
+            {
+                int x=read(in,0,width-1),y=read(in,0,height-1),busy=in.readInt(),i=read(in,-1,count-1);
+                f.gate(x,y,i<0 ? null:all.get(i)).busy=busy;
             }
             int leader=read(in,-1,count-1),inspected=read(in,-1,count-1);
             if(leader>=0) m.leader=all.get(leader);
             if(inspected>=0) m.inspected=all.get(inspected);
-            int selected=read(in,0,Mission.LIMIT);
+            int selected=read(in,0,Rules.MAX);
             for(int i=0;i<selected;i++) m.selected.add(all.get(read(in,0,count-1)));
             if(in.available()!=8 || in.readLong()!=checksum(bytes,bytes.length-8)) throw new IOException();
+            f.survey();
             return m;
         } catch(IllegalArgumentException ex) { throw new IOException(ex); }
     }

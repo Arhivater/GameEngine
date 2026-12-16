@@ -9,7 +9,7 @@ import java.util.ArrayDeque;
  */
 public class GamePrototype {
     public enum Race { Human, Tagr, Nature, Divnye }
-    enum Building { NONE, OUTPOST, BARRACKS, TOWER, ECONOMY }
+    enum Building { NONE, OUTPOST, BARRACKS, TOWER, ECONOMY, MINE, FOOD, SHRINE, SHOP, LIGHT }
     enum Weapon { NONE, GROUND, AIR, BOTH }
     final Race Alignment;
     Building building=Building.NONE;
@@ -61,10 +61,16 @@ public class GamePrototype {
     static final GamePrototype Chief=new GamePrototype(Race.Tagr,"Торн",230,1,1,0,0,22,1,8);
     // Exercised on an isolated map only.
     static final GamePrototype Flyer=new GamePrototype(Race.Tagr,"Крылатый разведчик",60,1,1,0,0,0,0,6);
-    static final GamePrototype[] Types={Keep,Camp,Mine,Pine,Rock,Worker,Guard,Archer,Captain,Scout,Grunt,Chief,Flyer};
+    static final GamePrototype Shaft=new GamePrototype(Race.Human,"Рудник",300,2,2,0,30,0,0,0);
+    static final GamePrototype Field=new GamePrototype(Race.Human,"Поле",230,4,2,30,35,0,0,0);
+    static final GamePrototype Tower=new GamePrototype(Race.Human,"Башня",360,2,2,60,55,17,5,0);
+    static final GamePrototype Shop=new GamePrototype(Race.Human,"Мастерская",310,3,2,40,40,0,0,0);
+    static final GamePrototype Shrine=new GamePrototype(Race.Human,"Святилище",400,4,3,80,65,0,0,0);
+    static final GamePrototype Lamp=new GamePrototype(Race.Human,"Светильник",45,1,1,0,10,0,0,0);
+    static final GamePrototype[] Types={Keep,Camp,Mine,Pine,Rock,Worker,Guard,Archer,Captain,Scout,Grunt,Chief,Flyer,Shaft,Field,Tower,Shop,Shrine,Lamp};
 
     static final String[] ids={"outpost","camp","ore","pine","rock","worker","guard","archer",
-            "rada","iva","tagr","thorn","flyer"};
+            "rada","iva","tagr","thorn","flyer","shaft","field","tower","shop","shrine","lamp"};
 
     String id() { return ids[java.util.Arrays.asList(Types).indexOf(this)]; }
 
@@ -75,6 +81,13 @@ public class GamePrototype {
     }
 
     static {
+        Shaft.building=Building.MINE;
+        Field.building=Building.FOOD;
+        Tower.building=Building.TOWER;
+        Tower.weapon=Weapon.BOTH;
+        Shrine.building=Building.SHRINE;
+        Shop.building=Building.SHOP;
+        Lamp.building=Building.LIGHT;
         Keep.building=Building.OUTPOST;
         Mine.building=Building.ECONOMY;
         Archer.weapon=Scout.weapon=Weapon.BOTH;
@@ -97,7 +110,12 @@ class GameEntity {
 
     GamePrototype origin;
     Map location;
-    int id,HitPoints,transport;
+    int id,HitPoints,transport,rotation,building,workTime;
+    boolean plinth;
+    int width() { return rotation%2==0 ? origin.width:origin.height; }
+    int height() { return rotation%2==0 ? origin.height:origin.width; }
+    int doorX() { return Sites.doorX(x,width(),rotation); }
+    int doorY() { return Sites.doorY(y,height(),rotation); }
     int x,y,tx,ty;
     Player owner;
     ArrayList<Ability> abilities=new ArrayList<>();
@@ -114,13 +132,19 @@ class GameEntity {
 
     public GameEntity(GamePrototype basedOn, Map l, Player o, int x, int y)
     {
+        this(basedOn,l,o,x,y,0);
+    }
+
+    GameEntity(GamePrototype basedOn,Map l,Player o,int x,int y,int angle)
+    {
+        rotation=angle;
         origin=basedOn;
         location=l;
         this.x=x;
         this.y=y;
         tx=ty=-1;
-        for(int i=0;i<basedOn.height;++i)
-            for(int j=0;j<basedOn.width;++j)
+        for(int i=0;i<height();++i)
+            for(int j=0;j<width();++j)
             {
                 if(!l.free(x+j,y+i,origin.air)) throw new IllegalArgumentException("Занятая клетка");
                 l.level(origin.air)[x+j][y+i]=this;
@@ -140,8 +164,8 @@ class GameEntity {
     boolean mobile() { return origin.ticksToMove>0; }
     boolean alive() { return HitPoints>0; }
     boolean worker() { return origin==GamePrototype.Worker; }
-    int centerX() { return x*2+origin.width; }
-    int centerY() { return y*2+origin.height; }
+    int centerX() { return x*2+width(); }
+    int centerY() { return y*2+height(); }
 
     public boolean inflictDamage(int amount)
     {
@@ -149,8 +173,8 @@ class GameEntity {
         HitPoints-=amount;
         if(!alive())
         {
-            for(int i=0;i<origin.height;++i)
-                for(int j=0;j<origin.width;++j)
+            for(int i=0;i<height();++i)
+                for(int j=0;j<width();++j)
                     location.level(origin.air)[x+j][y+i]=null;
             owner.PlayerEntity.remove(this);
             return false;
@@ -189,8 +213,8 @@ class GameEntity {
     // Chebyshev adjacency, circular range beyond the eight neighbours.
     int distanceFrom(int cx, int cy)
     {
-        int dx=Math.max(0,Math.max(x-cx,cx-x-origin.width+1));
-        int dy=Math.max(0,Math.max(y-cy,cy-y-origin.height+1));
+        int dx=Math.max(0,Math.max(x-cx,cx-x-width()+1));
+        int dy=Math.max(0,Math.max(y-cy,cy-y-height()+1));
         if(Math.max(dx,dy)<=1) return Math.max(dx,dy);
         return (int)Math.round(Math.hypot(dx,dy));
     }
@@ -216,6 +240,7 @@ class GameEntity {
     void clearAction()
     {
         order=null;
+        workTime=0;
         tx=ty=-1;
         target=source=opponent=null;
         path=null;
@@ -238,7 +263,10 @@ class GameEntity {
         y+=Map.dy[dir];
         location.level(origin.air)[x][y]=this;
         facing=direction(Map.dx[dir],Map.dy[dir]);
-        start(Motion.WALK,origin.ticksToMove*(dir%2==1 ? 14:10)/10);
+        int time=origin.ticksToMove*(dir%2==1 ? 14:10)/10;
+        if(transport==3 && (location.floor[x][y]==Map.MUD ||
+                location.altitude[x][y]>location.altitude[x-Map.dx[dir]][y-Map.dy[dir]])) time+=4;
+        start(Motion.WALK,(time*Rules.delay[transport]+50)/100);
     }
 
     double moveOffsetX() { return motion==Motion.WALK ? -Map.dx[movedir]*(double)cadre/duration:0; }

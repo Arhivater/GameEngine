@@ -18,7 +18,9 @@ public class Game extends JFrame {
     static final double ZOOM=1.2;
     static final int WORLD_W=(int)(WIDTH/ZOOM),WORLD_H=(int)((BOTTOM-TOP)/ZOOM);
     Mission.Command targeting;
-    boolean append;
+    boolean append,buildingMenu;
+    int angle;
+    GamePrototype placing;
     final SaveGame saves=new SaveGame(Path.of(System.getProperty("user.home"),".tesiliset"));
     final View view=new View(this);
     final HashSet<Integer> keys=new HashSet<>();
@@ -90,6 +92,7 @@ public class Game extends JFrame {
         screen=next;
         notice="";
         targeting=null;
+        placing=null; buildingMenu=false;
         view.drag=null;
         view.scrolling=false;
         view.buttons.clear();
@@ -140,9 +143,10 @@ public class Game extends JFrame {
     {
         if(code==KeyEvent.VK_ESCAPE)
         {
-            if(screen==PLAY && targeting!=null)
+            if(screen==PLAY && (targeting!=null || placing!=null || buildingMenu))
             {
                 targeting=null;
+                placing=null; buildingMenu=false;
                 mission.say("Выбор цели отменён.",2);
                 return;
             }
@@ -155,6 +159,11 @@ public class Game extends JFrame {
         }
         if(code==KeyEvent.VK_F1 && (screen==PLAY || screen==PAUSE)) showScreen(HELP);
         if(screen!=PLAY) return;
+        if(placing!=null && code==KeyEvent.VK_R)
+        {
+            angle=(angle+(keys.contains(KeyEvent.VK_SHIFT) ? 3:1))%4;
+            return;
+        }
         switch(code) {
             case KeyEvent.VK_SPACE -> showScreen(PAUSE);
             case KeyEvent.VK_1 -> chooseArmy(false);
@@ -172,6 +181,7 @@ public class Game extends JFrame {
     {
         mission.world.switchTo(1-mission.world.layer);
         targeting=null;
+        placing=null; buildingMenu=false;
         view.drag=null;
         pan(0,0);
     }
@@ -179,12 +189,14 @@ public class Game extends JFrame {
     void chooseKeep()
     {
         targeting=null;
+        placing=null; buildingMenu=false;
         mission.select(mission.keep);
     }
 
     void chooseArmy(boolean workers)
     {
         targeting=null;
+        placing=null; buildingMenu=false;
         mission.selectArmy(workers);
     }
 

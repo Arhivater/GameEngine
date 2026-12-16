@@ -27,6 +27,11 @@ class Hud {
         if(e==null || e.owner!=m.TheHuman) return slots;
         if(!e.mobile())
         {
+            if(e.building>0)
+            {
+                slots.add(new Slot(0,'X',"Отмена",e.building==Sites.TIME ? "Возврат 100%":"Возврат 50%","",BUILD,null));
+                return slots;
+            }
             switch(e.origin.building) {
                 case OUTPOST,BARRACKS -> {
                     for(int i=0;i<Mission.Recruits.length;i++)
@@ -35,17 +40,28 @@ class Hud {
                         String cost=t==Worker ? "Бесплатно  "+m.workers()+"/2":t.GoldCost+" зол.  "+t.WoodCost+" дер.";
                         String reason=t==Worker && m.workers()>=2 ? "Рабочих уже двое":
                                 m.queue.size()>=4 ? "Очередь заполнена":
-                                m.TheHuman.PlayerEntity.size()-1+m.queue.size()>=Mission.LIMIT ? "Отряд полон":
+                                m.sites.used()+m.sites.reserved()+Rules.cost(t)>m.sites.cap() ? "Отряд полон":
                                 m.TheHuman.Gold<t.GoldCost ? "Мало золота":m.TheHuman.Wood<t.WoodCost ? "Мало дерева":"";
                         slots.add(new Slot(i,"ZCV".charAt(i),t.name,cost,reason,null,t));
                     }
                     slots.add(new Slot(3,'T',"Точка сбора","ПКМ по земле","",RALLY,null));
                 }
-                case TOWER,ECONOMY,NONE -> { /* Passive functions are displayed in the info pane. */ }
+                default -> { /* Passive functions are displayed in the info pane. */ }
             }
             return slots;
         }
         boolean workers=m.selected.stream().anyMatch(GameEntity::worker);
+        if(workers && view.game.buildingMenu)
+        {
+            GamePrototype[] types={Shaft,Field,Tower,Shop,Shrine};
+            for(int i=0;i<types.length;i++)
+            {
+                GamePrototype t=types[i];
+                slots.add(new Slot(i,"ZCVFT".charAt(i),t.name,t.GoldCost+" зол.  "+t.WoodCost+" дер.","",BUILD,t));
+            }
+            return slots;
+        }
+        if(workers) slots.add(new Slot(8,'K',"Строить","Здания","",BUILD,null));
         boolean fighters=m.selected.stream().anyMatch(t -> t.origin.weapon!=GamePrototype.Weapon.NONE);
         slots.add(new Slot(0,'M',"Идти","Без боя","",MOVE,null));
         if(fighters)
@@ -81,6 +97,17 @@ class Hud {
     private void invoke(Slot slot)
     {
         if(!slot.disabled.isEmpty()) view.game.mission.say(slot.disabled,2);
+        else if(slot.command==BUILD)
+        {
+            Mission m=view.game.mission;
+            if(m.active().building>0) m.sites.cancel(m.active());
+            else {
+                view.game.targeting=null;
+                view.game.buildingMenu=true;
+                view.game.placing=slot.hire;
+                view.game.angle=0;
+            }
+        }
         else if(slot.hire!=null) view.game.mission.hire(slot.hire);
         else view.game.command(slot.command);
     }
@@ -121,7 +148,7 @@ class Hud {
             label(g,slot.title,x+43,y+27,size,enabled ? PAPER:MUTE);
             String detail=enabled || slot.hire!=null ? slot.detail:slot.disabled;
             int c=enabled ? slot.command==HEAL ? GREEN:MUTE:0xf39678;
-            if(slot.hire!=null)
+            if(slot.hire!=null && slot.command!=BUILD)
             {
                 g.drawImage(view.sprites.portrait(slot.hire,0),x+167,y+7,35,35,null);
                 frame(g,trim,x+167,y+7,35,35);
@@ -183,6 +210,7 @@ class Hud {
         String hint=m.tick<m.hintUntil ? m.hint:"";
         if(view.game.targeting!=null)
             hint=view.game.targeting.name+"   •   ЛКМ по цели   /   Shift в очередь   /   Esc отмена";
+        if(view.game.placing!=null) hint=view.game.placing.name+"   •   R / Shift+R  Поворот     ЛКМ  Стройка     Esc  Отмена";
         if(!hint.isEmpty())
         {
             g.setFont(SANS.deriveFont(20f));
@@ -212,7 +240,8 @@ class Hud {
             icon.translate(79,e==m.keep || e==m.camp ? 102:79);
             icon.scale(scale,scale);
             icon.translate(-x,-y);
-            Landscape.icon(icon,e);
+            if(e.origin.building==Building.NONE || e.origin==Keep) Landscape.icon(icon,e);
+            else Workshop.structure(icon,e,m.tick);
             icon.dispose();
         }
         bevel(g,20,851,162,162,BRASS);
@@ -253,19 +282,22 @@ class Hud {
         if(e==m.keep || e!=null && e.origin.building==Building.BARRACKS)
         {
             label(g,"Найм   "+m.queue.size()+" / 4",CARDS,877,24,GOLD);
-            label(g,"Сбор   "+(m.rallyX+1)+", "+(m.rallyY+1),760,876,18,GREEN);
+            label(g,"ЛКМ  Отменить",760,876,18,GREEN);
+            for(int j=0;j<4;j++) frame(g,0x98633e,CARDS+j*83,897,69,69);
             int i=0;
             for(GamePrototype type:m.queue)
             {
                 int x=CARDS+83*i++;
                 g.drawImage(view.sprites.portrait(type,0),x,897,69,69,null);
+                int index=i-1;
+                view.buttons.add(new View.Button(new Rectangle(x,897,69,69),()->m.sites.cancel(index)));
                 bevel(g,x,897,69,69,i==1 ? GOLD:BRASS);
             }
             if(m.queue.isEmpty()) label(g,"Очередь пуста",CARDS,945,21,MUTE);
             else label(g,Mission.seconds(m.training)+" с",820,946,23,PAPER);
             box(g,INK,CARDS,990,492,11);
             if(!m.queue.isEmpty()) box(g,GREEN,CARDS,990,492*(Mission.TRAIN-m.training)/Mission.TRAIN,10);
-            label(g,"Рабочих  "+m.workers()+" / 2      В строю  "+(m.TheHuman.PlayerEntity.size()-1)+" / "+Mission.LIMIT,
+            label(g,"Рабочих  "+m.workers()+" / 2      Мест  "+m.sites.used()+" + "+m.sites.reserved()+" / "+m.sites.cap(),
                     CARDS,1044,18,PAPER);
             return;
         }

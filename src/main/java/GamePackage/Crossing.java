@@ -32,6 +32,7 @@ class Crossing {
 
     private static boolean clear(int x, int y)
     {
+        for(int[] p:Sites.positions) if(Math.abs(x-p[0])<4 && Math.abs(y-p[1])<4) return true;
         if(Math.abs(x-RIVER)<=2 || x>=23 && x<=46 && y>=37 && y<=45 ||
                 x>=48 && x<=58 && y>=28 && y<=38 || x<2 || y<2 || x>=WIDTH-2 || y>=HEIGHT-2)
             return true;
@@ -46,9 +47,10 @@ class Crossing {
     {
         m.keep=m.add(Keep,28,40);
         m.camp=m.add(Camp,51,32);
-        m.rallyX=31;
+        m.rallyX=33;
         m.rallyY=41;
-        m.add(Mine,24,38);
+        m.TheHuman.Wood=120;
+        m.TheHuman.Gold=60;
         m.add(Pine,25,43);
         m.add(Pine,24,43);
         m.add(Worker,27,40);
@@ -59,8 +61,6 @@ class Crossing {
         m.add(Chief,51,35);
         m.add(Grunt,50,34);
         m.add(Grunt,54,36);
-        for(int[] p:new int[][]{{30,27},{34,53},{15,32},{59,48},{62,19},{21,61}})
-            m.add(Mine,p[0],p[1]);
         for(int[] p:new int[][]{{29,37},{30,37},{35,38},{34,44},{35,44},{44,38},{45,38},
                 {44,44},{45,44},{48,35},{55,30},{49,31},{33,26},{37,54}})
             m.add(Rock,p[0],p[1]);
@@ -82,6 +82,6 @@ class Crossing {
         }
         m.cameraX=32*Landscape.TILE-Game.WORLD_W/2+Landscape.TILE;
         m.cameraY=41*Landscape.TILE+30-Game.WORLD_H/2;
-        m.say("Ива  •  Одного рабочего отправь ПКМ к жиле, другого к сосне. Найм на заставе (B).",9);
+        m.say("Ива  •  Рабочему — ПКМ по золоту для стройки. Второму — по сосне. Найм на заставе.",9);
     }
 }

@@ -13,6 +13,7 @@ class Mission {
 
     final Map GameMap;
     final Frontier world;
+    final Sites sites;
     Map map() { return world.layer==0 ? GameMap:world.cave; }
     Player TheHuman=new Player(0,0,0), enemy=new Player(0,0,0), nature=new Player(0,0,0);
     GameEntity keep,camp,leader,inspected;
@@ -41,6 +42,7 @@ class Mission {
         GameMap=new Map(Crossing.WIDTH,Crossing.HEIGHT);
         Crossing.river(GameMap);
         world=new Frontier(this);
+        sites=new Sites(this);
         if(populate) { Crossing.populate(this); world.survey(); }
     }
 
@@ -48,6 +50,7 @@ class Mission {
     {
         GameMap=new Map(width,height);
         world=new Frontier(this);
+        sites=new Sites(this);
     }
 
     GameEntity add(GamePrototype type, int x, int y)
@@ -57,7 +60,12 @@ class Mission {
             case Tagr -> enemy;
             case Nature -> nature;
         };
-        GameEntity e=new GameEntity(type,GameMap,owner,x,y);
+        return spawn(type,GameMap,owner,x,y,0);
+    }
+
+    GameEntity spawn(GamePrototype type,Map map,Player owner,int x,int y,int angle)
+    {
+        GameEntity e=new GameEntity(type,map,owner,x,y,angle);
         e.id=nextId++;
         return e;
     }
@@ -80,6 +88,7 @@ class Mission {
     {
         if(won || lost) return;
         ++tick;
+        sites.step();
         world.survey();
         effects.removeIf(e -> e.end<=tick);
         if(wave>0 && tick==nextWave-15*SECOND)
@@ -155,7 +164,7 @@ class Mission {
     {
         if(type==Worker && workers()>=2) say("На заставе уже есть два рабочих.",3);
         else if(queue.size()>=4) say("Очередь найма заполнена.",3);
-        else if(TheHuman.PlayerEntity.size()-1+queue.size()>=LIMIT) say("В отряде уже 16 человек.",3);
+        else if(sites.used()+sites.reserved()+Rules.cost(type)>sites.cap()) say("Нужна продовольственная постройка.",3);
         else if(TheHuman.Gold<type.GoldCost || TheHuman.Wood<type.WoodCost)
             say("Не хватает припасов. Рабочим — ПКМ по жиле и сосне.",4);
         else {
@@ -188,9 +197,13 @@ class Mission {
 
     private void deploy()
     {
-        int[] p=freeSpace(keep.x+keep.origin.width,keep.y+1,null,false);
-        if(p==null) { training=SECOND; return; }
-        GameEntity e=add(queue.remove(),p[0],p[1]);
+        int u=keep.x+keep.width(),v=keep.y+1;
+        if(sites.used()+Rules.cost(queue.peek())>sites.cap() || !GameMap.free(u,v,queue.peek().air))
+        {
+            training=SECOND;
+            return;
+        }
+        GameEntity e=spawn(queue.remove(),GameMap,TheHuman,u,v,0);
         if(!e.worker()) ++recruited;
         if(e.x!=rallyX || e.y!=rallyY)
         {
@@ -220,7 +233,9 @@ class Mission {
     enum Command {
         MOVE("Идти"), ATTACK("Атаковать"), ADVANCE("С боем"), PATROL("Патруль"),
         STOP("Стоп"), HOLD("Держать позицию"), GATHER("Сбор"), RETURN("Доставка"),
-        HEAL("Перевязка"), RALLY("Точка сбора");
+        HEAL("Перевязка"), RALLY("Точка сбора"), BUILD("Стройка"), DIG("Рыть"),
+        SEARCH("Искать золото"), LAMP("Светильник"), SHORE("Укрепить"), EXIT("Выход"),
+        CARRY("Тесирит"), INSTALL("Установка");
         final String name;
         Command(String name) { this.name=name; }
     }
@@ -296,6 +311,7 @@ class Mission {
         Map field=map();
         boolean seen=field.visible(0,x,y);
         if(at!=null && at.owner!=TheHuman && !seen) at=null;
+        if((command==null || command==Command.GATHER) && seen && sites.context(x,y,at)) return;
         if(command==Command.RALLY && active()==keep)
         {
             if(field!=GameMap || !seen || GameMap.solid(x,y)) { say("Здесь нет прохода.",2); return; }
@@ -404,6 +420,7 @@ class Mission {
     void chooseAction(GameEntity e)
     {
         if(e.target!=null && !e.target.alive()) e.clearAction();
+        if(sites.act(e)) return;
         if(e.wave>0 && keep.alive()) e.target=keep;
         if(e.tx!=-1 && e.x==e.tx && e.y==e.ty && (e.order==null || e.order.layer==e.location.depth))
         {
@@ -558,6 +575,7 @@ class Mission {
         }
         if(e.motion==WORK)
         {
+            if(sites.impact(e)) return;
             Picker picker=(Picker)e.canInteract(t);
             if(picker==null) return;
             boolean drop=t==keep;
@@ -575,7 +593,7 @@ class Mission {
         }
     }
 
-    private void effect(GameEntity e, String text, int color)
+    void effect(GameEntity e, String text, int color)
     {
         effects.add(new Effect(e.centerX(),e.centerY(),tick+22,text,color,-1,-1,e.location.depth));
     }

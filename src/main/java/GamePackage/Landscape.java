@@ -161,7 +161,7 @@ class Landscape {
             int w=e.origin.width*28;
             oval(g,0x65130f1b,x+26,y+24,w+25,41);
             poly(g,0x55191521,x-w,y+26,x+w,y+26,x+w+48,y+98,x+33,y+82);
-            if(e.origin==Mine) mine(g,x,y);
+            if(e.origin==Mine || e.origin==Shaft) mine(g,x,y);
             if(e.origin==Rock)
             {
                 rock(g,x,y+17,32);
@@ -464,7 +464,7 @@ class Landscape {
     static void icon(Graphics2D g, GameEntity e)
     {
         int x=e.centerX()*30,y=e.centerY()*30;
-        if(e.origin==Mine) mine(g,x,y);
+        if(e.origin==Mine || e.origin==Shaft) mine(g,x,y);
         else if(e.origin==Pine) pine(g,x,y+55,115);
         else if(e.origin==Rock) rock(g,x,y+33,58);
         else building(g,e);

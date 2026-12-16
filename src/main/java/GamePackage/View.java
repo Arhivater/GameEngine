@@ -70,6 +70,14 @@ class View extends JPanel {
                 }
                 if(y<TOP || y>=BOTTOM || x<0 || x>=Game.WIDTH) return;
                 Point p=world(mouse);
+                if(game.placing!=null)
+                {
+                    if(right || game.mission.sites.build(game.placing,p.x/TILE,p.y/TILE,game.angle))
+                    {
+                        game.placing=null; game.buildingMenu=false;
+                    }
+                    return;
+                }
                 if(left && game.targeting==null) drag=p;
                 else game.clickGoal(p.x,p.y,game.hit(p.x,p.y),e.isShiftDown(),right);
             }
@@ -300,6 +308,7 @@ class View extends JPanel {
         map.translate(-m.cameraX,-m.cameraY);
         if(m.world.layer==0) ground.draw(map,m);
         Survey.ground(map,m);
+        Workshop.draw(map,m);
         map.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_OFF);
 
         for(GameEntity e:new GameEntity[]{m.keep,m.camp})
@@ -353,7 +362,7 @@ class View extends JPanel {
             GameEntity hover=game.hit(p.x,p.y);
             if(hover!=null && hover.origin!=Rock)
             {
-                int w=hover.origin.width*TILE,h=hover.origin.height*TILE;
+                int w=hover.width()*TILE,h=hover.height()*TILE;
                 int cx=x(hover)-w/2,cy=y(hover)-19-h/2;
                 int color=hover.owner==m.enemy ? RED:hover.owner==m.nature ? GOLD:GREEN;
                 for(int a:new int[]{-1,1}) for(int b:new int[]{-1,1})
@@ -378,6 +387,8 @@ class View extends JPanel {
             box(map,0x3c90ffdb,rect.x,rect.y,rect.width,rect.height);
             frame(map,GREEN,rect.x,rect.y,rect.width,rect.height);
         }
+        if(game.placing!=null && mouse.y>=TOP && mouse.y<BOTTOM)
+            Workshop.preview(map,game,world(mouse));
         map.dispose();
         if(game.screen==PLAY) hud.draw(g,m);
         else {

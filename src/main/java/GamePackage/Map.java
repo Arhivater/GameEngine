@@ -106,7 +106,7 @@ class Map {
     // Octile lower bound to the goal rectangle. The eight costs are still 10/14.
     private int estimate(int x, int y, int cx, int cy, GameEntity target, int range)
     {
-        int w=target==null ? 1:target.origin.width,h=target==null ? 1:target.origin.height;
+        int w=target==null ? 1:target.width(),h=target==null ? 1:target.height();
         int a=Math.max(0,Math.max(cx-x,x-cx-w+1)-range);
         int b=Math.max(0,Math.max(cy-y,y-cy-h+1)-range);
         return 10*Math.max(a,b)+4*Math.min(a,b);
