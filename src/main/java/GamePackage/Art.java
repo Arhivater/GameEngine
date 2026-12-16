@@ -5,7 +5,7 @@ import java.awt.geom.*;
 import java.awt.image.BufferedImage;
 
 class Art {
-    static final int INK=0x172327, BRASS=0xd6ac66, GOLD=0xffdb8a, PAPER=0xffefd0, MUTE=0xb3c3b9;
+    static final int INK=0x15131f, BRASS=0xcb9152, GOLD=0xffcc79, PAPER=0xffefd0, MUTE=0xcabda6;
     static final int BLUE=0x407ca0, GREEN=0x69dbb2, RED=0xe36648;
     static Graphics2D brush(BufferedImage image)
     {
@@ -18,7 +18,7 @@ class Art {
     {
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
     }
 
     static Color color(int rgb) { return new Color(rgb,(rgb>>>24)!=0); }

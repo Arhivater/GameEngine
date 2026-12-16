@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import static GamePackage.Art.*;
+import static GamePackage.PixelArt.*;
 import static GamePackage.GamePrototype.*;
 import static GamePackage.Game.Screen.*;
 import static GamePackage.Game.*;
@@ -17,7 +18,11 @@ class View extends JPanel {
     final Game game;
     final Sprites sprites=new Sprites();
     final BufferedImage panorama=Panorama.draw();
+    final BufferedImage belt=slate(1280,172);
+    final BufferedImage cap=slate(1280,54);
+    final BufferedImage flame=new BufferedImage(400,344,BufferedImage.TYPE_INT_ARGB);
     BufferedImage ground;
+    int menuTick;
     Point drag, mouse=new Point(-1,-1);
     record Button(Rectangle bounds, Runnable action) {}
     List<Button> buttons=new ArrayList<>();
@@ -101,7 +106,18 @@ class View extends JPanel {
         g.scale(s,s);
         g.clipRect(0,0,Game.WIDTH,Game.HEIGHT);
         buttons.clear();
-        if(game.mission==null) g.drawImage(panorama,0,0,null);
+        if(game.mission==null)
+        {
+            g.drawImage(panorama,0,0,null);
+            Graphics2D f=pixels(flame);
+            f.setComposite(AlphaComposite.Clear);
+            f.fillRect(0,0,800,688);
+            f.setComposite(AlphaComposite.SrcOver);
+            f.translate(-698,0);
+            Panorama.hearth(f,menuTick);
+            f.dispose();
+            g.drawImage(flame,698,0,800,688,null);
+        }
         else battlefield(g,game.mission);
         if(game.screen!=PLAY) menus(g);
         g.dispose();
@@ -112,16 +128,19 @@ class View extends JPanel {
         Rectangle r=new Rectangle(x,y,w,h);
         buttons.add(new Button(r,click));
         boolean over=r.contains(mouse);
-        int c=over ? GOLD:important ? BRASS:0x778477;
-        grad(g,over ? 0x47635d:important ? 0x355756:0x243b3d,over ? 0x2a4644:0x142629,x,y,w,h);
-        frame(g,c,x,y,w,h);
+        int c=over ? GOLD:important ? BRASS:0x826245;
+        g.drawImage(belt,x,y,x+w,y+h,40,4,40+w,4+h,null);
+        grad(g,over ? 0xada35727:important ? 0x9a8f3c1e:0x43332226,
+                over ? 0x96441c14:0x90100c17,x,y,w,h);
+        bevel(g,x,y,w,h,c);
         if(h>=42)
         {
-            frame(g,0x59638b7b,x+4,y+4,w-8,h-8);
+            frame(g,0x456b512c,x+4,y+4,w-8,h-8);
             diamond(g,c,x+1,y+h/2,4);
             diamond(g,c,x+w-1,y+h/2,4);
         }
         int size=h>=48 ? 21:h>=40 ? 17:14;
+        text(g,name,x+w/2+1,y+h/2+size/3+2,size,0x140b11,true,h>=48);
         text(g,name,x+w/2,y+h/2+size/3,size,important || over ? GOLD:PAPER,true,h>=48);
     }
 
@@ -136,8 +155,9 @@ class View extends JPanel {
     private void panel(Graphics2D g, int x, int y, int w, int h)
     {
         box(g,0x99061216,0,0,Game.WIDTH,Game.HEIGHT);
-        grad(g,0xfa203838,0xfc0d1d23,x,y,w,h);
-        frame(g,BRASS,x,y,w,h);
+        g.drawImage(belt,x,y,w,h,null);
+        grad(g,0x8c332128,0xe90c0b14,x,y,w,h);
+        bevel(g,x,y,w,h,BRASS);
         frame(g,0x78623f,x+6,y+6,w-12,h-12);
         for(int a:new int[]{x,x+w}) for(int b:new int[]{y,y+h}) diamond(g,BRASS,a,b,6);
     }
@@ -148,7 +168,8 @@ class View extends JPanel {
         {
             case MENU -> {
                 ornament(g,315,116,169);
-                title(g,"ТЕСИЛИСЕТ",315,206,64,PAPER);
+                for(int i=6;i>=0;i--)
+                    title(g,"ТЕСИЛИСЕТ",315+i/2,206+i,64,i==0 ? PAPER:i<3 ? 0x995024:0x201421);
                 text(g,"П  Е  Р  Е  П  Р  А  В  А",315,249,18,GOLD,true,false);
                 ornament(g,315,276,169);
                 button(g,"Кампания",145,330,340,54,true,()->game.showScreen(BRIEFING));
@@ -219,7 +240,7 @@ class View extends JPanel {
         title(g,"I. Переправа",640,150,44,PAPER);
         GamePrototype[] speakers={Captain,Scout,Chief};
         String[][] lines={
-                {"Рада   /   Люди   •   командир отряда","Я веду отряд к заставе. Брод закрыли ради обоза с хлебом, и тут — осада."},
+                {"Рада   /   Люди   •   командир отряда","Мы спешим на заставу. Там закрыли брод, чтобы пропустить обоз с хлебом."},
                 {"Ива   /   Дивные   •   дриада","Слышишь колокольцы? За стадом идут тагры. Я прикрою мост с берега."},
                 {"Торн   /   Тагры   •   вожак","Вчера вы заперли брод. Сегодня я сам открою стадам дорогу к воде."}
         };
@@ -229,7 +250,7 @@ class View extends JPanel {
             g.drawImage(sprites.portrait(speakers[i],0),200,y,76,76,null);
             frame(g,BRASS,200,y,76,76);
             label(g,lines[i][0],300,y+25,17,GOLD);
-            label(g,lines[i][1],300,y+56,18,PAPER);
+            label(g,lines[i][1],300,y+56,17,PAPER);
         }
         line(g,0x746543,1,200,464,1080,464);
         label(g,"ЦЕЛИ",202,504,16,GOLD);
@@ -253,7 +274,7 @@ class View extends JPanel {
     {
         g.setFont(SANS.deriveFont(14f));
         int w=g.getFontMetrics().stringWidth(name)+22;
-        box(g,0xd8102021,x-w/2,y-17,w,23);
+        box(g,0xe2191018,x-w/2,y-17,w,23);
         text(g,name,x,y,14,c,true,false);
     }
 
@@ -263,11 +284,13 @@ class View extends JPanel {
         map.clipRect(0,TOP,Game.WIDTH,BOTTOM-TOP);
         map.translate(-m.cameraX,TOP-m.cameraY);
         map.drawImage(ground,0,0,null);
+        map.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_OFF);
+        Landscape.firelight(map,m);
         for(GameEntity e:new GameEntity[]{m.keep,m.camp})
         {
             if(!e.alive()) continue;
             int x=e.centerX()*30,y=e.centerY()*30;
-            Landscape.building(map,e,m.tick);
+
             tag(map,x,y+92,e.origin.name,e==m.keep ? PAPER:0xff9f78);
             bar(map,x-61,y+100,122,e);
         }
@@ -280,7 +303,9 @@ class View extends JPanel {
         {
             if(!e.mobile()) continue;
             int x=x(e),y=y(e);
-            oval(map,0x63243120,x,y,23,8);
+            oval(map,0x9a14101e,x,y,23,8);
+            poly(map,0x55140f1c,x-11,y,x+7,y-3,x+25,y+11,x+20,y+18,x+13,y+15);
+            if(e.owner==m.enemy) light(map,0x52e44926,x,y-22,38);
             boolean selected=m.selected.contains(e);
             if(selected || e.motion==GameEntity.Motion.HEAL)
             {
@@ -298,13 +323,23 @@ class View extends JPanel {
                 bar(map,x-21,y-67,42,e);
             if(e.cargo()!=null) diamond(map,e.cargo() instanceof GoldPicker ? GOLD:0xc2ec84,x+18,y-38,6);
         }
-        for(Mission.Effect f:m.effects)
+        effects(map,m);
+        if(game.screen==PLAY && drag==null && mouse.y>=TOP && mouse.y<BOTTOM && mouse.x>=0 && mouse.x<Game.WIDTH)
         {
-            int x=f.x()*30,y=f.y()*30,left=f.end()-m.tick;
-            if(f.fromX()!=-1 && left>7)
-                line(map,GOLD,2.4,f.fromX()*30,f.fromY()*30-14,x,y-14);
-            text(map,f.text(),x+1,y-64+left,15,INK,true,false);
-            text(map,f.text(),x,y-65+left,15,f.color(),true,false);
+            Point p=world(mouse);
+            GameEntity hover=game.hit(p.x,p.y);
+            if(hover!=null && hover.origin!=Rock)
+            {
+                int w=hover.origin.width*TILE,h=hover.origin.height*TILE;
+                int cx=x(hover)-w/2,cy=y(hover)-19-h/2;
+                int color=hover.owner==m.enemy ? RED:hover.owner==m.nature ? GOLD:GREEN;
+                for(int a:new int[]{-1,1}) for(int b:new int[]{-1,1})
+                {
+                    int u=cx+(a>0 ? w:0),v=cy+(b>0 ? h:0);
+                    line(map,color,2,u,v,u-a*10,v);
+                    line(map,color,2,u,v,u,v-b*10);
+                }
+            }
         }
         if(m.markUntil>m.tick)
         {
@@ -329,13 +364,67 @@ class View extends JPanel {
         }
     }
 
+    private void effects(Graphics2D g, Mission m)
+    {
+        List<Rectangle> labels=new ArrayList<>();
+        g.setFont(SANS.deriveFont(15f));
+        for(Mission.Effect f:m.effects)
+        {
+            int x=f.x()*30,y=f.y()*30,left=f.end()-m.tick;
+            if(f.fromX()!=-1 && left>7)
+            {
+                double length=(left-7)/5.;
+                line(g,0x854a211b,4,x+(f.fromX()*30-x)*length,y-14+(f.fromY()*30-y)*length,x,y-14);
+                line(g,0xffdb76,2,x+(f.fromX()*30-x)*length,y-14+(f.fromY()*30-y)*length,x,y-14);
+            }
+            if(f.fromY()!=-1 && left>6)
+            {
+                int radius=18-left;
+                light(g,0xaffda638,x,y-9,24);
+                for(int i=0;i<7;i++)
+                {
+                    double a=i*Math.PI*2/7+left*.12;
+                    double dx=Math.cos(a),dy=Math.sin(a);
+                    line(g,i%2==0 ? PAPER:GOLD,2,x+dx*radius,y-9+dy*radius,
+                            x+dx*(radius+left-6),y-9+dy*(radius+left-6));
+                }
+            }
+            int w=g.getFontMetrics().stringWidth(f.text())+6;
+            Rectangle area=new Rectangle(x-w/2,y-80+left,w,18);
+            // Stack simultaneous hits, even if the labels belong to neighbours.
+            for(int i=0;i<labels.size();i++)
+                if(area.intersects(labels.get(i)))
+                {
+                    area.y=labels.get(i).y-area.height;
+                    i=-1;
+                }
+            labels.add(area);
+            text(g,f.text(),x+1,area.y+16,15,INK,true,false);
+            text(g,f.text(),x,area.y+14,15,f.color(),true,false);
+        }
+    }
+
     private void hud(Graphics2D g, Mission m)
     {
-        grad(g,0x263e40,0x112125,0,0,Game.WIDTH,TOP);
-        line(g,BRASS,2,0,TOP-1,Game.WIDTH,TOP-1);
-        diamond(g,GOLD,27,26,10);
+        g.drawImage(cap,0,0,null);
+        bevel(g,0,0,Game.WIDTH-1,TOP-1,0x92653c);
+        for(int i=0;i<3;i++)
+        {
+            int x=20+i*4,y=28-i*4;
+            box(g,0x49271e,x-8,y-4,17,10);
+            box(g,0xd18c2d,x-7,y,15,5);
+            box(g,GOLD,x-7,y-3,15,4);
+            box(g,PAPER,x-5,y-3,8,2);
+        }
         label(g,"Золото  "+m.TheHuman.Gold,44,33,16,GOLD);
-        diamond(g,0xafd98b,191,26,10);
+        for(int i=0;i<3;i++)
+        {
+            int x=185+i*6,y=i==1 ? 27:34;
+            line(g,0x191320,10,x,y,x+7,y-15);
+            line(g,0xb2662f,7,x,y,x+7,y-15);
+            line(g,0x854324,3,x,y,x+7,y-15);
+            oval(g,0xffcb76,x,y,4,3);
+        }
         label(g,"Дерево  "+m.TheHuman.Wood,208,33,16,0xc0e99c);
         label(g,"Застава  "+Math.max(0,m.keep.HitPoints)+" / 480",376,32,16,PAPER);
         bar(g,376,39,164,m.keep);
@@ -343,8 +432,8 @@ class View extends JPanel {
         label(g,m.objective(),610,33,17,PAPER);
         button(g,"Пауза  Esc",1146,10,116,34,false,()->game.showScreen(PAUSE));
 
-        grad(g,0x243b3b,0x0b191d,0,BOTTOM,Game.WIDTH,Game.HEIGHT-BOTTOM);
-        line(g,BRASS,2,0,BOTTOM,Game.WIDTH,BOTTOM);
+        g.drawImage(belt,0,BOTTOM,null);
+        bevel(g,0,BOTTOM,Game.WIDTH-1,Game.HEIGHT-BOTTOM-1,0xa07043);
         for(int x:new int[]{354,596,1100}) line(g,0x675e44,1,x,562,x,702);
         if(m.selected.isEmpty())
         {
@@ -355,7 +444,7 @@ class View extends JPanel {
         else {
             GameEntity e=m.selected.get(0);
             g.drawImage(sprites.portrait(e.origin,m.tick),16,570,124,124,null);
-            frame(g,BRASS,16,570,124,124);
+            bevel(g,14,568,128,128,BRASS);
             String name=e.origin.name+(m.selected.size()>1 ? "  +"+(m.selected.size()-1):"");
             label(g,name,156,592,21,GOLD);
             label(g,"Здоровье  "+e.HitPoints+" / "+e.origin.HitPointsMax,156,620,14,PAPER);
@@ -370,7 +459,7 @@ class View extends JPanel {
         button(g,"X   Стой",371,609,209,35,false,game::stop);
         int cd=m.selected.stream().filter(e -> e.origin.canHeal()).mapToInt(e -> e.cooldown).min().orElse(-1);
         button(g,"Q   Перевязка"+(cd>0 ? "   "+Mission.seconds(cd)+" с":""),371,652,209,34,cd==0,m::heal);
-        text(g,cd<0 ? "Нужен страж или Рада":"+65 здоровья  •  откат 20 с",476,705,13,cd==0 ? GREEN:MUTE,true,false);
+        text(g,cd<0 ? "Нужен страж или Рада":"+65 здоровья  •  20 с",476,705,13,cd==0 ? GREEN:MUTE,true,false);
 
         label(g,"НАЙМ   /   5 с",614,582,15,GOLD);
         if(!m.queue.isEmpty())
@@ -381,12 +470,14 @@ class View extends JPanel {
         {
             GamePrototype type=Mission.Recruits[i];
             int x=614+i*158;
-            button(g,type.name,x,596,148,42,type!=Worker && m.TheHuman.Gold>=type.GoldCost &&
+            button(g,"     "+type.name,x,596,148,42,type!=Worker && m.TheHuman.Gold>=type.GoldCost &&
                     m.TheHuman.Wood>=type.WoodCost,()->m.hire(type));
+            g.drawImage(sprites.portrait(type,0),x+9,602,30,30,null);
+            frame(g,0x966437,x+9,602,30,30);
             String price=type==Worker ? "Бесплатно  "+m.workers()+"/2" : type.GoldCost+" зол.  "+type.WoodCost+" дер.";
             text(g,price,x+74,659,14,PAPER,true,false);
         }
-        label(g,"Камера  WASD    •    К лагерю  End    •    Справка  F1",614,698,15,MUTE);
+        label(g,"WASD  Камера    •    End  Лагерь    •    F1  Справка",614,698,15,MUTE);
         minimap(g,m);
     }
 
@@ -394,6 +485,7 @@ class View extends JPanel {
     {
         Graphics2D gg=(Graphics2D)g.create();
         gg.translate(MINI,MAP_Y);
+        gg.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BILINEAR);
         gg.drawImage(ground,0,0,MAP_SIZE,MAP_SIZE,null);
         frame(gg,BRASS,-1,-1,MAP_SIZE+2,MAP_SIZE+2);
         for(GameEntity e:m.entities())

@@ -27,7 +27,7 @@ public class ContactSheet {
         for(GamePrototype type:new GamePrototype[]{Captain,Guard,Archer,Worker,Scout,Grunt,Chief})
         {
             int y=74+105*row++;
-            box(g,row%2==0 ? 0x677948:0x778451,154,y,1300,103);
+            box(g,row%2==0 ? 0x513328:0x714734,154,y,1300,103);
             g.drawImage(art.portrait(type,0),35,y,98,98,null);
             assert hash(art.portrait(type,0))!=hash(art.portrait(type,66));
             for(GameEntity.Motion motion:GameEntity.Motion.values())
@@ -40,6 +40,11 @@ public class ContactSheet {
                     {
                         BufferedImage image=art.sprite(type,d,motion,f);
                         assert image==art.sprite(type,d,motion,f);
+                        int w=image.getWidth(),h=image.getHeight();
+                        for(int x=0;x<w;x+=2)
+                            assert (image.getRGB(x,0)|image.getRGB(x,h-1))==0 : type.name+" "+motion;
+                        for(int v=0;v<h;v+=2)
+                            assert (image.getRGB(0,v)|image.getRGB(w-1,v))==0 : type.name+" "+motion;
                         int hash=hash(image);
                         poses.add(hash);
                         if(f==2) dirs.add(hash);
@@ -47,14 +52,14 @@ public class ContactSheet {
                         {
                             int x=195+81*d;
                             oval(g,0x55232921,x,y+76,21,6);
-                            g.drawImage(image,x-54,y+76-84,null);
+                            g.drawImage(image,x-Sprites.FOOT_X,y+76-Sprites.FOOT_Y,null);
                         }
                         if(type==Captain && motion==GameEntity.Motion.HEAL ||
                                 type==Worker && motion==GameEntity.Motion.WORK ||
                                 type==Archer && motion==GameEntity.Motion.WALK ||
                                 type==Grunt && motion==GameEntity.Motion.ATTACK)
                             if(d==1 || d==7)
-                                g.drawImage(image,140+81*f+(d==1 ? 0:648),810+76*(motion.ordinal()-1),null);
+                                g.drawImage(image,194-Sprites.FOOT_X+81*f+(d==1 ? 0:648),810+76*(motion.ordinal()-1),null);
                     }
                     assert motion==GameEntity.Motion.IDLE || poses.size()>=4 : type.name+" "+motion;
                 }

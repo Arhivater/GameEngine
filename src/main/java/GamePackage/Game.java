@@ -157,6 +157,12 @@ public class Game extends JFrame {
         long now=System.nanoTime();
         elapsed+=now-clock;
         clock=now;
+        if(screen==MENU && elapsed>=50000000L)
+        {
+            elapsed=0;
+            view.menuTick++;
+            view.repaint();
+        }
         if(screen!=PLAY) return;
         while(elapsed>=1000000000L/Mission.SECOND && screen==PLAY)
         {
