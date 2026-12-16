@@ -76,9 +76,11 @@ jobs:
         run: |
           $test = (Resolve-Path 'source/src/test/java/GamePackage/WindowTest.java').Path
           $profileDir = Join-Path $env:RUNNER_TEMP 'window-profile'
-          # javac on English Windows can lose Cyrillic characters in an absolute
-          # class path. Keep the unpacked package in place and use relative names.
-          Set-Location -LiteralPath 'Игры с пробелами/Тесилисет'
+          # Tesiliset.exe already exercised the Unicode install path above.
+          # The stock java.exe CLI on an English runner looks up java.dll
+          # through the system code page. Move the same files for the CLI test.
+          Move-Item -LiteralPath 'Игры с пробелами/Тесилисет' -Destination 'portable'
+          Set-Location -LiteralPath 'portable'
           if (!(Test-Path -LiteralPath 'game.jar')) { throw 'Missing game archive' }
           javac -encoding UTF-8 -cp game.jar -d tests $test
           if ($LASTEXITCODE) { throw 'Test compilation failed' }
