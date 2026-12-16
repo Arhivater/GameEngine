@@ -67,10 +67,12 @@ public class GamePrototype {
     static final GamePrototype Shop=new GamePrototype(Race.Human,"Мастерская",310,3,2,40,40,0,0,0);
     static final GamePrototype Shrine=new GamePrototype(Race.Human,"Святилище",400,4,3,80,65,0,0,0);
     static final GamePrototype Lamp=new GamePrototype(Race.Human,"Светильник",45,1,1,0,10,0,0,0);
-    static final GamePrototype[] Types={Keep,Camp,Mine,Pine,Rock,Worker,Guard,Archer,Captain,Scout,Grunt,Chief,Flyer,Shaft,Field,Tower,Shop,Shrine,Lamp};
+    static final GamePrototype Priest=new GamePrototype(Race.Human,"Жрица Лейф",115,1,1,50,25,14,4,7);
+    static final GamePrototype Warden=new GamePrototype(Race.Human,"Хранитель",260,1,1,100,60,24,2,7);
+    static final GamePrototype[] Types={Keep,Camp,Mine,Pine,Rock,Worker,Guard,Archer,Captain,Scout,Grunt,Chief,Flyer,Shaft,Field,Tower,Shop,Shrine,Lamp,Priest,Warden};
 
     static final String[] ids={"outpost","camp","ore","pine","rock","worker","guard","archer",
-            "rada","iva","tagr","thorn","flyer","shaft","field","tower","shop","shrine","lamp"};
+            "rada","iva","tagr","thorn","flyer","shaft","field","tower","shop","shrine","lamp","priest","warden"};
 
     String id() { return ids[java.util.Arrays.asList(Types).indexOf(this)]; }
 
@@ -90,7 +92,7 @@ public class GamePrototype {
         Lamp.building=Building.LIGHT;
         Keep.building=Building.OUTPOST;
         Mine.building=Building.ECONOMY;
-        Archer.weapon=Scout.weapon=Weapon.BOTH;
+        Priest.weapon=Archer.weapon=Scout.weapon=Weapon.BOTH;
         Flyer.air=true;
         Keep.addAbility(Ability.GoldStorage);
         Keep.addAbility(Ability.WoodStorage);
@@ -102,7 +104,7 @@ public class GamePrototype {
     }
 
     boolean bow() { return this==Archer || this==Scout; }
-    boolean canHeal() { return this==Captain || this==Guard; }
+    boolean canHeal() { return this==Captain || this==Guard || this==Priest; }
 }
 
 class GameEntity {
@@ -111,7 +113,7 @@ class GameEntity {
     GamePrototype origin;
     Map location;
     int id,HitPoints,transport,rotation,building,workTime;
-    boolean plinth;
+    boolean plinth,auto;
     int width() { return rotation%2==0 ? origin.width:origin.height; }
     int height() { return rotation%2==0 ? origin.height:origin.width; }
     int doorX() { return Sites.doorX(x,width(),rotation); }
@@ -177,6 +179,7 @@ class GameEntity {
                 for(int j=0;j<width();++j)
                     location.level(origin.air)[x+j][y+i]=null;
             owner.PlayerEntity.remove(this);
+            if(location.world!=null) location.world.m.logistics.drop(this);
             return false;
         }
         return true;
@@ -293,7 +296,7 @@ class GameEntity {
         if(cadre>0)
         {
             --cadre;
-            if(cadre==duration/2) mission.impact(this);
+            if(cadre==duration/2 && motion!=Motion.WALK && motion!=Motion.IDLE) mission.impact(this);
             if(cadre>0) return;
             start(Motion.IDLE,0);
         }

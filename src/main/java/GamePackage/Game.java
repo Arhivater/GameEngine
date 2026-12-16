@@ -206,6 +206,9 @@ public class Game extends JFrame {
         append=keys.contains(KeyEvent.VK_SHIFT) || view.shift;
         switch(command) {
             case HEAL -> mission.heal();
+            case EQUIP -> mission.logistics.equip(mission.sites.worker());
+            case LEARN -> mission.logistics.learn();
+            case AUTO -> { GameEntity e=mission.sites.worker(); if(e!=null) e.auto=!e.auto; }
             case STOP,HOLD,RETURN -> mission.issue(command,mission.keep.x,mission.keep.y,mission.keep,append);
             default -> targeting=command;
         }

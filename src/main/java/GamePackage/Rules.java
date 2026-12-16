@@ -12,6 +12,7 @@ class Rules {
     static final String[] factions={"Люди","Лесные велиры","Тагры"};
     static int cost(GamePrototype type)
     {
+        if(type==Warden) return 4;
         return type==Worker || type==Guard || type==Archer ? 1:type.air ? 2:1;
     }
 }

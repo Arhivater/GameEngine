@@ -121,17 +121,25 @@ class Map {
         PriorityQueue<PathCell> Q=new PriorityQueue<>();
         Q.add(new PathCell(who.x,who.y,0,0));
         pathLength[who.x][who.y]=0;
+        int side=world!=null && who.owner==world.m.TheHuman ? 0:1;
+        boolean explore=world!=null && world.m.keep!=null && side==0 && target==null && !known(side,cx,cy);
+        int nearest=estimate(who.x,who.y,cx,cy,null,0),a=-1,b=-1;
         while(!Q.isEmpty())
         {
             PathCell cur=Q.poll();
             int x=cur.x,y=cur.y;
             if(pathLength[x][y]!=cur.cost) continue;
+            if(explore)
+            {
+                int d=estimate(x,y,cx,cy,null,0);
+                if(d<nearest) { nearest=d;a=x;b=y; }
+            }
             if(target==null ? x==cx && y==cy : target.distanceFrom(x,y)<=range)
                 return createPath(x,y);
             for(int i=0;i<8;++i)
             {
                 if(!canStep(who,x,y,i)) continue;
-                if(depth==1 && !known(who.owner==world.m.TheHuman ? 0:1,x+dx[i],y+dy[i])) continue;
+                if((explore || depth==1) && !known(side,x+dx[i],y+dy[i])) continue;
                 int nx=x+dx[i],ny=y+dy[i];
                 int cost=cur.cost+10+(i%2)*4;
                 if(who.transport==3 && (floor[nx][ny]==MUD || altitude[nx][ny]>altitude[x][y])) cost+=6;
@@ -143,7 +151,7 @@ class Map {
                 }
             }
         }
-        return null;
+        return a<0 ? null:createPath(a,b);
     }
 
     public Queue<Integer> createPath(int x, int y)

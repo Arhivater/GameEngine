@@ -44,13 +44,34 @@ class Hud {
                                 m.TheHuman.Gold<t.GoldCost ? "Мало золота":m.TheHuman.Wood<t.WoodCost ? "Мало дерева":"";
                         slots.add(new Slot(i,"ZCV".charAt(i),t.name,cost,reason,null,t));
                     }
+                    slots.add(new Slot(4,'J',"Методика","40 зол.",m.logistics.research ? "Изучено":"",LEARN,null));
                     slots.add(new Slot(3,'T',"Точка сбора","ПКМ по земле","",RALLY,null));
+                }
+                case SHRINE -> {
+                    slots.add(new Slot(0,'Z',Priest.name,"50 зол. 25 дер.","",null,Priest));
+                    String reason=m.logistics.altar!=e ? "Нужен тесирит":
+                            m.logistics.elite!=null || m.queue.contains(Warden) ? "Элита уже есть":"";
+                    slots.add(new Slot(1,'C',Warden.name,"100 зол. 60 дер.",reason,null,Warden));
                 }
                 default -> { /* Passive functions are displayed in the info pane. */ }
             }
             return slots;
         }
         boolean workers=m.selected.stream().anyMatch(GameEntity::worker);
+        if(workers && m.world.layer==1 && e.worker())
+        {
+            slots.add(new Slot(0,'M',"Идти","По штреку","",MOVE,null));
+            slots.add(new Slot(1,'J',"Рыть","5 дер.", "",DIG,null));
+            slots.add(new Slot(2,'I',"Укрепить","10 дер.","",SHORE,null));
+            slots.add(new Slot(3,'X',"Стоп","Сброс очереди","",STOP,null));
+            slots.add(new Slot(4,'N',"Искать золото","ПКМ • авто",m.logistics.research ? "":"Нужна методика",SEARCH,null));
+            slots.add(new Slot(5,'O',"Светильник","10 дер.","",LAMP,null));
+            slots.add(new Slot(6,'U',"Выход","20 дер.","",EXIT,null));
+            slots.add(new Slot(7,'Y',"Автопоиск",e.auto ? "Включён":"Выключен",m.logistics.research ? "":"Нужна методика",AUTO,null));
+            slots.add(new Slot(8,'F',"Погрузить","Тесирит",e.transport==0 ? "Нужен транспорт":"",CARRY,null));
+            return slots;
+        }
+        if(workers && e.worker() && !view.game.buildingMenu && m.selected.stream().allMatch(GameEntity::worker)) slots.add(new Slot(1,'E',Rules.transport[m.faction+1],e.transport!=0 ? "Снять":"25 дер.","",EQUIP,null));
         if(workers && view.game.buildingMenu)
         {
             GamePrototype[] types={Shaft,Field,Tower,Shop,Shrine};
@@ -163,8 +184,7 @@ class Hud {
         }
         if(e==m.keep)
         {
-            label(g,"Найм занимает 5 с. Плата при заказе.",GRID+233,952,18,PAPER);
-            label(g,"Золото / дерево",GRID+233,980,17,GOLD);
+            label(g,"Найм   5 с",GRID+475,958,19,PAPER);
             label(g,"Новобранцы идут к зелёному флагу. Точку можно задать на мини-карте.",GRID,1036,16,MUTE);
         }
     }
@@ -279,7 +299,7 @@ class Hud {
     private void group(Graphics2D g, Mission m)
     {
         GameEntity e=m.active();
-        if(e==m.keep || e!=null && e.origin.building==Building.BARRACKS)
+        if(e==m.keep || e!=null && (e.origin==Shrine || e.origin.building==Building.BARRACKS))
         {
             label(g,"Найм   "+m.queue.size()+" / 4",CARDS,877,24,GOLD);
             label(g,"ЛКМ  Отменить",760,876,18,GREEN);
@@ -307,7 +327,8 @@ class Hud {
             String first="Зажмите ЛКМ и обведите союзников.",second="Shift+клик меняет состав группы.";
             if(e!=null && e.worker())
             {
-                first=e.cargo()==null ? "Грузов нет":e.cargo() instanceof GoldPicker ? "Несёт 20 золота":"Несёт 15 дерева";
+                first=Rules.transport[e.transport]+"  •  "+(e==m.logistics.carrier ? "Тесирит":e.cargo()==null ?
+                        "Груз 0 / "+Rules.cargo[e.transport]:e.cargo().amount+(e.cargo() instanceof GoldPicker ? " золота":" дерева"));
                 second="ПКМ по жиле или сосне. Доставка автоматическая.";
             }
             else if(e!=null && (e.mobile() || e.origin.building==Building.TOWER))

@@ -79,6 +79,10 @@ class Workshop {
 
     static void draw(Graphics2D g,Mission m)
     {
+        Logistics l=m.logistics;
+        if(l.freeRelic() && m.world.layer==l.depth && m.map().visible(0,l.relicX,l.relicY))
+            crystal(g,l.relicX*TILE+30,l.relicY*TILE+22);
+        if(l.altar!=null && m.world.visible(l.altar)) crystal(g,l.altar.centerX()*30,l.altar.centerY()*30-143);
         if(m.world.layer==0)
             for(Sites.Deposit d:m.sites.deposits)
                 if((d.known&1)!=0 && d.gold>0 && m.GameMap.objects[0][m.GameMap.index(d.x,d.y)]==0)
@@ -92,6 +96,15 @@ class Workshop {
                 if(!e.mobile() && e!=m.keep && e!=m.camp && m.world.visible(e) &&
                         g.hitClip(e.x*TILE-50,e.y*TILE-150,400,400))
                     structure(g,e,m.tick);
+    }
+
+    static void crystal(Graphics2D g,int x,int y)
+    {
+        light(g,0xb25591ff,x,y,65);
+        diamond(g,0x151433,x,y,22);
+        diamond(g,0x5479fa,x,y,19);
+        poly(g,0xbdeeff,x-16,y,x,y-18,x+2,y-2,x,y+12);
+        diamond(g,PAPER,x-5,y-6,5);
     }
 
     static void preview(Graphics2D g,Game game,Point p)

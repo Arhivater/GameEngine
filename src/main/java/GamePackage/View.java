@@ -353,6 +353,14 @@ class View extends JPanel {
             map.drawImage(sprites.sprite(e.origin,e.shownFacing,e.motion,e.frame()),x-Sprites.FOOT_X,y-Sprites.FOOT_Y,null);
             if(selected || e.HitPoints<e.origin.HitPointsMax || e.owner==m.enemy)
                 bar(map,x-21,y-67,42,e);
+            if(e.transport!=0)
+            {
+                box(map,0x43241a,x-38,y-17,25,14);
+                box(map,BRASS,x-37,y-15,23,5);
+                if(e.transport==1) oval(map,INK,x-27,y-4,6,6);
+                if(e==m.logistics.carrier) Workshop.crystal(map,x-27,y-28);
+            }
+            if(e.workTime>0 && e.order!=null) tag(map,x,y-81,e.order.command().name,GOLD);
             if(e.cargo()!=null) diamond(map,e.cargo() instanceof GoldPicker ? GOLD:0xc2ec84,x+18,y-38,6);
         }
         effects(map,m);

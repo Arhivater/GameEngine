@@ -97,7 +97,7 @@ class SaveGame {
                 out.writeUTF(e.origin.id()); out.writeInt(e.id);
                 out.writeInt(e.owner==m.TheHuman ? 0:e.owner==m.enemy ? 1:2);
                 out.writeInt(e.location.depth);out.writeInt(e.rotation);out.writeInt(e.building);
-                out.writeBoolean(e.plinth);
+                out.writeBoolean(e.plinth);out.writeBoolean(e.auto);
                 out.writeInt(e.x); out.writeInt(e.y); out.writeInt(e.HitPoints);
                 if(!e.mobile()) continue;
                 Picker cargo=e.cargo();
@@ -115,6 +115,8 @@ class SaveGame {
                 out.writeInt(e.orders.size());
                 for(Mission.Order order:e.orders) writeOrder(out,order,ids);
             }
+            for(GameEntity producer:m.producers) out.writeInt(all.indexOf(producer));
+            m.logistics.write(out,all);
             out.writeInt(f.gates.size());
             for(Frontier.Gate gate:f.gates)
             {
@@ -206,7 +208,7 @@ class SaveGame {
             for(int i=0;i<queued;++i)
             {
                 GamePrototype type=GamePrototype.type(in.readUTF());
-                if(!Arrays.asList(Mission.Recruits).contains(type)) throw new IOException();
+                if(!Arrays.asList(Mission.Recruits).contains(type) && type!=Priest && type!=Warden) throw new IOException();
                 m.queue.add(type);
             }
             int count=read(in,2,width*height*2);
@@ -220,9 +222,9 @@ class SaveGame {
                 Player player=new Player[]{m.TheHuman,m.enemy,m.nature}[read(in,0,2)];
                 Map map=read(in,0,1)==0 ? m.GameMap:f.cave;
                 int angle=read(in,0,3),building=read(in,0,Sites.TIME);
-                boolean plinth=in.readBoolean();
+                boolean plinth=in.readBoolean(),automatic=in.readBoolean();
                 GameEntity e=m.spawn(type,map,player,read(in,0,width-1),read(in,0,height-1),angle);
-                e.building=building;e.plinth=plinth;
+                e.building=building;e.plinth=plinth;e.auto=automatic;
                 e.id=id;
                 all.add(e);
                 if(type==Keep) m.keep=e;
@@ -284,6 +286,8 @@ class SaveGame {
                 if(p.current) p.unit.order=order;
                 else p.unit.orders.add(order);
             }
+            for(int i=0;i<queued;i++) m.producers.add(all.get(read(in,0,count-1)));
+            m.logistics.read(in,all);
             f.gates.clear();
             int gates=read(in,0,100);
             while(gates-->0)
@@ -299,6 +303,6 @@ class SaveGame {
             if(in.available()!=8 || in.readLong()!=checksum(bytes,bytes.length-8)) throw new IOException();
             f.survey();
             return m;
-        } catch(IllegalArgumentException ex) { throw new IOException(ex); }
+        } catch(IllegalArgumentException | IndexOutOfBoundsException ex) { throw new IOException(ex); }
     }
 }

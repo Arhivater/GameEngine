@@ -14,12 +14,15 @@ class Mission {
     final Map GameMap;
     final Frontier world;
     final Sites sites;
+    final Logistics logistics;
+    int faction;
     Map map() { return world.layer==0 ? GameMap:world.cave; }
     Player TheHuman=new Player(0,0,0), enemy=new Player(0,0,0), nature=new Player(0,0,0);
     GameEntity keep,camp,leader,inspected;
     int rallyX,rallyY;
     int supplies,nextId=1;
     LinkedList<GamePrototype> queue=new LinkedList<>();
+    LinkedList<GameEntity> producers=new LinkedList<>();
     List<GameEntity> selected=new ArrayList<>();
     int tick, wave, nextWave=FIRST, training, delivered, recruited, stage;
     int cameraX,cameraY;
@@ -43,6 +46,7 @@ class Mission {
         Crossing.river(GameMap);
         world=new Frontier(this);
         sites=new Sites(this);
+        logistics=new Logistics(this);
         if(populate) { Crossing.populate(this); world.survey(); }
     }
 
@@ -51,6 +55,7 @@ class Mission {
         GameMap=new Map(width,height);
         world=new Frontier(this);
         sites=new Sites(this);
+        logistics=new Logistics(this);
     }
 
     GameEntity add(GamePrototype type, int x, int y)
@@ -94,6 +99,8 @@ class Mission {
         if(wave>0 && tick==nextWave-15*SECOND)
             say("Дозор  •  Ещё один отряд подойдёт через 15 секунд.",5);
         if(tick==nextWave && camp.alive()) raid();
+        for(int i=producers.size()-1;i>=0;i--)
+            if(!producers.get(i).alive() || queue.get(i)==Warden && producers.get(i)!=logistics.altar) sites.cancel(i);
         if(!queue.isEmpty() && --training<=0) deploy();
         List<GameEntity> active=new ArrayList<>(TheHuman.PlayerEntity);
         active.addAll(enemy.PlayerEntity);
@@ -162,6 +169,10 @@ class Mission {
 
     boolean hire(GamePrototype type)
     {
+        GameEntity producer=type==Priest || type==Warden ? active():keep;
+        if(producer==null || producer.owner!=TheHuman || producer.building!=0) return false;
+        if((type==Priest || type==Warden) && producer.origin!=Shrine) return false;
+        if(type==Warden && (producer!=logistics.altar || logistics.elite!=null || queue.contains(Warden))) return false;
         if(type==Worker && workers()>=2) say("На заставе уже есть два рабочих.",3);
         else if(queue.size()>=4) say("Очередь найма заполнена.",3);
         else if(sites.used()+sites.reserved()+Rules.cost(type)>sites.cap()) say("Нужна продовольственная постройка.",3);
@@ -172,6 +183,7 @@ class Mission {
             TheHuman.Wood-=type.WoodCost;
             if(queue.isEmpty()) training=TRAIN;
             queue.add(type);
+            producers.add(producer);
             say(type.name+" в очереди. Пойдёт к флажку.",3);
             return true;
         }
@@ -197,13 +209,17 @@ class Mission {
 
     private void deploy()
     {
-        int u=keep.x+keep.width(),v=keep.y+1;
+        GameEntity producer=producers.peek();
+        int u=producer==keep ? keep.x+keep.width():producer.doorX();
+        int v=producer==keep ? keep.y+1:producer.doorY();
         if(sites.used()+Rules.cost(queue.peek())>sites.cap() || !GameMap.free(u,v,queue.peek().air))
         {
             training=SECOND;
             return;
         }
         GameEntity e=spawn(queue.remove(),GameMap,TheHuman,u,v,0);
+        producers.remove();
+        if(e.origin==Warden) logistics.elite=e;
         if(!e.worker()) ++recruited;
         if(e.x!=rallyX || e.y!=rallyY)
         {
@@ -235,7 +251,8 @@ class Mission {
         STOP("Стоп"), HOLD("Держать позицию"), GATHER("Сбор"), RETURN("Доставка"),
         HEAL("Перевязка"), RALLY("Точка сбора"), BUILD("Стройка"), DIG("Рыть"),
         SEARCH("Искать золото"), LAMP("Светильник"), SHORE("Укрепить"), EXIT("Выход"),
-        CARRY("Тесирит"), INSTALL("Установка");
+        CARRY("Тесирит"), INSTALL("Установка"), EQUIP("Транспорт"), LEARN("Методика"), AUTO("Автопоиск"),
+        TORCH("Факел"), POWER("Умение");
         final String name;
         Command(String name) { this.name=name; }
     }
@@ -296,7 +313,7 @@ class Mission {
     {
         if(!e.mobile() || !e.alive() || e.owner!=TheHuman) return false;
         return switch(command) {
-            case GATHER -> e.worker() && at!=null && (at.origin==Mine || at.origin==Pine);
+            case GATHER -> e.worker() && e!=logistics.carrier && at!=null && (at.origin==Mine || at.origin==Pine);
             case RETURN -> e.worker() && e.cargo()!=null;
             case ATTACK -> at!=null && at.owner==enemy && e.origin.canHit(at.origin);
             case ADVANCE,PATROL,HOLD -> e.origin.weapon!=GamePrototype.Weapon.NONE;
@@ -311,6 +328,7 @@ class Mission {
         Map field=map();
         boolean seen=field.visible(0,x,y);
         if(at!=null && at.owner!=TheHuman && !seen) at=null;
+        if(logistics.task(command,x,y,at,append)) return;
         if((command==null || command==Command.GATHER) && seen && sites.context(x,y,at)) return;
         if(command==Command.RALLY && active()==keep)
         {
@@ -321,7 +339,7 @@ class Mission {
             return;
         }
         if(selected.isEmpty()) { say("Сначала выберите бойца или рабочего.",3); return; }
-        Frontier.Gate stairs=command==null && seen ? world.gateAt(x,y):null;
+        Frontier.Gate stairs=command==null && field.known(0,x,y) ? world.gateAt(x,y):null;
         if(command==null)
         {
             if(at!=null && (at.origin==Mine || at.origin==Pine)) command=Command.GATHER;
@@ -412,6 +430,7 @@ class Mission {
             {
                 best=t;
                 radius=d;
+                if(t==logistics.carrier) return t;
             }
         }
         return best;
@@ -420,7 +439,7 @@ class Mission {
     void chooseAction(GameEntity e)
     {
         if(e.target!=null && !e.target.alive()) e.clearAction();
-        if(sites.act(e)) return;
+        if(logistics.act(e) || sites.act(e)) return;
         if(e.wave>0 && keep.alive()) e.target=keep;
         if(e.tx!=-1 && e.x==e.tx && e.y==e.ty && (e.order==null || e.order.layer==e.location.depth))
         {
@@ -436,6 +455,7 @@ class Mission {
         {
             Order order=e.orders.remove();
             if(order.target==null || order.target.alive()) begin(e,order);
+            if(logistics.act(e) || sites.act(e)) return;
         }
         Command command=e.order==null ? null:e.order.command;
         if(e.order!=null && e.order.layer!=e.location.depth &&
@@ -474,6 +494,9 @@ class Mission {
             }
             if(goal==null && e.owner==TheHuman && camp.alive() && e.origin.canHit(Camp) && e.distanceTo(camp)<=range)
                 goal=camp;
+            if(e.owner==enemy && logistics.carrier!=null && logistics.carrier.owner==TheHuman &&
+                    e.distanceTo(logistics.carrier)<=6 && e.location.visible(1,logistics.carrier.x,logistics.carrier.y))
+                goal=logistics.carrier;
             if(goal!=null && !e.origin.canHit(goal.origin)) return;
         }
         else if(goal!=null)

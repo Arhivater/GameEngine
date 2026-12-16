@@ -78,6 +78,7 @@ class Sites {
     {
         if(index<0 || index>=m.queue.size()) return;
         GamePrototype t=m.queue.remove(index);
+        m.producers.remove(index);
         m.TheHuman.Wood+=t.WoodCost;
         m.TheHuman.Gold+=t.GoldCost;
         if(index==0) m.training=m.queue.isEmpty() ? 0:Mission.TRAIN;
@@ -164,7 +165,7 @@ class Sites {
     boolean context(int x,int y,GameEntity at)
     {
         GameEntity w=worker();
-        if(w==null) return false;
+        if(w==null || w==m.logistics.carrier) return false;
         if(at!=null && at.owner==m.TheHuman && (at.origin==Shaft || at.building>0))
         {
             assign(w,at);
