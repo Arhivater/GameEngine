@@ -245,7 +245,7 @@ class Mission {
         {
             int[] p=freeSpace(Crossing.RIVER+6+i/3,Crossing.MAIN-1+i%3,null,false);
             if(p==null) break;
-            GameEntity raider=spawn(trial ? i==0 ? Archer:Guard:Grunt,GameMap,enemy,p[0],p[1],0);
+            GameEntity raider=spawn(trial ? i==0 ? Archer:i==1 ? Guard:Grunt:Grunt,GameMap,enemy,p[0],p[1],0);
             raider.wave=wave;
             raider.target=keep;
         }
@@ -465,8 +465,16 @@ class Mission {
             if(logistics.act(e) || sites.act(e)) return;
         }
         Command command=e.order==null ? null:e.order.command;
-        if(e.order!=null && e.order.layer!=e.location.depth &&
-                world.travel(e,e.order.layer,e.order.x,e.order.y,world.gateAt(e.order.x,e.order.y))) return;
+        if(e.order!=null && e.order.layer!=e.location.depth)
+        {
+            Frontier.Gate stairs=world.gateAt(e.order.x,e.order.y);
+            int depth=e.order.layer;
+            if(world.travel(e,depth,e.order.x,e.order.y,stairs))
+            {
+                if(stairs!=null && e.location.depth==depth && command==Command.MOVE) e.clearAction();
+                return;
+            }
+        }
         if(e.order!=null && e.order.target()!=null && e.order.target().location!=e.location)
         {
             e.clearAction();
@@ -487,7 +495,7 @@ class Mission {
                 goal=camp;
             if(goal==null)
             {
-                if(!e.location.free(e.tx,e.ty,e.origin.air) && e.blocked>0)
+                if(e.location.visible(e.owner==TheHuman ? 0:1,e.tx,e.ty) && !e.location.free(e.tx,e.ty,e.origin.air) && e.blocked>0)
                 {
                     int[] p=freeSpace(e.location,e.tx,e.ty,null,e.origin.air);
                     if(p!=null) { e.tx=p[0]; e.ty=p[1]; }

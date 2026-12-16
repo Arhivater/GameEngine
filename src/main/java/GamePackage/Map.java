@@ -135,7 +135,7 @@ class Map {
         Q.add(new PathCell(who.x,who.y,0,0));
         pathLength[who.x][who.y]=0;
         int side=world!=null && who.owner==world.m.TheHuman ? 0:1;
-        boolean explore=world!=null && world.m.keep!=null && side==0 && target==null && !known(side,cx,cy);
+        boolean explore=world!=null && world.m.keep!=null && target==null && !known(side,cx,cy);
         int nearest=estimate(who.x,who.y,cx,cy,null,0),a=-1,b=-1;
         while(!Q.isEmpty())
         {

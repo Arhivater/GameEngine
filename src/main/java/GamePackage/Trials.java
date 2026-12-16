@@ -52,6 +52,16 @@ class Trials {
             else direct(crew,46,31,0);
             return;
         }
+        if(map.depth==1)
+            for(int i=0;i<8;i+=2)
+            {
+                int x=crew.x+Map.dx[i],y=crew.y+Map.dy[i];
+                if(map.visible(1,x,y) && map.floor[x][y]==Map.LOOSE)
+                {
+                    crew.order=new Mission.Order(SHORE,x,y,null,1);
+                    return;
+                }
+            }
         if(l.freeRelic() && map.depth==l.depth && map.visible(1,l.relicX,l.relicY))
         {
             crew.order=new Mission.Order(CARRY,l.relicX,l.relicY,null,map.depth);
@@ -73,8 +83,8 @@ class Trials {
                 return;
             }
         }
-        if(crew.x>40) direct(crew,crew.y==34 ? 40:46,34,1);
-        else if(crew.y>30) direct(crew,40,30,1);
+        if(crew.x>40) direct(crew,crew.y==34 ? Math.max(40,crew.x-3):46,34,1);
+        else if(crew.y>30) direct(crew,40,Math.max(30,crew.y-2),1);
     }
 
     private static void direct(GameEntity e,int x,int y,int layer)

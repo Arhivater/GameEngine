@@ -105,12 +105,12 @@ class Logistics {
     private boolean foundation(int x,int y)
     {
         GameEntity e=m.GameMap.GroundLevel[x][y];
-        return e!=null && !e.mobile();
+        return e!=null && !e.mobile() && e.owner!=m.nature;
     }
 
     private boolean exit(int x,int y)
     {
-        return x==48 && y==32 && !foundation(x,y) && m.world.gateAt(x,y)==null;
+        return x==48 && y==32 && !m.GameMap.solid(x,y) && m.world.gateAt(x,y)==null;
     }
 
     private int cost(Mission.Command cmd)
@@ -224,6 +224,7 @@ class Logistics {
             default -> {}
         }
         e.clearAction();
+        if(cmd==INSTALL && altar!=null) m.sites.clearDoor(e,altar);
         return true;
     }
 

@@ -22,6 +22,12 @@ class Survey {
                         PixelArt.blocks(g,u,v,60,60,16,f==Map.SOFT ? 0x86513b:0x333140);
                         box(g,0x80080714,u,v+46,60,14);
                         if(f==Map.SOFT) diamond(g,BRASS,u+30,v+30,9);
+                        int test=m.logistics.tested[i];
+                        if(test!=0)
+                        {
+                            diamond(g,INK,u+30,v+24,15);
+                            text(g,test==1 ? "×":test==2 ? "?":"+",u+30,v+30,20,test==3 ? GOLD:PAPER,true,false);
+                        }
                     }
                     else {
                         PixelArt.blocks(g,u,v,60,60,20,f==Map.LOOSE ? 0x513a2a:0x494353);
@@ -29,6 +35,29 @@ class Survey {
                         {
                             box(g,0x79090815,u,v,60,16);
                             if(x%2==0) PixelArt.blocks(g,u+3,v-54,18,64,15,0x716054);
+                        }
+                        if(f==Map.LOOSE)
+                            for(int j=0;j<4;j++) line(g,0xcca150,3,u+10+j*10,v+15,u+16+j*10,v+43);
+                        if(f==Map.NARROW) for(int j:new int[]{0,48}) PixelArt.blocks(g,u+j,v,12,60,8,0x74605c);
+                        if(y==34 && x>=38 && x<=42)
+                        {
+                            box(g,0x0b253a,u,v,60,60);
+                            for(int j=0;j<6;j++)
+                            {
+                                int offset=(j*31+x*13+(map.visible(0,x,y) ? m.tick/3:0))%46;
+                                box(g,0x447fa2,u+offset,v+2+j*10,12,2);
+                            }
+                            for(int j=0;j<6;j++)
+                            {
+                                box(g,0x301f1d,u+j*10,v+6,10,49);
+                                box(g,j%2==0 ? 0x795044:0x9d6750,u+j*10,v+6,9,47);
+                                box(g,BRASS,u+j*10+2,v+9,3,2);
+                            }
+                            for(int j:new int[]{3,50})
+                            {
+                                box(g,0x38222a,u,v+j,60,7);
+                                box(g,0xb87947,u,v+j,60,2);
+                            }
                         }
                         if(x==40 && y==30) title(g,"Руины перволюдей",u+30,v,15,GOLD);
                     }

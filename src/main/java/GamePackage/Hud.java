@@ -180,8 +180,8 @@ class Hud {
         {
             label(g,e==null ? "Выберите союзника":"Осмотр",GRID+25,919,26,GOLD);
             label(g,e==null ? "ЛКМ по бойцу или рамка вокруг отряда.":
-                    e.owner==m.enemy ? "Выберите бойцов (1), затем ПКМ по врагу.":
-                    e.origin==Rock ? "Скала закрывает проход.":"Выберите рабочих (2), затем ПКМ по источнику.",
+                    e.owner==m.enemy ? "Выберите бойцов, затем ПКМ по врагу.":
+                    e.origin==Rock ? "Скала закрывает проход.":"Выберите рабочих, затем ПКМ по источнику.",
                     GRID+25,965,20,PAPER);
             return;
         }
@@ -244,7 +244,10 @@ class Hud {
         label(g,"Застава   "+Math.max(0,m.keep.HitPoints)+" / "+Keep.HitPointsMax,382,35,20,PAPER);
         view.bar(g,382,48,214,m.keep);
         diamond(g,BRASS,644,36,8);
-        label(g,m.objective(),670,32,20,PAPER);
+        String goal=m.objective();
+        int font=20;
+        while(font>13 && g.getFontMetrics(SANS.deriveFont((float)font)).stringWidth(goal)>400) font--;
+        label(g,goal,670,32,font,PAPER);
         label(g,"Места  "+m.sites.used()+" + "+m.sites.reserved()+" / "+m.sites.cap()+
                 "      •      Волна  "+m.wave+"      •      ×"+m.battle.speed,670,56,16,MUTE);
         int phase=m.battle.phase();
@@ -350,13 +353,19 @@ class Hud {
             if(!s.isEmpty()) s.append(" · ");
             s.append(i<2 ? names[i][0]:n+" "+names[i][n==1 ? 0:n<=4 ? 1:2]);
         }
+        for(GamePrototype type:new GamePrototype[]{Sapper,Rider,Flyer,Priest,Warden})
+        {
+            int n=0;
+            for(GameEntity e:units) if(e.origin==type) n++;
+            if(n!=0) { if(!s.isEmpty()) s.append(" · "); s.append(view.game.mission.name(type)).append(" ×").append(n); }
+        }
         return s.toString();
     }
 
     private void group(Graphics2D g, Mission m)
     {
         GameEntity e=m.active();
-        if(e==m.keep || e!=null && (e.origin==Shrine || e.origin.building==Building.BARRACKS))
+        if(e==m.keep || e!=null && e.owner==m.TheHuman && (e.origin==Shrine || e.origin.building==Building.BARRACKS))
         {
             label(g,"Найм   "+m.queue.size()+" / 4",CARDS,877,24,GOLD);
             label(g,"ЛКМ  Отменить",760,876,18,GREEN);
@@ -386,7 +395,8 @@ class Hud {
             {
                 first=Rules.transport[e.transport]+"  •  "+(e==m.logistics.carrier ? "Тесирит":e.cargo()==null ?
                         "Груз 0 / "+Rules.cargo[e.transport]:e.cargo().amount+(e.cargo() instanceof GoldPicker ? " золота":" дерева"));
-                second="ПКМ по жиле или сосне. Доставка автоматическая.";
+                second=e==m.logistics.carrier ? "ПКМ по своему святилищу для установки.":
+                        e.location.depth==1 ? "Крепите рыхлую породу для провоза груза.":"ПКМ по жиле или сосне. Доставка автоматическая.";
             }
             else if(e!=null && (e.mobile() || e.origin.building==Building.TOWER))
             {
@@ -408,6 +418,16 @@ class Hud {
                 second=e==m.camp ? "Разрушьте лагерь, сохранив заставу.":e.origin==Mine ? "20 золота за рейс":
                         e.origin==Pine ? "15 дерева за рейс":"Ищите обход.";
                 }
+            }
+            if(e!=null && e.mobile())
+            {
+                int sight=m.battle.vision(e,e.location.depth==1 ? 5:e.origin.air ? 10:7);
+                if(e.location.depth==0) sight+=e.location.altitude[e.x][e.y];
+                int ticks=(e.origin.ticksToMove*Rules.delay[e.transport]+50)/100;
+                if(e.slowUntil>m.tick) ticks+=5;
+                String speed=String.format(java.util.Locale.ROOT,"%.1f",20.0/ticks);
+                label(g,"Обзор "+sight+"    Ход "+speed+" кл/с"+(e.origin.damage==0 ? "":
+                        "    Удар "+(e.origin.interval()/20.)+" с"),CARDS,1001,16,PAPER);
             }
             label(g,first,CARDS,926,21,PAPER);
             label(g,second,CARDS,963,17,MUTE);

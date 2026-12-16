@@ -108,6 +108,7 @@ public class Game extends JFrame {
     void startMission(Mission m)
     {
         mission=m;
+        if(view.ground!=null) view.ground.close();
         view.ground=new Landscape(m);
         pan(0,0);
         showScreen(PLAY);
@@ -116,6 +117,7 @@ public class Game extends JFrame {
     void menu()
     {
         mission=null;
+        if(view.ground!=null) view.ground.close();
         view.ground=null;
         showScreen(MENU);
     }

@@ -191,6 +191,8 @@ class GameEntity {
                 for(int j=0;j<width();++j)
                     location.level(origin.air)[x+j][y+i]=null;
             owner.PlayerEntity.remove(this);
+            if(location.world!=null && origin==GamePrototype.Shaft)
+                location.world.gates.removeIf(g -> g.mine==this);
             if(location.world!=null) location.world.m.logistics.drop(this);
             return false;
         }

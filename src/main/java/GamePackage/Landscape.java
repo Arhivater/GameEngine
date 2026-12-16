@@ -13,7 +13,13 @@ class Landscape {
     private static final int CHUNK=10*TILE, HALF=CHUNK/2;
     private static final int riverX=(Crossing.RIVER+1)*TILE;
     private final java.util.List<int[]> sconces=new java.util.ArrayList<>();
-    private final BufferedImage[][] chunks;
+    private static final java.util.concurrent.ExecutorService painter=
+            java.util.concurrent.Executors.newFixedThreadPool(2,r -> Thread.ofPlatform().daemon().name("Landscape").unstarted(r));
+    private final java.util.concurrent.ConcurrentMap<Integer,BufferedImage> chunks=new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.Set<Integer> pending=new java.util.HashSet<>();
+    private final int columns,rows;
+    private volatile boolean closed;
+    void close() { closed=true;chunks.clear(); }
     private final Path2D road=new Path2D.Double();
     final BufferedImage chart;
     private final GameEntity keep,camp;
@@ -22,9 +28,9 @@ class Landscape {
     Landscape(Mission m)
     {
         keep=m.keep; camp=m.camp;
-        scenery=m.nature.PlayerEntity;
+        scenery=java.util.List.copyOf(m.nature.PlayerEntity);
         int w=m.GameMap.width,h=m.GameMap.height;
-        chunks=new BufferedImage[(w*TILE+CHUNK-1)/CHUNK][(h*TILE+CHUNK-1)/CHUNK];
+        columns=(w*TILE+CHUNK-1)/CHUNK;rows=(h*TILE+CHUNK-1)/CHUNK;
         chart=new BufferedImage(w*3,h*3,BufferedImage.TYPE_INT_RGB);
         Graphics2D g=chart.createGraphics();
         box(g,0x423629,0,0,w*3,h*3);
@@ -70,18 +76,27 @@ class Landscape {
         sconces.add(new int[]{camp.centerX()*30-6,camp.centerY()*30+64});
     }
 
-    // Only rasterise chunks touched by the camera. The minimap uses a separate
-    // three-pixel-per-cell chart, never a scaled copy of the full terrain.
-    void draw(Graphics2D g, Mission m)
+    // Painting the forest is expensive. Background jobs read the immutable
+    // scenery and publish complete tiles only. The EDT owns the request set.
+    void draw(Graphics2D g,Mission m)
     {
-        for(int j=m.cameraY/CHUNK;j<chunks[0].length && j*CHUNK<m.cameraY+Game.WORLD_H;j++)
-            for(int i=m.cameraX/CHUNK;i<chunks.length && i*CHUNK<m.cameraX+Game.WORLD_W;i++)
+        for(int j=m.cameraY/CHUNK;j<rows && j*CHUNK<m.cameraY+Game.WORLD_H;j++)
+            for(int i=m.cameraX/CHUNK;i<columns && i*CHUNK<m.cameraX+Game.WORLD_W;i++)
             {
-                if(chunks[i][j]==null) chunks[i][j]=terrain(i*CHUNK,j*CHUNK);
-                g.drawImage(chunks[i][j],i*CHUNK,j*CHUNK,null);
+                int key=i+columns*j,ox=i*CHUNK,oy=j*CHUNK;
+                BufferedImage tile=chunks.get(key);
+                if(tile!=null) g.drawImage(tile,ox,oy,null);
+                else {
+                    g.drawImage(chart,ox,oy,ox+CHUNK,oy+CHUNK,i*30,j*30,i*30+30,j*30+30,null);
+                    if(pending.add(key)) painter.execute(()->{
+                        if(!closed) chunks.put(key,terrain(ox,oy));
+                    });
+                }
             }
         firelight(g,m);
     }
+
+    boolean ready() { return chunks.size()==pending.size(); }
 
     // Layer low-frequency patches with clusters of individual stones and blades.
     private static double noise(int x, int y, int scale)
@@ -328,7 +343,7 @@ class Landscape {
                 torch(g,p[0],p[1]-27,m.tick,1);
         for(int[] p:sconces)
         {
-            if(Math.abs(p[0]-riverX)!=93 || !g.hitClip(p[0]-150,p[1]-100,300,200)) continue;
+            if(!m.map().visible(0,p[0]/TILE,p[1]/TILE) || Math.abs(p[0]-riverX)!=93 || !g.hitClip(p[0]-150,p[1]-100,300,200)) continue;
             int side=p[0]<riverX ? 1:-1;
             for(int i=0;i<18;i++)
             {

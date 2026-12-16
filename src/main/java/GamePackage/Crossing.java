@@ -24,7 +24,7 @@ class Crossing {
     {
         for(int y=0;y<map.height;y++)
         {
-            boolean wet=true;
+            boolean wet=y!=36;
             for(int bridge:bridges) if(Math.abs(y-bridge)<=1) wet=false;
             map.water[RIVER][y]=map.water[RIVER+1][y]=wet;
         }
@@ -32,6 +32,7 @@ class Crossing {
 
     private static boolean clear(int x, int y)
     {
+        if(x>=44 && x<=49 && y>=28 && y<=35) return true;
         for(int[] p:Sites.positions) if(Math.abs(x-p[0])<4 && Math.abs(y-p[1])<4) return true;
         if(Math.abs(x-RIVER)<=2 || x>=23 && x<=46 && y>=37 && y<=45 ||
                 x>=48 && x<=58 && y>=28 && y<=38 || x<2 || y<2 || x>=WIDTH-2 || y>=HEIGHT-2)

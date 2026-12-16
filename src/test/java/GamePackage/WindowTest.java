@@ -24,10 +24,24 @@ public class WindowTest {
     private static void mouse(int action, int x, int y, int button)
     {
         View view=game.view;
-        double scale=Math.min(view.getWidth()/1280.,view.getHeight()/720.);
-        int px=(int)(view.getWidth()/2.+(x-640)*scale);
-        int py=(int)(view.getHeight()/2.+(y-360)*scale);
-        view.dispatchEvent(new MouseEvent(view,action,0,0,px,py,1,false,button));
+        int width=game.screen==PLAY ? 1920:1280,height=game.screen==PLAY ? 1080:720;
+        double scale=Math.min(view.getWidth()/(double)width,view.getHeight()/(double)height);
+        int px=(int)(view.getWidth()/2.+(x-width/2.)*scale);
+        int py=(int)(view.getHeight()/2.+(y-height/2.)*scale);
+        view.dispatchEvent(new MouseEvent(view,action,0,shift ? MouseEvent.SHIFT_DOWN_MASK:0,px,py,1,false,button));
+    }
+
+    private static boolean shift;
+
+    private static void world(int x,int y,int button)
+    {
+        click((int)((x-game.mission.cameraX)*Game.ZOOM),(int)((y-game.mission.cameraY)*Game.ZOOM)+Game.TOP,button);
+    }
+
+    private static void pick(GameEntity e)
+    {
+        world(View.x(e),View.y(e)-23,1);
+        assert game.mission.active()==e;
     }
 
     private static void click(int x, int y, int button)
@@ -46,7 +60,7 @@ public class WindowTest {
         left(330,421);
         assert game.screen==MENU && game.notice.contains("пока нет");
         left(330,485);
-        left(620,367);
+        left(620,325);
         assert game.full && game.isUndecorated() && game.saves.fullScreen();
         left(620,470);
         left(330,355);
@@ -54,23 +68,52 @@ public class WindowTest {
         left(895,620);
         assert game.screen==PLAY;
         Mission m=game.mission;
-        left(210,260); right(60,172);
-        left(210,380); right(86,470);
-        advance(280);
-        assert m.delivered==3;
-        left(840,620); left(995,620);
-        mouse(MouseEvent.MOUSE_PRESSED,420,211,1);
-        mouse(MouseEvent.MOUSE_RELEASED,560,418,1);
-        assert m.selected.size()==3;
-        left(637,385);
-        assert m.selected.isEmpty();
-        advance(750);
-        assert m.stage==3 && m.wave==1 && m.recruited==2;
-        game.key(KeyEvent.VK_1);
-        game.key(KeyEvent.VK_Q);
-        left(995,620);
-        advance(5);
-        assert m.training==95 && m.selected.stream().anyMatch(e -> e.cooldown>0);
+        for(int[] size:new int[][]{{1920,1080},{1366,768}})
+        {
+            game.view.setSize(size[0],size[1]);
+            left(1300,34);assert m.selected.size()==3;
+            left(518,925);assert m.active()==m.selected.get(1);
+            shift=true;left(518,925);shift=false;assert m.selected.size()==2;
+            game.key(KeyEvent.VK_TAB);assert m.active()==m.selected.get(0);
+            left(1490,34);assert m.selected.size()==2 && m.active().worker();
+            mouse(MouseEvent.MOUSE_PRESSED,440,185,1);
+            mouse(MouseEvent.MOUSE_RELEASED,1030,590,1);
+            assert m.selected.size()==5 : m.selected.size();
+            left(1610,34);assert m.active()==m.keep;
+            left(1780,103);assert m.world.layer==1;
+            left(1780,103);assert m.world.layer==0;
+        }
+        pick(m.GameMap.GroundLevel[27][40]);
+        game.key('K');game.key('C');game.key('R');assert game.angle==1;
+        game.keys.add(KeyEvent.VK_SHIFT);game.key('R');game.keys.clear();assert game.angle==0;
+        game.key(KeyEvent.VK_ESCAPE);assert game.screen==PLAY && game.placing==null;
+        world(25*60+17,39*60+10,3);
+        assert m.active().order.command()==Mission.Command.BUILD;
+        pick(m.GameMap.GroundLevel[27][42]);
+        world(25*60+30,43*60+34,3);
+        advance(280);assert m.delivered==3 : m.hint;
+        game.key('B');left(1190,881);assert m.queue.size()==1;
+        left(1020,942);assert game.targeting==Mission.Command.RALLY;
+        world(34*60+30,41*60+30,1);
+        assert m.rallyX==34 && m.rallyY==41;
+        advance(320);
+        game.key('B');game.key('C');advance(340);
+        assert m.wave==1 && m.recruited==2;
+        game.key(KeyEvent.VK_F3);game.key('Q');
+        assert m.selected.stream().anyMatch(e -> e.cooldown>0);
+        game.key('B');game.key('V');advance(5);
+        assert m.training==95;
+        game.key(KeyEvent.VK_F3);game.key('M');
+        assert game.targeting==Mission.Command.MOVE;
+        game.key(KeyEvent.VK_ESCAPE);assert game.screen==PLAY && game.targeting==null;
+        game.controls.keys.get("army")[1]=KeyEvent.VK_F8;
+        game.controls.write(game.controls.profile());
+        for(int code:new int[]{KeyEvent.VK_Q,0x1000000+0x419})
+            assert Controls.stroke(new KeyEvent(game,KeyEvent.KEY_PRESSED,0,0,code,'й'))=='Q';
+        var handler=game.getKeyListeners()[0];
+        KeyEvent speed=new KeyEvent(game,KeyEvent.KEY_PRESSED,1,0,KeyEvent.VK_F2,KeyEvent.CHAR_UNDEFINED);
+        handler.keyPressed(speed);handler.keyPressed(speed);handler.keyReleased(speed);
+        assert m.battle.speed==2;
         game.key(KeyEvent.VK_F1);
         assert game.screen==HELP;
         byte[] before=SaveGame.encode(m);
@@ -89,9 +132,9 @@ public class WindowTest {
 
     private static void read() throws IOException
     {
-        assert game.full && game.screen==MENU;
+        assert game.full && game.screen==MENU && game.controls.is("army",KeyEvent.VK_F8);
         left(330,485);
-        left(615,300);
+        left(615,265);
         assert !game.full && !game.isUndecorated() && !game.saves.fullScreen();
         left(620,470);
         left(330,421);
@@ -100,16 +143,19 @@ public class WindowTest {
         assert Arrays.equals(SaveGame.encode(m),Files.readAllBytes(game.saves.slot));
         advance(105);
         assert m.wave==1 && m.recruited==3;
-        game.key(KeyEvent.VK_1);
+        game.key(KeyEvent.VK_F8);
+        assert m.selected.size()>=4;
         game.key(KeyEvent.VK_END);
-        right(1040,299);
-        advance(1300);
+        game.key('J');world(50*60+25,33*60+26,1);
+        advance(210);
+        if(m.world.visible(m.camp)) world(52*60+20,33*60+20,3);
+        advance(1000);
         assert game.screen==VICTORY;
         left(470,485);
         assert game.screen==PLAY && game.mission.tick==0;
         game.key(KeyEvent.VK_1);
-        game.center(210,330);
-        right(210,302);
+        game.center(22*60,34*60);
+        world(20*60+30,32*60+30,3);
         advance(1600);
         assert game.screen==DEFEAT;
         left(460,485);

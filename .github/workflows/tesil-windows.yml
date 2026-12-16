@@ -63,3 +63,22 @@ jobs:
           } finally {
             if (-not $game.HasExited) { $game.Kill() }
           }
+      - uses: actions/checkout@v4
+        with:
+          path: source
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Exercise Swing on the bundled Windows runtime across restarts
+        shell: pwsh
+        run: |
+          $bin = Resolve-Path 'Игры с пробелами/Тесилисет'
+          $profileDir = Join-Path $env:RUNNER_TEMP 'Тест игры'
+          javac -encoding UTF-8 -cp "$bin/game.jar" -d tests source/src/test/java/GamePackage/WindowTest.java
+          if ($LASTEXITCODE) { throw 'Test compilation failed' }
+          foreach ($phase in 'write','read') {
+            & "$bin/runtime/bin/java.exe" -ea "-Duser.home=$profileDir" -cp "tests;$bin/game.jar" GamePackage.WindowTest $phase
+            if ($LASTEXITCODE) { throw "Window test failed in $phase phase" }
+          }

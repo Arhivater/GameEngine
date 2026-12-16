@@ -118,6 +118,13 @@ class Sites {
                 if(!map.visible(0,i,j)) { error="Нужен обзор площадки"; break; }
                 if(!map.free(i,j) || m.world.gateAt(i,j)!=null || map.floor[i][j]==Map.FORD ||
                         map.floor[i][j]==Map.STEEP || t!=Shaft && deposit(i,j,0)!=null) error="Площадка занята или непригодна";
+                for(GameEntity e:m.TheHuman.PlayerEntity)
+                    if(!e.mobile() && e.origin!=Lamp)
+                    {
+                        int dx=e==m.keep ? 1:Map.dx[6-e.rotation*2],dy=e==m.keep ? 0:Map.dy[6-e.rotation*2];
+                        int ex=e==m.keep ? e.x+e.width():e.doorX(),ey=e==m.keep ? e.y+1:e.doorY();
+                        if(i==ex && j==ey || i==ex+dx && j==ey+dy) error="Здесь подъезд к зданию";
+                    }
                 low=Math.min(low,map.altitude[i][j]);
                 high=Math.max(high,map.altitude[i][j]);
             }
@@ -184,6 +191,21 @@ class Sites {
         for(int i=x-1;i<=x+1;i++) m.world.cave.floor[i][y-3]=Map.SOFT;
     }
 
+    void clearDoor(GameEntity w,GameEntity shrine)
+    {
+        if(w.x!=shrine.doorX() || w.y!=shrine.doorY() || !w.orders.isEmpty()) return;
+        int direction=6-2*shrine.rotation;
+        for(int d:new int[]{2,6,0})
+        {
+            int dir=(direction+d)%8;
+            if(!w.location.canStep(w,w.x,w.y,dir)) continue;
+            w.tx=w.x+Map.dx[dir];
+            w.ty=w.y+Map.dy[dir];
+            w.order=new Mission.Order(MOVE,w.tx,w.ty,null);
+            break;
+        }
+    }
+
     boolean act(GameEntity e)
     {
         if(e.order==null) return false;
@@ -201,6 +223,7 @@ class Sites {
                     complete(t);
                     e.stop();
                     if(t.origin==Shaft) assign(e,t);
+                    if(t.origin==Shrine) clearDoor(e,t);
                     m.say(t.origin.name+" • Строительство завершено",3);
                 }
             }

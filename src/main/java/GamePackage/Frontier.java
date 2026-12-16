@@ -48,6 +48,7 @@ class Frontier {
             s.water[x][36]=false;
             s.floor[x][36]=Map.FORD;
         }
+        for(int x=27;x<=31;x++) for(int y=44;y<=45;y++) s.altitude[x][y]=1;
         tunnel(33,38,40,38);
         tunnel(40,38,40,34);
         tunnel(36,34,46,34);
@@ -58,6 +59,9 @@ class Frontier {
         tunnel(36,38,36,34);
         tunnel(46,32,49,32);
         tunnel(40,34,40,31);
+        for(int i=38;i<=42;i++) tunnel(i,33,i,35);
+        tunnel(40,35,40,36);
+        tunnel(39,36,41,36);
         tunnel(37,34,37,29);
         tunnel(37,29,39,29);
         tunnel(43,34,43,29);
