@@ -15,7 +15,7 @@ class Mission {
     Player TheHuman=new Player(0,0,0), enemy=new Player(0,0,0), nature=new Player(0,0,0);
     GameEntity keep,camp,leader,inspected;
     int rallyX,rallyY;
-    int supplies;
+    int supplies,nextId=1;
     LinkedList<GamePrototype> queue=new LinkedList<>();
     List<GameEntity> selected=new ArrayList<>();
     int tick, wave, nextWave=FIRST, training, delivered, recruited, stage;
@@ -53,7 +53,9 @@ class Mission {
             case Tagr -> enemy;
             case Nature -> nature;
         };
-        return new GameEntity(type,GameMap,owner,x,y);
+        GameEntity e=new GameEntity(type,GameMap,owner,x,y);
+        e.id=nextId++;
+        return e;
     }
 
     List<GameEntity> entities()

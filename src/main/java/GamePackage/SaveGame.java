@@ -9,13 +9,13 @@ import java.util.zip.CRC32;
 import static GamePackage.GamePrototype.*;
 
 class SaveGame {
-    static final int MAGIC=0x54455349, VERSION=2;
+    static final int MAGIC=0x54455349, VERSION=3;
     final Path directory,slot,legacy;
 
     SaveGame(Path directory)
     {
         this.directory=directory;
-        slot=directory.resolve("crossing-v2.sav");
+        slot=directory.resolve("crossing-v3.sav");
         legacy=directory.resolve("mission.sav");
     }
 
@@ -38,7 +38,7 @@ class SaveGame {
 
     boolean legacyOnly()
     {
-        return !Files.exists(slot) && Files.exists(legacy);
+        return !Files.exists(slot) && (Files.exists(legacy) || Files.exists(directory.resolve("crossing-v2.sav")));
     }
 
     boolean fullScreen()
@@ -73,19 +73,19 @@ class SaveGame {
         ByteArrayOutputStream data=new ByteArrayOutputStream();
         try(DataOutputStream out=new DataOutputStream(data))
         {
-            for(int n:new int[]{MAGIC,VERSION,m.GameMap.width,m.GameMap.height,
+            for(int n:new int[]{MAGIC,VERSION,Rules.GEOMETRY,m.nextId,m.GameMap.width,m.GameMap.height,
                     m.rallyX,m.rallyY,m.supplies,m.tick,m.wave,m.nextWave,m.training,m.delivered,
                     m.recruited,m.stage,m.cameraX,m.cameraY,m.TheHuman.Gold,m.TheHuman.Wood})
                 out.writeInt(n);
             out.writeInt(m.queue.size());
-            for(GamePrototype type:m.queue) out.writeInt(Arrays.asList(Types).indexOf(type));
+            for(GamePrototype type:m.queue) out.writeUTF(type.id());
             List<GameEntity> all=m.entities();
             java.util.IdentityHashMap<GameEntity,Integer> ids=new java.util.IdentityHashMap<>();
             for(int i=0;i<all.size();i++) ids.put(all.get(i),i);
             out.writeInt(all.size());
             for(GameEntity e:all)
             {
-                out.writeInt(Arrays.asList(Types).indexOf(e.origin));
+                out.writeUTF(e.origin.id()); out.writeInt(e.id);
                 out.writeInt(e.x); out.writeInt(e.y); out.writeInt(e.HitPoints);
                 if(!e.mobile()) continue;
                 Picker cargo=e.cargo();
@@ -115,10 +115,10 @@ class SaveGame {
     {
         if(order==null || order.target()!=null && !ids.containsKey(order.target()))
         {
-            out.writeInt(-1);
+            out.writeUTF("");
             return;
         }
-        out.writeInt(order.command().ordinal());
+        out.writeUTF(order.command().name());
         out.writeInt(order.x()); out.writeInt(order.y());
         out.writeInt(ids.getOrDefault(order.target(),-1));
     }
@@ -128,8 +128,9 @@ class SaveGame {
     private static void readOrder(DataInputStream in, GameEntity e, boolean current, int count,
                                   List<Pending> pending) throws IOException
     {
-        int kind=read(in,-1,Mission.Command.values().length-1);
-        if(kind<0) return;
+        String name=in.readUTF();
+        if(name.isEmpty()) return;
+        int kind=Mission.Command.valueOf(name).ordinal();
         pending.add(new Pending(e,current,kind,read(in,0,e.location.width-1),
                 read(in,0,e.location.height-1),read(in,-1,count-1)));
     }
@@ -153,6 +154,8 @@ class SaveGame {
         {
             if(bytes.length<16 || in.readInt()!=MAGIC || in.readInt()!=VERSION) throw new IOException();
             Mission m=new Mission(false);
+            if(in.readInt()!=Rules.GEOMETRY) throw new IOException();
+            int nextId=in.readInt();
             int width=m.GameMap.width,height=m.GameMap.height;
             if(in.readInt()!=width || in.readInt()!=height) throw new IOException();
             m.rallyX=read(in,0,width-1);
@@ -172,7 +175,7 @@ class SaveGame {
             int queued=read(in,0,4);
             for(int i=0;i<queued;++i)
             {
-                GamePrototype type=Types[read(in,0,Types.length-1)];
+                GamePrototype type=GamePrototype.type(in.readUTF());
                 if(!Arrays.asList(Mission.Recruits).contains(type)) throw new IOException();
                 m.queue.add(type);
             }
@@ -182,8 +185,10 @@ class SaveGame {
             List<GameEntity> all=new ArrayList<>();
             for(int i=0;i<count;++i)
             {
-                GamePrototype type=Types[read(in,0,Types.length-1)];
+                GamePrototype type=GamePrototype.type(in.readUTF());
+                int id=read(in,1,nextId-1);
                 GameEntity e=m.add(type,read(in,0,width-1),read(in,0,height-1));
+                e.id=id;
                 all.add(e);
                 if(type==Keep) m.keep=e;
                 if(type==Camp) m.camp=e;
@@ -226,6 +231,7 @@ class SaveGame {
                 int orders=read(in,0,64);
                 while(orders-->0) readOrder(in,e,false,count,pending);
             }
+            m.nextId=nextId;
             if(m.keep==null || m.camp==null) throw new IOException();
             for(int i=0;i<count;i++)
             {

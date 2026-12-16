@@ -63,6 +63,17 @@ public class GamePrototype {
     static final GamePrototype Flyer=new GamePrototype(Race.Tagr,"Крылатый разведчик",60,1,1,0,0,0,0,6);
     static final GamePrototype[] Types={Keep,Camp,Mine,Pine,Rock,Worker,Guard,Archer,Captain,Scout,Grunt,Chief,Flyer};
 
+    static final String[] ids={"outpost","camp","ore","pine","rock","worker","guard","archer",
+            "rada","iva","tagr","thorn","flyer"};
+
+    String id() { return ids[java.util.Arrays.asList(Types).indexOf(this)]; }
+
+    static GamePrototype type(String id) throws java.io.IOException
+    {
+        for(int i=0;i<ids.length;i++) if(ids[i].equals(id)) return Types[i];
+        throw new java.io.IOException("Неизвестный тип");
+    }
+
     static {
         Keep.building=Building.OUTPOST;
         Mine.building=Building.ECONOMY;
@@ -86,7 +97,7 @@ class GameEntity {
 
     GamePrototype origin;
     Map location;
-    int HitPoints;
+    int id,HitPoints;
     int x,y,tx,ty;
     Player owner;
     ArrayList<Ability> abilities=new ArrayList<>();
