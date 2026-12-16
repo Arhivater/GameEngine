@@ -19,10 +19,10 @@ class SaveGame {
         legacy=directory.resolve("mission.sav");
     }
 
-    private void replace(Path file, byte[] data) throws IOException
+    void replace(Path file, byte[] data) throws IOException
     {
-        Files.createDirectories(directory);
-        Path temp=Files.createTempFile(directory,"tesil-",".tmp");
+        Files.createDirectories(file.toAbsolutePath().getParent());
+        Path temp=Files.createTempFile(file.toAbsolutePath().getParent(),"tesil-",".tmp");
         try {
             try(FileOutputStream stream=new FileOutputStream(temp.toFile()))
             {
@@ -79,7 +79,7 @@ class SaveGame {
                 out.writeInt(n);
             Frontier f=m.world;
             out.writeInt(m.battle.rng);out.writeInt(m.battle.rolls);out.writeInt(m.battle.speed);
-            out.writeInt(f.lastX);out.writeInt(f.lastY);out.writeInt(f.lastLayer);
+            out.writeInt(m.enemy.Wood);out.writeInt(f.lastX);out.writeInt(f.lastY);out.writeInt(f.lastLayer);
             out.writeInt(f.layer);
             for(Map map:new Map[]{m.GameMap,f.cave})
             {
@@ -102,7 +102,7 @@ class SaveGame {
                 out.writeBoolean(e.plinth);out.writeBoolean(e.auto);
                 out.writeInt(e.x); out.writeInt(e.y); out.writeInt(e.HitPoints);
                 if(!e.mobile()) continue;
-                out.writeBoolean(e.torch);
+                out.writeBoolean(e.torch);out.writeInt(e.transport);
                 out.writeInt(e.protectedUntil);out.writeInt(e.rootUntil);out.writeInt(e.slowUntil);out.writeInt(e.effectSource);
                 Picker cargo=e.cargo();
                 for(int n:new int[]{e.shownFacing,e.patrolX,e.patrolY,
@@ -131,6 +131,13 @@ class SaveGame {
             out.writeInt(ids.getOrDefault(m.inspected,-1));
             out.writeInt(m.selected.size());
             for(GameEntity e:m.selected) out.writeInt(all.indexOf(e));
+            for(int i=0;i<10;i++)
+            {
+                List<GameEntity> group=m.groups.get(i);
+                if(group==null) { out.writeInt(-1);continue; }
+                out.writeInt((int)group.stream().filter(GameEntity::alive).count());
+                for(GameEntity e:group) if(e.alive()) out.writeInt(ids.get(e));
+            }
             out.writeLong(checksum(data.toByteArray(),data.size()));
         }
         return data.toByteArray();
@@ -179,7 +186,8 @@ class SaveGame {
     {
         try(DataInputStream in=new DataInputStream(new ByteArrayInputStream(bytes)))
         {
-            if(bytes.length<16 || in.readInt()!=MAGIC || in.readInt()!=VERSION) throw new IOException();
+            if(bytes.length<16 || java.nio.ByteBuffer.wrap(bytes).getLong(bytes.length-8)!=checksum(bytes,bytes.length-8)
+                    || in.readInt()!=MAGIC || in.readInt()!=VERSION) throw new IOException();
             Mission m=new Mission(false);
             if(in.readInt()!=Rules.GEOMETRY) throw new IOException();
             int nextId=in.readInt();
@@ -201,7 +209,7 @@ class SaveGame {
             m.TheHuman.Wood=read(in,0,Integer.MAX_VALUE);
             Frontier f=m.world;
             m.battle.rng=in.readInt();m.battle.rolls=in.readInt();m.battle.speed=read(in,1,2);
-            f.lastX=in.readInt();f.lastY=in.readInt();f.lastLayer=read(in,0,1);
+            m.enemy.Wood=read(in,0,Integer.MAX_VALUE);f.lastX=in.readInt();f.lastY=in.readInt();f.lastLayer=read(in,0,1);
             f.layer=read(in,0,1);
             for(Map map:new Map[]{m.GameMap,f.cave})
             {
@@ -237,7 +245,7 @@ class SaveGame {
                 if(type==Camp) m.camp=e;
                 e.HitPoints=read(in,1,type.HitPointsMax);
                 if(!e.mobile()) continue;
-                e.torch=in.readBoolean();
+                e.torch=in.readBoolean();e.transport=read(in,0,e.worker() ? 3:0);
                 e.protectedUntil=in.readInt();e.rootUntil=in.readInt();e.slowUntil=in.readInt();e.effectSource=in.readInt();
                 e.shownFacing=read(in,0,15);
                 e.patrolX=read(in,0,width-1);
@@ -308,6 +316,14 @@ class SaveGame {
             if(inspected>=0) m.inspected=all.get(inspected);
             int selected=read(in,0,Rules.MAX);
             for(int i=0;i<selected;i++) m.selected.add(all.get(read(in,0,count-1)));
+            for(int i=0;i<10;i++)
+            {
+                int n=read(in,-1,Rules.MAX);
+                if(n<0) continue;
+                List<GameEntity> group=new ArrayList<>();
+                while(n-->0) group.add(all.get(read(in,0,count-1)));
+                m.groups.put(i,group);
+            }
             if(in.available()!=8 || in.readLong()!=checksum(bytes,bytes.length-8)) throw new IOException();
             f.survey();
             return m;

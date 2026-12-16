@@ -59,7 +59,6 @@ public class GamePrototype {
     static final GamePrototype Scout=new GamePrototype(Race.Divnye,"Ива",108,1,1,0,0,16,5,6);
     static final GamePrototype Grunt=new TagrGuard();
     static final GamePrototype Chief=new GamePrototype(Race.Tagr,"Торн",230,1,1,0,0,22,1,8);
-    // Exercised on an isolated map only.
     static final GamePrototype Flyer=new GamePrototype(Race.Divnye,"Дозорный",60,1,1,45,20,0,0,6);
     static final GamePrototype Shaft=new GamePrototype(Race.Human,"Рудник",300,2,2,0,30,0,0,0);
     static final GamePrototype Field=new GamePrototype(Race.Human,"Поле",230,4,2,30,35,0,0,0);
@@ -146,12 +145,18 @@ class GameEntity {
 
     GameEntity(GamePrototype basedOn,Map l,Player o,int x,int y,int angle)
     {
+        this(basedOn,l,o,x,y,angle,false);
+    }
+
+    GameEntity(GamePrototype basedOn,Map l,Player o,int x,int y,int angle,boolean preview)
+    {
         rotation=angle;
         origin=basedOn;
         location=l;
         this.x=x;
         this.y=y;
         tx=ty=-1;
+        if(preview) { owner=o;HitPoints=origin.HitPointsMax;return; }
         for(int i=0;i<height();++i)
             for(int j=0;j<width();++j)
             {

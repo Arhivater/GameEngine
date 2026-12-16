@@ -19,6 +19,11 @@ class Logistics {
 
     boolean freeRelic() { return altar==null && carrier==null; }
 
+    boolean canRecruit(GameEntity shrine)
+    {
+        return shrine!=null && shrine==altar && shrine.alive() && elite==null && !m.queue.contains(Warden);
+    }
+
     void drop(GameEntity e)
     {
         if(e==elite) elite=null;
@@ -39,7 +44,7 @@ class Logistics {
             if(t.building==0 && (t.origin==Keep || t.origin==Shop) && e.distanceTo(t)<=3) near=true;
         if(!near || e.owner.Wood<25) { m.say("Нужно 25 дерева и рабочий у заставы или мастерской.",4);return; }
         e.owner.Wood-=25;
-        e.transport=m.faction+1;
+        e.transport=m.battle.side(e)+1;
     }
 
     void learn()
@@ -122,7 +127,7 @@ class Logistics {
 
     private void automatic(GameEntity e)
     {
-        if(!research || !e.auto || e.location.depth!=1 || !e.orders.isEmpty()) return;
+        if(e.owner!=m.TheHuman || !research || !e.auto || e.location.depth!=1 || !e.orders.isEmpty()) return;
         for(int i=0;i<8;i+=2)
         {
             int x=e.x+Map.dx[i],y=e.y+Map.dy[i];
@@ -145,6 +150,11 @@ class Logistics {
         int x=order.x(),y=order.y();
         if(m.world.travel(e,order.layer(),x,y,null)) return true;
         Map map=e.location;
+        if((cmd==CARRY && (!freeRelic() || x!=relicX || y!=relicY || map.depth!=depth)) ||
+                (cmd==INSTALL && (carrier!=e || order.target()==null || !order.target().alive())))
+        {
+            e.clearAction(); return true;
+        }
         if(e.distanceFrom(x,y)>1 || !map.line(e.x,e.y,x,y))
         {
             int best=Integer.MAX_VALUE,u=-1,v=-1;
@@ -165,11 +175,11 @@ class Logistics {
                     cmd==SEARCH && tested[map.index(x,y)]!=0 || cmd==LAMP && !map.free(x,y))
             {
                 e.clearAction();
-                m.say("Работа недоступна. Проверьте место и запас дерева.",3);
+                if(e.owner==m.TheHuman) m.say("Работа недоступна. Проверьте место и запас дерева.",3);
                 return true;
             }
             e.owner.Wood-=cost(cmd);
-            e.workTime=switch(cmd) { case INSTALL -> 60;case DIG -> m.faction==2 ? 18:36;case SHORE -> e.origin==Sapper ? 6:16;default -> 16; };
+            e.workTime=switch(cmd) { case INSTALL -> 60;case DIG -> m.battle.side(e)==2 ? 18:36;case SHORE -> e.origin==Sapper ? 6:16;default -> 16; };
             e.facing=GameEntity.direction(x-e.x,y-e.y);
         }
         if(--e.workTime>0) return true;
@@ -201,14 +211,14 @@ class Logistics {
                 if(freeRelic() && e.transport!=0 && e.cargo()==null && x==relicX && y==relicY && map.depth==depth)
                 {
                     carrier=e;
-                    m.say("Тесирит погружен. ПКМ по своему святилищу для установки.",5);
+                    if(e.owner==m.TheHuman) m.say("Тесирит погружен. ПКМ по своему святилищу для установки.",5);
                 }
             }
             case INSTALL -> {
                 if(e==carrier && order.target()!=null && order.target().alive() && order.target().owner==e.owner)
                 {
                     altar=order.target();carrier=null;
-                    m.say("Тесирит установлен. Открыт элитный найм.",5);
+                    if(e.owner==m.TheHuman) m.say("Тесирит установлен. Открыт элитный найм.",5);
                 }
             }
             default -> {}

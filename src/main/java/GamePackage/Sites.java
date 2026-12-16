@@ -25,7 +25,7 @@ class Sites {
             int[] p=positions[i];
             if(i==6) continue;
             Deposit d=new Deposit(p[0],p[1],i==0 ? 2400:4800);
-            if(i==0) d.known=1;
+
             deposits.add(d);
             for(int x=d.x-1;x<=d.x+2;x++)
                 for(int y=d.y-1;y<=d.y+2;y++) m.GameMap.altitude[x][y]=0;
@@ -43,7 +43,7 @@ class Sites {
     {
         for(Player player:new Player[]{m.TheHuman,m.enemy})
             for(GameEntity e:player.PlayerEntity)
-                if(e.worker() && e.location==m.GameMap)
+                if(e.origin==Worker && e.location==m.GameMap)
                     for(Deposit d:deposits)
                     {
                         int mask=player==m.TheHuman ? 1:2;
@@ -51,7 +51,7 @@ class Sites {
                                 e.location.visible(mask-1,d.x,d.y))
                         {
                             d.known|=mask;
-                            if(mask==1) m.say("Чутьё на золото  •  Обнаружена залежь. ПКМ для стройки.",4);
+                            if(mask==1 && m.tick>0) m.say("Чутьё на золото  •  Обнаружена залежь. ПКМ для стройки.",4);
                         }
                     }
         m.world.gates.removeIf(g -> g.mine!=null && !g.mine.alive());
@@ -108,7 +108,7 @@ class Sites {
         int a=u+Map.dx[(6-r*2)&7],b=v+Map.dy[(6-r*2)&7];
         int low=10,high=0;
         String error="";
-        if(worker==null || !worker.worker() || worker.location!=map || m.map()!=map) error="Нужен рабочий на поверхности";
+        if(worker==null || worker==m.logistics.carrier || !worker.worker() || worker.location!=map || m.map()!=map) error="Нужен рабочий на поверхности";
         else if(t==Shaft && (d==null || d.gold==0)) error="Нужна разведанная залежь";
         else if(m.TheHuman.Gold<t.GoldCost || m.TheHuman.Wood<t.WoodCost) error="Недостаточно припасов";
         else if(!map.visible(0,u,v) || !map.visible(0,a,b)) error="Нужен обзор подъезда";
@@ -193,6 +193,7 @@ class Sites {
         int x=t.doorX(),y=t.doorY();
         if(t.building>0)
         {
+            if(m.world.travel(e,0,x,y,null)) return true;
             if(e.x!=x || e.y!=y) m.advance(e,x,y,null,0);
             else {
                 if(--t.building==0)
@@ -207,6 +208,7 @@ class Sites {
         }
         if(t.origin!=Shaft) { e.stop(); return true; }
         boolean full=e.cargo()!=null;
+        if(full && !(e.cargo() instanceof GoldPicker)) { e.stop();return true; }
         Frontier.Gate gate=m.world.gateAt(x,y);
         if(m.world.travel(e,full ? 0:1,x,y,gate)) return true;
         if(full)

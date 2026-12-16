@@ -40,35 +40,52 @@ class Survey {
                         PixelArt.blocks(g,u,v+32,60,28,12,0x553836);
                     if(f==Map.STEEP) for(int j=0;j<4;j++) box(g,0x956c48,u+14,v+16+j*7,32,3);
                 }
-                if(!map.visible(0,x,y)) box(g,0x97090b20,u,v,TILE,TILE);
+                if(!map.visible(0,x,y))
+                {
+                    GamePrototype t=map.remembered(i);
+                    if(t!=null && t!=GamePrototype.Keep && t!=GamePrototype.Camp)
+                    {
+                        PixelArt.blocks(g,u,v,TILE,TILE,14,0x825c43);
+                        frame(g,BRASS,u+1,v+1,TILE-2,TILE-2);
+                        if((x==0 || map.remembered(i-1)!=t) && (y==0 || map.remembered(i-map.width)!=t))
+                            text(g,t.name,u+8,v+34,15,PAPER,false,false);
+                    }
+                    box(g,0x97090b20,u,v,TILE,TILE);
+                }
             }
-        for(Frontier.Gate gate:m.world.gates)
+        for(int i=a;i<Math.min(map.width,a+29);i++)
+            for(int j=b;j<Math.min(map.height,b+13);j++)
         {
-            if(!map.known(0,gate.x,gate.y)) continue;
-            int x=gate.x*TILE,y=gate.y*TILE;
+            if(!map.remembersGate(0,i,j)) continue;
+            int x=i*TILE,y=j*TILE;
             box(g,INK,x+6,y+6,48,48);
-            for(int i=0;i<5;i++) box(g,PixelArt.shade(0xdeac65,-i*25),x+10+i*2,y+10+i*8,40-i*4,5);
+            for(int k=0;k<5;k++) box(g,PixelArt.shade(0xdeac65,-k*25),x+10+k*2,y+10+k*8,40-k*4,5);
             text(g,map.depth==0 ? "Спуск":"Выход",x+30,y+1,14,GOLD,true,false);
         }
     }
 
+    private static java.awt.image.BufferedImage fog;
     static void chart(Graphics2D g,Mission m,int width,int height)
     {
         Map map=m.map();
+        if(fog==null || fog.getWidth()!=map.width || fog.getHeight()!=map.height)
+            fog=new java.awt.image.BufferedImage(map.width,map.height,java.awt.image.BufferedImage.TYPE_INT_ARGB);
         double sx=width/(double)map.width,sy=height/(double)map.height;
         for(int y=0;y<map.height;y++)
             for(int x=0;x<map.width;x++)
             {
-                int i=map.index(x,y);
-                boolean known=map.known(0,x,y);
-                int u=(int)(x*sx),v=(int)(y*sy),w=(int)((x+1)*sx)-u,h=(int)((y+1)*sy)-v;
-                if(!known) box(g,0x080810,u,v,w,h);
-                else {
-                    if(map.depth==1) box(g,map.memory[0][i]>Map.SOFT ? 0x332732:0x766472,u,v,w,h);
-                    if(!map.visible(0,x,y)) box(g,0x990c091a,u,v,w,h);
+                int i=map.index(x,y),c=0xff080810;
+                if(map.known(0,x,y))
+                {
+                    boolean live=map.visible(0,x,y);
+                    if(map.depth==0) c=live ? 0:0x990c091a;
+                    else c=map.memory[0][i]>Map.SOFT ? (live ? 0xff493940:0xff201a28):(live ? 0xff897987:0xff433849);
+                    if(!live && map.remembered(i)!=null) c=0xff957760;
                 }
+                fog.setRGB(x,y,c);
             }
-        for(Frontier.Gate gate:m.world.gates)
-            if(map.known(0,gate.x,gate.y)) diamond(g,0xe7cbfa,(gate.x+.5)*sx,(gate.y+.5)*sy,4);
+        g.drawImage(fog,0,0,width,height,null);
+        for(int i=0;i<map.objects[0].length;i++)
+            if((map.objects[0][i]&64)!=0) diamond(g,0xe7cbfa,(i%map.width+.5)*sx,(i/map.width+.5)*sy,4);
     }
 }

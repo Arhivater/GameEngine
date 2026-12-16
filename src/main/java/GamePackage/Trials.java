@@ -1,6 +1,7 @@
 package GamePackage;
 
 import static GamePackage.GamePrototype.*;
+import static GamePackage.Mission.Command.*;
 
 // Authored training grounds. The three openings use the same contested
 // bridges and galleries so that match-ups can be swapped without moving them.
@@ -20,9 +21,66 @@ class Trials {
         m.spawn(Guard,m.GameMap,m.enemy,51,35,0);
         m.spawn(Archer,m.GameMap,m.enemy,50,34,0);
         m.spawn(rival==0 ? Sapper:rival==1 ? Flyer:Rider,m.GameMap,m.enemy,54,36,0);
+        m.spawn(Shrine,m.GameMap,m.enemy,50,36,0);
+        GameEntity seeker=m.spawn(Worker,m.GameMap,m.enemy,49,33,0);
+        seeker.transport=rival+1;
+        m.enemy.Wood=180;
         m.world.survey();
         m.say("Испытание • "+Rules.factions[faction]+" против "+Rules.factions[rival]+". Найдите тесирит в руинах.",6);
         return m;
+    }
+
+    // The survey crew follows an expedition route. At each junction it must
+    // see the face before digging it and see the actual stone before pickup.
+    static void think(Mission m)
+    {
+        if(m.tick<480 || m.tick%10!=0) return;
+        Logistics l=m.logistics;
+        GameEntity crew=null,shrine=null;
+        for(GameEntity e:m.enemy.PlayerEntity)
+        {
+            if(e.origin==Worker) crew=e;
+            if(e.origin==Shrine) shrine=e;
+        }
+        if(l.canRecruit(shrine) && m.tick%100==0 && m.GameMap.free(shrine.doorX(),shrine.doorY()))
+            l.elite=m.spawn(Warden,m.GameMap,m.enemy,shrine.doorX(),shrine.doorY(),0);
+        if(crew==null || crew.order!=null || crew.cadre>0 || shrine==null || l.altar!=null) return;
+        Map map=crew.location;
+        if(l.carrier==crew)
+        {
+            if(map.depth==0) crew.order=new Mission.Order(INSTALL,shrine.doorX(),shrine.doorY(),shrine,0);
+            else direct(crew,46,31,0);
+            return;
+        }
+        if(l.freeRelic() && map.depth==l.depth && map.visible(1,l.relicX,l.relicY))
+        {
+            crew.order=new Mission.Order(CARRY,l.relicX,l.relicY,null,map.depth);
+            return;
+        }
+        if(map.depth==0)
+        {
+            if(map.remembersGate(1,46,31)) direct(crew,46,31,1);
+            return;
+        }
+        for(int[] waypoint:new int[][]{{46,33},{40,34},{40,32},{40,30}})
+        {
+            int x=waypoint[0],y=waypoint[1];
+            if(!map.known(1,x,y)) break;
+            int floor=map.memory[1][map.index(x,y)]-1;
+            if(floor==Map.SOFT || floor==Map.LOOSE)
+            {
+                if(map.visible(1,x,y)) crew.order=new Mission.Order(floor==Map.SOFT ? DIG:SHORE,x,y,null,1);
+                return;
+            }
+        }
+        if(crew.x>40) direct(crew,crew.y==34 ? 40:46,34,1);
+        else if(crew.y>30) direct(crew,40,30,1);
+    }
+
+    private static void direct(GameEntity e,int x,int y,int layer)
+    {
+        e.tx=x;e.ty=y;
+        e.order=new Mission.Order(MOVE,x,y,null,layer);
     }
 
     static String name(GamePrototype t,int side)

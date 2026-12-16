@@ -99,9 +99,17 @@ class Frontier {
         m.markUntil=0;
     }
 
+    boolean seen(int side,GameEntity e)
+    {
+        for(int x=e.x;x<e.x+e.width();x++)
+            for(int y=e.y;y<e.y+e.height();y++)
+                if(e.location.visible(side,x,y)) return true;
+        return false;
+    }
+
     boolean visible(GameEntity e)
     {
-        return e.location==m.map() && (e.owner==m.TheHuman || e.location.visible(0,e.x,e.y));
+        return e.location==m.map() && (e.owner==m.TheHuman || seen(0,e));
     }
 
     void survey()
@@ -125,6 +133,10 @@ class Frontier {
                         map.observe(side,x,y);
                     }
             }
+        for(Gate gate:gates)
+            for(Map map:new Map[]{m.GameMap,cave})
+                for(int side=0;side<=1;side++)
+                    if(map.visible(side,gate.x,gate.y)) map.objects[side][map.index(gate.x,gate.y)]|=64;
         if(m.inspected!=null && m.inspected.owner!=m.TheHuman && !visible(m.inspected)) m.inspected=null;
     }
 
@@ -159,7 +171,9 @@ class Frontier {
         for(Gate gate:gates)
         {
             if(required!=null && gate!=required) continue;
-            if(!e.location.known(e.owner==m.TheHuman ? 0:1,gate.x,gate.y)) continue;
+            if(!e.location.remembersGate(e.owner==m.TheHuman ? 0:1,gate.x,gate.y)) continue;
+            if(required==null && e.distanceFrom(gate.x,gate.y)>1 && e.path==null &&
+                    e.location.setPath(e,gate.x,gate.y,null,0)==null) continue;
             int d=e.distanceFrom(gate.x,gate.y)+Math.abs(gate.x-x)+Math.abs(gate.y-y);
             if(d<best) { best=d; chosen=gate; }
         }

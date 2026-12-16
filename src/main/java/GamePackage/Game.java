@@ -22,6 +22,7 @@ public class Game extends JFrame {
     int angle;
     GamePrototype placing;
     final SaveGame saves=new SaveGame(Path.of(System.getProperty("user.home"),".tesiliset"));
+    final Controls controls=new Controls(saves);
     final View view=new View(this);
     final HashSet<Integer> keys=new HashSet<>();
     final Timer timer;
@@ -34,6 +35,7 @@ public class Game extends JFrame {
     public Game()
     {
         super("Тесилисет • Переправа");
+        notice=controls.warning;
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         setIconImage(view.sprites.portrait(Captain,0));
         setContentPane(view);
@@ -42,7 +44,8 @@ public class Game extends JFrame {
         addKeyListener(new KeyAdapter() {
             public void keyPressed(KeyEvent event)
             {
-                if(keys.add(event.getKeyCode())) key(event.getKeyCode());
+                int stroke=Controls.stroke(event);
+                if(keys.add(event.getKeyCode())) handle(event.getKeyCode(),stroke);
             }
             public void keyReleased(KeyEvent event) { keys.remove(event.getKeyCode()); }
         });
@@ -130,7 +133,7 @@ public class Game extends JFrame {
         try {
             if(saves.legacyOnly())
             {
-                notice="Слот 25×25 сохранён. Для 80×80 начните кампанию.";
+                notice="Сохранение старой версии оставлено отдельно. Начните кампанию.";
                 return;
             }
             startMission(saves.load());
@@ -140,6 +143,15 @@ public class Game extends JFrame {
     }
 
     void key(int code)
+    {
+        int stroke=code;
+        if(keys.contains(KeyEvent.VK_CONTROL)) stroke|=Controls.CTRL;
+        if(keys.contains(KeyEvent.VK_ALT)) stroke|=Controls.ALT;
+        if(keys.contains(KeyEvent.VK_SHIFT)) stroke|=Controls.SHIFT;
+        handle(code,stroke);
+    }
+
+    void handle(int code,int stroke)
     {
         if(code==KeyEvent.VK_ESCAPE)
         {
@@ -157,25 +169,60 @@ public class Game extends JFrame {
             }
             return;
         }
-        if(code==KeyEvent.VK_F1 && (screen==PLAY || screen==PAUSE)) showScreen(HELP);
+        if(controls.is("help",stroke) && (screen==PLAY || screen==PAUSE)) showScreen(HELP);
         if(screen!=PLAY) return;
-        if(placing!=null && code==KeyEvent.VK_R)
+        if(placing!=null && (controls.is("rotate",stroke) || controls.is("reverse",stroke)))
         {
-            angle=(angle+(keys.contains(KeyEvent.VK_SHIFT) ? 3:1))%4;
+            angle=(angle+(controls.is("reverse",stroke) ? 3:1))%4;
             return;
         }
-        switch(code) {
-            case KeyEvent.VK_F2 -> mission.battle.speed=mission.battle.speed==1 ? 2:1;
-            case KeyEvent.VK_SPACE -> showScreen(PAUSE);
-            case KeyEvent.VK_1 -> chooseArmy(false);
-            case KeyEvent.VK_2 -> chooseArmy(true);
-            case KeyEvent.VK_B -> chooseKeep();
-            case KeyEvent.VK_TAB -> mission.cycleType();
-            case KeyEvent.VK_HOME -> center(mission.keep);
-            case KeyEvent.VK_L -> layer();
-            case KeyEvent.VK_END -> { mission.world.switchTo(0); center(52*TILE,33*TILE); }
-            default -> view.hud.shortcut(code);
+        for(int i=0;i<10;i++)
+        {
+            if(controls.is("save"+i,stroke))
+            {
+                mission.groups.put(i,new java.util.ArrayList<>(mission.selected));
+                mission.say("Группа "+i+"  •  "+mission.selected.size(),2);
+                return;
+            }
+            if(controls.is("group"+i,stroke))
+            {
+                if(!mission.groups.containsKey(i))
+                {
+                    if(i==1 || i==2) chooseArmy(i==2);
+                    return;
+                }
+                var group=mission.groups.get(i);
+                group.removeIf(e->!e.alive());
+                boolean repeat=mission.selected.equals(group);
+                mission.select(null); mission.selected.addAll(group);
+                targeting=null;placing=null;buildingMenu=false;
+                if(!group.isEmpty() && (repeat || group.get(0).location!=mission.map())) center(group.get(0));
+                return;
+            }
         }
+        if(controls.is("speed",stroke)) mission.battle.speed=mission.battle.speed==1 ? 2:1;
+        else if(controls.is("pause",stroke)) showScreen(PAUSE);
+        else if(controls.is("army",stroke)) chooseArmy(false);
+        else if(controls.is("workers",stroke)) chooseArmy(true);
+        else if(controls.is("base",stroke)) chooseKeep();
+        else if(controls.is("type",stroke)) mission.cycleType();
+        else if(controls.is("home",stroke)) center(mission.keep);
+        else if(controls.is("layer",stroke)) layer();
+        else if(controls.is("end",stroke)) { mission.world.switchTo(0); center(52*TILE,33*TILE); }
+        else if(controls.is("alert",stroke))
+        {
+            mission.world.switchTo(mission.world.lastLayer);
+            center(mission.world.lastX*TILE,mission.world.lastY*TILE);
+        }
+        else if(controls.is("idle",stroke))
+        {
+            for(GameEntity e:mission.TheHuman.PlayerEntity)
+                if(e.worker() && e.order==null && e.motion==GameEntity.Motion.IDLE)
+                { mission.select(e);center(e);return; }
+            mission.say("Свободных рабочих нет.",2);
+        }
+        else if(placing==null && !view.hud.shortcut(stroke) && (stroke&Controls.SHIFT)!=0)
+            view.hud.shortcut(stroke&~Controls.SHIFT);
     }
 
     void layer()
@@ -225,7 +272,16 @@ public class Game extends JFrame {
         targeting=null;
     }
 
-    private int down(int a, int b) { return keys.contains(a) || keys.contains(b) ? 1:0; }
+    private int down(String name)
+    {
+        for(int k:keys)
+        {
+            int stroke=k|(keys.contains(KeyEvent.VK_CONTROL) ? Controls.CTRL:0)|
+                    (keys.contains(KeyEvent.VK_ALT) ? Controls.ALT:0)|(keys.contains(KeyEvent.VK_SHIFT) ? Controls.SHIFT:0);
+            if(controls.is(name,stroke)) return 1;
+        }
+        return 0;
+    }
 
     private void updateClock()
     {
@@ -250,8 +306,7 @@ public class Game extends JFrame {
     void tick()
     {
         if(screen!=PLAY) return;
-        pan(22*(down(KeyEvent.VK_RIGHT,KeyEvent.VK_D)-down(KeyEvent.VK_LEFT,KeyEvent.VK_A)),
-                22*(down(KeyEvent.VK_DOWN,KeyEvent.VK_S)-down(KeyEvent.VK_UP,KeyEvent.VK_W)));
+        pan(30*(down("right")-down("left")),30*(down("down")-down("up")));
         mission.step();
         if(mission.active()==null) targeting=null;
         if(mission.won || mission.lost) showScreen(mission.won ? VICTORY:DEFEAT);
@@ -284,7 +339,7 @@ public class Game extends JFrame {
             {
                 if(!e.mobile() || !mission.world.visible(e)) continue;
                 int u=x-View.x(e)+Sprites.FOOT_X,v=y-View.y(e)+Sprites.FOOT_Y;
-                java.awt.image.BufferedImage image=view.sprites.sprite(e.origin,e.shownFacing,e.motion,e.frame());
+                java.awt.image.BufferedImage image=view.sprites.sprite(e);
                 if(u<0 || v<0 || u>=image.getWidth() || v>=image.getHeight()) continue;
                 if((image.getRGB(u,v)>>>24)<100 && (e.origin.air || Math.abs(x-View.x(e))>14 ||
                         y<View.y(e)-45 || y>View.y(e))) continue;

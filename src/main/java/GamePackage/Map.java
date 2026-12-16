@@ -35,6 +35,19 @@ class Map {
         objects[side][i]=(byte)(e==null || e.mobile() ? 0:1+java.util.Arrays.asList(GamePrototype.Types).indexOf(e.origin));
     }
 
+    boolean remembersGate(int side,int x,int y)
+    {
+        return inside(x,y) && (objects[side][index(x,y)]&64)!=0;
+    }
+
+    GamePrototype remembered(int i)
+    {
+        int type=(objects[0][i]&63)-1;
+        if(type<0 || type>=GamePrototype.Types.length) return null;
+        GamePrototype t=GamePrototype.Types[type];
+        return t==GamePrototype.Pine || t==GamePrototype.Rock ? null:t;
+    }
+
     boolean wall(int x,int y) { return !inside(x,y) || floor[x][y]>=SOFT; }
 
     boolean line(int x,int y,int u,int v)

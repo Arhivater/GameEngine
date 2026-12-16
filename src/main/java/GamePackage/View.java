@@ -62,6 +62,7 @@ class View extends JPanel {
                 shift=false;
                 if(game.screen!=PLAY || !left && !right) return;
                 int x=mouse.x,y=mouse.y;
+                if(right && hud.auto(mouse)) return;
                 if(Hud.mini.contains(mouse))
                 {
                     scrolling=left && game.targeting==null;
@@ -219,9 +220,10 @@ class View extends JPanel {
             case BRIEFING -> briefing(g);
             case SETTINGS -> {
                 panel(g,380,142,520,436);
-                title(g,"Настройки экрана",640,224,34,PAPER);
-                button(g,(game.full ? "":"•  ")+"Оконный режим",470,276,340,54,!game.full,()->game.setting(false));
-                button(g,(game.full ? "•  ":"")+"Полный экран",470,345,340,54,game.full,()->game.setting(true));
+                title(g,"Настройки",640,208,34,PAPER);
+                button(g,(game.full ? "":"•  ")+"Оконный режим",470,239,340,54,!game.full,()->game.setting(false));
+                button(g,(game.full ? "•  ":"")+"Полный экран",470,305,340,54,game.full,()->game.setting(true));
+                button(g,"Управление",470,371,340,54,false,()->new KeyEditor(game));
                 button(g,"Назад",470,446,340,54,false,game::menu);
                 text(g,game.notice,640,538,15,GOLD,true,false);
             }
@@ -233,26 +235,31 @@ class View extends JPanel {
                 button(g,"Сохранить",470,317,340,52,false,game::save);
                 button(g,"Справка",470,384,340,52,false,()->game.showScreen(HELP));
                 button(g,"В главное меню",470,451,340,52,false,game::menu);
-                text(g,game.notice.isEmpty() ? "Один слот • При сохранении он обновится":game.notice,640,561,15,GOLD,true,false);
+                button(g,"Загрузить",433,513,194,36,false,game::load);
+                button(g,"Управление",646,513,194,36,false,()->new KeyEditor(game));
+                text(g,game.notice.isEmpty() ? "Один слот • При сохранении он обновится":game.notice,640,589,14,GOLD,true,false);
             }
             case HELP -> {
                 panel(g,174,56,932,608);
                 title(g,"Справка",640,126,37,PAPER);
+                Controls c=game.controls;
                 String[][] lines={
-                        {"ЛКМ / рамка","1 — бойцы, 2 — рабочие. Карточка — активный, Shift+клик — убрать."},
-                        {"Tab / Shift","Tab меняет тип. Shift добавляет приказ. Esc отменяет выбор цели."},
-                        {"ПКМ / M","ПКМ по цели — атака или сбор. По земле или M — идти."},
-                        {"F / P / H / X","F — атака цели или путь с боем. P — патруль. H — держать. X — стоп."},
-                        {"G / R","Рабочие носят золото и дерево сами. G — собрать, R — сдать груз."},
-                        {"B  Застава","Z, C, V — найм за 5 с. Плата сразу. Флаг сбора — ПКМ или T."},
-                        {"Q  Перевязка","Рада и стражи лечат на 65 в радиусе 3 клеток. Откат 20 с."},
-                        {"WASD / стрелки","Камера, также ЛКМ на карте. Home — к заставе, End — к лагерю."},
-                        {"Победа","Удержите заставу и разрушьте лагерь. Esc — пауза и сохранение."}
+                        {c.key("army")+" / "+c.key("workers"),"Бойцы / рабочие. Ctrl + цифра запоминает группу, цифра выбирает."},
+                        {c.key("type")+" / Shift","Смена типа / очередь приказов. Shift+клик убирает карточку."},
+                        {c.key("MOVE")+" / "+c.key("ATTACK")+" / "+c.key("ADVANCE"),"Идти / атаковать врага / идти с боем. ПКМ — приказ по цели."},
+                        {c.key("PATROL")+" / "+c.key("HOLD")+" / "+c.key("STOP"),"Патруль / держать позицию / стоп. Esc отменяет выбор цели."},
+                        {c.key("BUILD")+" / "+c.key("rotate"),"Стройка / поворот. ПКМ рабочего по золоту строит рудник."},
+                        {c.key("base")+" / "+c.key("RALLY"),"Застава / сбор. Ресурсы нужны для найма. Поле даёт 8 мест."},
+                        {c.key("home")+" / "+c.key("end"),"К заставе / к району цели. Удержите заставу и снесите лагерь."},
+                        {c.key("layer")+" / "+c.key("DIG"),"Обзор слоя / рыть. ПКМ по ступеням отправляет отряд вниз."},
+                        {c.key("EQUIP")+" / "+c.key("SHORE"),"Транспорт у базы / крепление хода. Тесирит везите в святилище."},
+                        {c.key("TORCH")+" / "+c.key("LAMP"),"Взять свет / поставить. Ночью в темноте люди теряют точность."},
+                        {c.key("HEAL")+" / "+c.key("speed"),"Перевязка / скорость. Камера — стрелки или ЛКМ на мини-карте."}
                 };
                 for(int i=0;i<lines.length;i++)
                 {
-                    label(g,lines[i][0],218,189+i*43,17,GOLD);
-                    label(g,lines[i][1],396,189+i*43,16,PAPER);
+                    label(g,lines[i][0],209,175+i*35,15,GOLD);
+                    label(g,lines[i][1],384,175+i*35,16,PAPER);
                 }
                 button(g,"Назад",500,568,280,52,true,()->game.showScreen(PAUSE));
             }
@@ -265,7 +272,7 @@ class View extends JPanel {
                         "Застава пала. Торн провёл стада к воде.",640,330,21,PAPER,true,true);
                 text(g,won ? "Ива вывела стада на нижний берег. Повозки снова идут через мост.":
                         "Рада отводит людей. В следующий раз встретьте отряд у моста.",640,380,17,MUTE,true,false);
-                button(g,"Заново",328,464,294,54,true,()->game.startMission(new Mission()));
+                button(g,"Заново",328,464,294,54,true,()->game.startMission(game.mission.trial ? Trials.start(game.mission.faction,game.mission.rival):new Mission()));
                 button(g,"В главное меню",658,464,294,54,false,game::menu);
             }
         }
@@ -293,7 +300,7 @@ class View extends JPanel {
         line(g,0x746543,1,200,464,1080,464);
         label(g,"ЦЕЛИ",202,504,16,GOLD);
         label(g,"Удержите заставу. Если она падёт, переправа потеряна.",300,504,17,PAPER);
-        label(g,"Соберите золото и дерево. Наймите бойцов на заставе (B).",300,534,17,PAPER);
+        label(g,"Соберите золото и дерево. Наймите бойцов на заставе.",300,534,17,PAPER);
         label(g,"Разрушьте лагерь на северо-востоке. У обходных мостов есть запасы.",300,564,17,PAPER);
         button(g,"Назад",200,595,234,50,false,game::menu);
         button(g,"Начать миссию",774,595,306,50,true,()->game.startMission(new Mission()));
@@ -377,15 +384,41 @@ class View extends JPanel {
                     map.drawOval(x-180,y-180,360,360);
                 }
             }
-            map.drawImage(sprites.sprite(e.origin,e.shownFacing,e.motion,e.frame()),x-Sprites.FOOT_X,y-Sprites.FOOT_Y,null);
+            map.drawImage(sprites.sprite(e),x-Sprites.FOOT_X,y-Sprites.FOOT_Y,null);
             if(selected || e.HitPoints<e.origin.HitPointsMax || e.owner==m.enemy)
                 bar(map,x-21,y-67,42,e);
-            if(e.torch) torch(map,x+17,y-31,m.tick,.8);
+            if(e.torch)
+            {
+                if(m.battle.side(e)==1)
+                {
+                    light(map,0xb5ffd95a,x+19,y-38,50);
+                    diamond(map,GOLD,x+19,y-38,9);
+                    diamond(map,PAPER,x+19,y-38,5);
+                }
+                else torch(map,x+17,y-31,m.tick,.8);
+            }
+            if(e.slowUntil>m.tick || e.rootUntil>m.tick)
+                for(int d=-2;d<=2;d++) line(map,e.rootUntil>m.tick ? GREEN:0x97cef3,3,x+d*10,y+3,x+d*7+6,y-19);
+            if(e.protectedUntil>m.tick) light(map,0x95ffe194,x,y-29,34);
             if(e.transport!=0)
             {
                 box(map,0x43241a,x-38,y-17,25,14);
                 box(map,BRASS,x-37,y-15,23,5);
-                if(e.transport==1) oval(map,INK,x-27,y-4,6,6);
+                if(e.transport==1)
+                {
+                    oval(map,INK,x-27,y-4,7,7);
+                    diamond(map,BRASS,x-27,y-4,3);
+                }
+                if(e.transport==2)
+                {
+                    line(map,0xa68345,3,x-45,y-12,x-8,y-15);
+                    for(int i=0;i<4;i++) diamond(map,0x99b844,x-36+i*6,y-15,4);
+                }
+                if(e.transport==3)
+                {
+                    line(map,0x9d5732,4,x-43,y-3,x-14,y-3);
+                    line(map,GOLD,2,x-14,y-3,x-5,y-20);
+                }
                 if(e==m.logistics.carrier && e.workTime==0) Workshop.crystal(map,x-27,y-28);
             }
             if(e.workTime>0 && e.order!=null) tag(map,x,y-81,e.order.command().name,GOLD);
@@ -408,6 +441,18 @@ class View extends JPanel {
                     line(map,color,2,u,v,u,v-b*10);
                 }
             }
+        }
+        GameEntity active=m.active();
+        if(active!=null && active.owner==m.TheHuman && active.mobile() && active.location==m.map())
+        {
+            int number=0;
+            for(Mission.Order next:active.orders)
+                if(next.layer()==m.world.layer && m.map().known(0,next.x(),next.y()))
+                {
+                    int u=next.x()*TILE+30,v=next.y()*TILE+30;
+                    diamond(map,INK,u,v,13);
+                    text(map,String.valueOf(++number),u,v+5,13,GOLD,true,false);
+                }
         }
         if(m.markUntil>m.tick)
         {

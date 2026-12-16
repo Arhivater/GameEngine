@@ -79,7 +79,15 @@ class Workshop {
                 for(int i=0;i<phase;i++) box(g,0xe1a044,cx+32+10*i,cy,8,18);
             }
         }
-        else if(e.origin==Lamp) PixelArt.torch(g,cx,cy,tick,1);
+        else if(e.origin==Lamp)
+        {
+            if(e.location.world.m.battle.side(e)==1)
+            {
+                light(g,0xafffe065,cx,cy,85);
+                diamond(g,BRASS,cx,cy,15);diamond(g,GOLD,cx,cy,11);diamond(g,PAPER,cx,cy,6);
+            }
+            else PixelArt.torch(g,cx,cy,tick,1);
+        }
         else {
             int height=e.origin==Tower ? 115:e.origin==Shrine ? 94:62;
             int side=e.location.world.m.battle.side(e);
@@ -122,6 +130,11 @@ class Workshop {
         {
             int u=e.doorX()*TILE+30,v=e.doorY()*TILE+30;
             int dx=Map.dx[6-2*e.rotation],dy=Map.dy[6-2*e.rotation];
+            for(int j=0;j<5;j++)
+            {
+                int a=u-dx*(31-j*5),b=v-dy*(31-j*5);
+                line(g,shade(0xb5906b,-j*11),4,a-dy*12,b-dx*12,a+dy*12,b+dx*12);
+            }
             box(g,INK,u-39*dx-13,v-39*dy-12,26,24);
             diamond(g,GOLD,u-39*dx,v-39*dy,6);
         }
@@ -184,6 +197,12 @@ class Workshop {
         int u=plan.x()*TILE,v=plan.y()*TILE,w=plan.w()*TILE,h=plan.h()*TILE;
         boolean ok=plan.error().isEmpty();
         box(g,ok ? 0x772ec771:0x88d43d33,u,v,w,h);
+        Graphics2D ghost=(Graphics2D)g.create();
+        ghost.setComposite(AlphaComposite.SrcOver.derive(.56f));
+        GameEntity shape=new GameEntity(game.placing,m.GameMap,m.TheHuman,plan.x(),plan.y(),game.angle,true);
+        shape.plinth=plan.slope();
+        structure(ghost,shape,m.tick);
+        ghost.dispose();
         frame(g,ok ? GREEN:RED,u,v,w,h);
         int a=plan.u()*TILE+30,b=plan.v()*TILE+30;
         int dx=Map.dx[6-plan.angle()*2],dy=Map.dy[6-plan.angle()*2];

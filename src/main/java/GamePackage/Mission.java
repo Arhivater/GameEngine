@@ -26,6 +26,7 @@ class Mission {
     int supplies,nextId=1;
     LinkedList<GamePrototype> queue=new LinkedList<>();
     LinkedList<GameEntity> producers=new LinkedList<>();
+    final java.util.HashMap<Integer,List<GameEntity>> groups=new java.util.HashMap<>();
     List<GameEntity> selected=new ArrayList<>();
     int tick, wave, nextWave=FIRST, training, delivered, recruited, stage;
     int cameraX,cameraY;
@@ -50,7 +51,7 @@ class Mission {
         world=new Frontier(this);
         sites=new Sites(this);
         logistics=new Logistics(this);
-        if(populate) { Crossing.populate(this); world.survey(); }
+        if(populate) { Crossing.populate(this); world.survey(); sites.step(); }
     }
 
     Mission(int width, int height)
@@ -96,9 +97,7 @@ class Mission {
     {
         if(won || lost) return;
         ++tick;
-        sites.step();
         battle.step();
-        world.survey();
         effects.removeIf(e -> e.end<=tick);
         if(wave>0 && tick==nextWave-15*SECOND)
             say("Дозор  •  Ещё один отряд подойдёт через 15 секунд.",5);
@@ -106,6 +105,7 @@ class Mission {
         for(int i=producers.size()-1;i>=0;i--)
             if(!producers.get(i).alive() || queue.get(i)==Warden && producers.get(i)!=logistics.altar) sites.cancel(i);
         if(!queue.isEmpty() && --training<=0) deploy();
+        if(trial) Trials.think(this);
         List<GameEntity> active=new ArrayList<>(TheHuman.PlayerEntity);
         active.addAll(enemy.PlayerEntity);
         for(GameEntity e:active)
@@ -115,6 +115,8 @@ class Mission {
             if(!selected.get(i).alive()) remove(selected.get(i));
         if(inspected!=null && !inspected.alive()) inspected=null;
         if(GameMap.width==Crossing.WIDTH) collectSupplies();
+        world.survey();
+        sites.step();
         lost=!keep.alive();
         won=!lost && !camp.alive();
         if(!won && !lost)
@@ -126,8 +128,8 @@ class Mission {
                 stage=next;
                 say(switch(stage) {
                     case 1 -> "Рада  •  Натиск отбит. Рабочих к жиле и к сосне, пора пополнить запасы!";
-                    case 2 -> "Рада  •  Запасов хватит на подкрепление. Выбери заставу (B) для найма.";
-                    default -> "Ива  •  Вижу шатры за рекой. Выбери бойцов (1), нажми End и ПКМ по лагерю.";
+                    case 2 -> "Рада  •  Запасов хватит на подкрепление. Выбери заставу для найма.";
+                    default -> "Ива  •  Вижу шатры за рекой. Веди бойцов через мост или под землёй к лагерю.";
                 },7);
             }
         }
@@ -159,7 +161,7 @@ class Mission {
             case 0 -> wave==0 ? "Удержите заставу. До натиска "+seconds(nextWave-tick)+" с"
                               : "Отбейте отряд у переправы";
             case 1 -> "Доставьте "+(delivered==0 ? "золото и дерево" : delivered==1 ? "дерево" : "золото");
-            case 2 -> "На заставе (B) наймите бойца";
+            case 2 -> "На заставе наймите бойца";
             default -> "Разрушьте лагерь на северо-востоке";
         };
     }
@@ -177,7 +179,7 @@ class Mission {
         GameEntity producer=type==Priest || type==Warden ? active():keep;
         if(producer==null || producer.owner!=TheHuman || producer.building!=0) return false;
         if((type==Priest || type==Warden) && producer.origin!=Shrine) return false;
-        if(type==Warden && (producer!=logistics.altar || logistics.elite!=null || queue.contains(Warden))) return false;
+        if(type==Warden && !logistics.canRecruit(producer)) return false;
         if(type==Worker && workers()>=2) say("На заставе уже есть два рабочих.",3);
         else if(queue.size()>=4) say("Очередь найма заполнена.",3);
         else if(sites.used()+sites.reserved()+Rules.cost(type)>sites.cap()) say("Нужна продовольственная постройка.",3);
@@ -268,8 +270,7 @@ class Mission {
     GameEntity active()
     {
         if(selected.isEmpty()) return inspected;
-        if(!selected.contains(leader)) leader=selected.get(0);
-        return leader;
+        return selected.contains(leader) ? leader:selected.get(0);
     }
 
     void select(GameEntity e)
@@ -306,7 +307,8 @@ class Mission {
         select(null);
         for(GameEntity e:TheHuman.PlayerEntity)
             if(e.mobile() && e.worker()==workers) selected.add(e);
-        if(selected.isEmpty()) say(workers ? "Наймите рабочего бесплатно на заставе (B)." : "Наймите бойца на заставе (B).",3);
+        leader=active();
+        if(selected.isEmpty()) say(workers ? "Наймите рабочего бесплатно на заставе." : "Наймите бойца на заставе.",3);
     }
 
     void order(int x, int y, GameEntity at)
@@ -332,7 +334,7 @@ class Mission {
         if(!GameMap.inside(x,y)) return;
         Map field=map();
         boolean seen=field.visible(0,x,y);
-        if(at!=null && at.owner!=TheHuman && !seen) at=null;
+        if(at!=null && (at.location!=field || at.owner!=TheHuman && !world.visible(at))) at=null;
         if(logistics.task(command,x,y,at,append)) return;
         if((command==null || command==Command.GATHER) && seen && sites.context(x,y,at)) return;
         if(command==Command.RALLY && active()==keep)
@@ -344,7 +346,7 @@ class Mission {
             return;
         }
         if(selected.isEmpty()) { say("Сначала выберите бойца или рабочего.",3); return; }
-        Frontier.Gate stairs=command==null && field.known(0,x,y) ? world.gateAt(x,y):null;
+        Frontier.Gate stairs=command==null && field.remembersGate(0,x,y) ? world.gateAt(x,y):null;
         if(command==null)
         {
             if(at!=null && (at.origin==Mine || at.origin==Pine)) command=Command.GATHER;
@@ -380,7 +382,7 @@ class Mission {
                 case RETURN -> keep;
                 default -> null;
             };
-            Order next=new Order(command,u,v,target,stairs!=null ? 1-field.depth:field.depth);
+            Order next=new Order(command,u,v,target,command==Command.RETURN ? 0:command==Command.HOLD ? e.location.depth:stairs!=null ? 1-field.depth:field.depth);
             if(e.order==null && e.orders.isEmpty() && (!append || e.motion==IDLE))
                 begin(e,next);
             else e.orders.add(next);
@@ -429,7 +431,7 @@ class Mission {
         for(GameEntity t:other.PlayerEntity)
         {
             if(t.location!=e.location || !e.location.visible(e.owner==TheHuman ? 0:1,t.x,t.y) ||
-                    !e.location.line(e.x,e.y,t.x,t.y) || !t.mobile() || !e.origin.canHit(t.origin) || t.worker() && e.wave>0) continue;
+                    !e.location.line(e.x,e.y,t.x,t.y) || (!t.mobile() && t.origin!=Lamp) || !e.origin.canHit(t.origin) || t.worker() && e.wave>0) continue;
             int d=e.distanceTo(t);
             if(d<=radius && (best==null || d<radius))
             {
@@ -445,7 +447,7 @@ class Mission {
     {
         if(e.target!=null && !e.target.alive()) e.clearAction();
         if(logistics.act(e) || sites.act(e)) return;
-        if(e.wave>0 && keep.alive()) e.target=keep;
+        if(e.wave>0 && keep.alive() && e.order==null) e.target=keep;
         if(e.tx!=-1 && e.x==e.tx && e.y==e.ty && (e.order==null || e.order.layer==e.location.depth))
         {
             if(e.order!=null && e.order.command==Command.PATROL && e.orders.isEmpty())
@@ -465,7 +467,12 @@ class Mission {
         Command command=e.order==null ? null:e.order.command;
         if(e.order!=null && e.order.layer!=e.location.depth &&
                 world.travel(e,e.order.layer,e.order.x,e.order.y,world.gateAt(e.order.x,e.order.y))) return;
-        if(command==Command.ATTACK && e.target!=null && !e.target.location.visible(e.owner==TheHuman ? 0:1,e.target.x,e.target.y))
+        if(e.order!=null && e.order.target()!=null && e.order.target().location!=e.location)
+        {
+            e.clearAction();
+            return;
+        }
+        if(command==Command.ATTACK && e.target!=null && (e.location!=e.target.location || !world.seen(e.owner==TheHuman ? 0:1,e.target)))
         {
             e.clearAction();
             return;
@@ -476,7 +483,7 @@ class Mission {
         {
             if(command==Command.ADVANCE || command==Command.PATROL)
                 goal=nearest(e,Math.max(3,range));
-            if(goal==null && command==Command.ADVANCE && e.origin.canHit(Camp) && e.distanceTo(camp)<=range)
+            if(goal==null && command==Command.ADVANCE && world.seen(0,camp) && e.origin.canHit(Camp) && e.distanceTo(camp)<=range)
                 goal=camp;
             if(goal==null)
             {
@@ -497,7 +504,7 @@ class Mission {
                 GameEntity threat=nearest(e,radius);
                 if(threat!=null) goal=threat;
             }
-            if(goal==null && e.owner==TheHuman && camp.alive() && e.origin.canHit(Camp) && e.distanceTo(camp)<=range)
+            if(goal==null && e.owner==TheHuman && camp.alive() && world.seen(0,camp) && e.origin.canHit(Camp) && e.distanceTo(camp)<=range)
                 goal=camp;
             if(e.owner==enemy && logistics.carrier!=null && logistics.carrier.owner==TheHuman &&
                     e.distanceTo(logistics.carrier)<=6 && e.location.visible(1,logistics.carrier.x,logistics.carrier.y))
@@ -561,7 +568,7 @@ class Mission {
     void heal()
     {
         List<GameEntity> healers=new ArrayList<>(selected);
-        if(healers.remove(active())) healers.add(0,leader);
+        if(healers.remove(active())) healers.add(0,active());
         for(GameEntity e:healers)
             if(e.origin.canHeal() && e.cooldown==0 && e.motion!=WALK && e.motion!=HEAL)
             {
@@ -597,7 +604,7 @@ class Mission {
         if(e.motion==ATTACK && e.location==t.location && e.location.line(e.x,e.y,t.x,t.y) && e.origin.canHit(t.origin) && e.distanceTo(t)<=e.origin.range)
         {
             if(t==keep && (t.HitPoints==Keep.HitPointsMax || t.HitPoints%100<e.origin.damage))
-                say("Застава под ударом! Нажмите Home, чтобы вернуться к ней.",4);
+                say("Застава под ударом! Вернитесь на защиту!",4);
             e.face(t);
             int damage=battle.strike(e,t);
             effects.add(new Effect(t.centerX(),t.centerY(),tick+12,damage==0 ? "Мимо":"−"+damage,0xffdb9a,

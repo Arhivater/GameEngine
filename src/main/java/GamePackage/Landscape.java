@@ -365,11 +365,14 @@ class Landscape {
     private static void pine(Graphics2D g, int x, int y, int h)
     {
         Random r=new Random(x*37L+y);
-        line(g,0x23151b,14,x,y,x,y-50);
+        int shape=r.nextInt(5),lean=(shape-2)*3;
+        line(g,0x23151b,10+shape*2,x,y,x+lean,y-50);
         line(g,0x70412b,5,x-3,y,x,y-55);
         for(int i=0;i<8;i++)
         {
-            int w=37-i*4,v=y-11-i*12;
+            int w=33+shape*2-i*4,v=y-9-i*(h-14)/8;
+            x+=Integer.signum(lean);
+            if(shape==1 && i==2 || shape==3 && i==0) continue;
             int top=i==7 ? y-h:v-44;
             poly(g,0x0e1e21,x,top,x+w,v-5,x+w/2,v-5,x+w*2/3,v+1,x,v-3,x-w*.6,v+1,x-w*.5,v-6,x-w,v-2);
             for(int j=0;j<28;j++)
