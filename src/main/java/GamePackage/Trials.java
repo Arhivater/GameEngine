@@ -34,6 +34,7 @@ class Trials {
     // see the face before digging it and see the actual stone before pickup.
     static void think(Mission m)
     {
+        if(m.layout!=null) { Expedition.think(m);return; }
         if(m.tick<480 || m.tick%10!=0) return;
         Logistics l=m.logistics;
         GameEntity crew=null,shrine=null;

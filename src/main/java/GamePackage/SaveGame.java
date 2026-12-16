@@ -81,7 +81,7 @@ class SaveGame {
                 out.writeInt(n);
             Frontier f=m.world;
             out.writeInt(m.battle.rng);out.writeInt(m.battle.rolls);out.writeInt(m.battle.speed);
-            out.writeInt(m.enemy.Wood);out.writeInt(f.lastX);out.writeInt(f.lastY);out.writeInt(f.lastLayer);
+            out.writeInt(m.enemy.Gold);out.writeInt(m.enemy.Wood);out.writeInt(f.lastX);out.writeInt(f.lastY);out.writeInt(f.lastLayer);
             out.writeInt(f.layer);
             for(Map map:new Map[]{m.GameMap,f.cave})
             {
@@ -214,6 +214,7 @@ class SaveGame {
             m.TheHuman.Wood=read(in,0,Integer.MAX_VALUE);
             Frontier f=m.world;
             m.battle.rng=in.readInt();m.battle.rolls=in.readInt();m.battle.speed=read(in,1,2);
+            if(version>=4) m.enemy.Gold=read(in,0,Integer.MAX_VALUE);
             m.enemy.Wood=read(in,0,Integer.MAX_VALUE);f.lastX=in.readInt();f.lastY=in.readInt();f.lastLayer=read(in,0,1);
             f.layer=read(in,0,1);
             for(Map map:new Map[]{m.GameMap,f.cave})

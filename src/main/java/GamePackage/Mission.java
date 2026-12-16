@@ -515,7 +515,7 @@ class Mission {
         {
             if(command==Command.ADVANCE || command==Command.PATROL)
                 goal=nearest(e,Math.max(3,range));
-            if(goal==null && command==Command.ADVANCE && world.seen(0,camp) && e.origin.canHit(Camp) && e.distanceTo(camp)<=range)
+            if(e.owner==TheHuman && goal==null && command==Command.ADVANCE && world.seen(0,camp) && e.origin.canHit(Camp) && e.distanceTo(camp)<=range)
                 goal=camp;
             if(goal==null)
             {
@@ -558,7 +558,7 @@ class Mission {
         e.blocked=0;
         e.face(goal);
         e.opponent=goal;
-        if(e.worker() && goal.owner!=enemy) e.start(WORK,goal==keep ? 12:36);
+        if(e.worker() && (goal.owner==e.owner || goal.owner==nature)) e.start(WORK,goal==keep ? 12:36);
         else e.start(ATTACK,e.origin.interval());
     }
 

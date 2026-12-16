@@ -233,7 +233,7 @@ class Sites {
                     e.stop();
                     if(t.origin==Shaft) assign(e,t);
                     if(t.origin==Shrine) clearDoor(e,t);
-                    m.say(t.origin.name+" • Строительство завершено",3);
+                    if(e.owner==m.TheHuman) m.say(m.name(t.origin)+" • Строительство завершено",3);
                 }
             }
             return true;
@@ -245,8 +245,9 @@ class Sites {
         if(m.world.travel(e,full ? 0:1,x,y,gate)) return true;
         if(full)
         {
-            if(e.distanceTo(m.keep)>1) m.advance(e,0,0,m.keep,1);
-            else { e.opponent=m.keep; e.face(m.keep); e.start(GameEntity.Motion.WORK,12); }
+            GameEntity home=e.owner==m.TheHuman ? m.keep:m.camp;
+            if(e.distanceTo(home)>1) m.advance(e,0,0,home,1);
+            else { e.opponent=home; e.face(home); e.start(GameEntity.Motion.WORK,12); }
         }
         else if(e.distanceFrom(x,y-2)>0) m.advance(e,x,y-2,null,0);
         else { e.opponent=t; e.facing=12; e.start(GameEntity.Motion.WORK,30); }
@@ -261,16 +262,17 @@ class Sites {
         if(cargo.amount>0)
         {
             m.effect(e,"+"+cargo.amount+" зол.",Art.GOLD);
-            m.TheHuman.Gold+=cargo.amount;
+            e.owner.Gold+=cargo.amount;
             cargo.amount=0;
-            m.delivered|=1;
+            if(e.owner==m.TheHuman) m.delivered|=1;
             if(!e.orders.isEmpty()) e.clearAction();
         }
         else {
-            Deposit d=deposit(t.x,t.y,0);
+            Deposit d=deposit(t.x,t.y,e.owner==m.TheHuman ? 0:1);
+            if(d==null) { e.stop();return true; }
             cargo.amount=Math.min(d.gold,Rules.cargo[e.transport]);
             d.gold-=cargo.amount;
-            if(cargo.amount==0) { m.say("Жила иссякла",4); e.stop(); }
+            if(cargo.amount==0) { if(e.owner==m.TheHuman) m.say("Жила иссякла",4); e.stop(); }
         }
         return true;
     }
