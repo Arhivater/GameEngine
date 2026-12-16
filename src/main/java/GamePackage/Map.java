@@ -94,6 +94,18 @@ class Map {
         return inside(x,y) && (air ? depth==0:!water[x][y] && !wall(x,y)) && level(air)[x][y]==null;
     }
 
+    boolean lampSite(int x,int y)
+    {
+        if(!inside(x,y) || GroundLevel[x][y]!=null) return false;
+        if(depth==0) return free(x,y) && (world==null || world.gateAt(x,y)==null);
+        if(floor[x][y]==BEDROCK)
+        {
+            for(int i=0;i<8;i+=2) if(!wall(x+dx[i],y+dy[i])) return true;
+            return false;
+        }
+        return free(x,y) && (world==null || world.gateAt(x,y)==null);
+    }
+
     boolean solid(int x, int y)
     {
         return wall(x,y) || water[x][y] ||

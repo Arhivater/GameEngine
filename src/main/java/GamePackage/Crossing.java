@@ -44,7 +44,9 @@ class Crossing {
         return false;
     }
 
-    static void populate(Mission m)
+    static void populate(Mission m) { populate(m,643L); }
+
+    static void populate(Mission m,long forestSeed)
     {
         m.keep=m.add(Keep,28,40);
         m.camp=m.add(Camp,51,32);
@@ -69,7 +71,7 @@ class Crossing {
                 {37,44},{42,36},{43,37},{46,44},{47,30},{56,35},{57,34},{53,28}})
             if(m.GameMap.free(p[0],p[1]) && m.GameMap.free(p[0],p[1]+1)) m.add(Pine,p[0],p[1]);
 
-        Random random=new Random(643);
+        Random random=new Random(forestSeed);
         for(int i=0;i<215;i++)
         {
             int u=random.nextInt(WIDTH),v=random.nextInt(HEIGHT);

@@ -196,8 +196,8 @@ class View extends JPanel {
                 button(g,"Испытания фракций",886,622,316,49,false,()->game.showScreen(TRIAL));
                 if(game.saves.legacyOnly())
                 {
-                    text(g,"Сохранение 25×25 осталось на диске.",315,619,15,GOLD,true,false);
-                    text(g,"Карта изменилась. Выберите «Кампания» для старта.",315,646,14,PAPER,true,false);
+                    text(g,"Старое сохранение осталось на диске.",315,619,15,GOLD,true,false);
+                    text(g,"Карта изменилась. Начните новую кампанию.",315,646,14,PAPER,true,false);
                 }
                 if(!game.notice.isEmpty()) text(g,game.notice,315,682,15,GOLD,true,false);
             }

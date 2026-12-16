@@ -170,7 +170,7 @@ class Mission {
 
     int workers()
     {
-        return (int)(TheHuman.PlayerEntity.stream().filter(GameEntity::worker).count()
+        return (int)(TheHuman.PlayerEntity.stream().filter(e -> e.origin==Worker).count()
                 +queue.stream().filter(t -> t==Worker).count());
     }
 
@@ -306,7 +306,7 @@ class Mission {
     {
         select(null);
         for(GameEntity e:TheHuman.PlayerEntity)
-            if(e.mobile() && e.worker()==workers) selected.add(e);
+            if(e.mobile() && (workers ? e.worker():!e.worker() || e.origin==Sapper)) selected.add(e);
         leader=active();
         if(selected.isEmpty()) say(workers ? "Наймите рабочего бесплатно на заставе." : "Наймите бойца на заставе.",3);
     }
@@ -504,7 +504,7 @@ class Mission {
                 return;
             }
         }
-        if(!e.worker())
+        if(!e.worker() || e.origin==Sapper && command!=Command.GATHER && command!=Command.RETURN)
         {
             if(goal==null || !goal.mobile() && command!=Command.ATTACK)
             {
@@ -534,7 +534,7 @@ class Mission {
         e.blocked=0;
         e.face(goal);
         e.opponent=goal;
-        if(e.worker()) e.start(WORK,goal==keep ? 12:36);
+        if(e.worker() && goal.owner!=enemy) e.start(WORK,goal==keep ? 12:36);
         else e.start(ATTACK,e.origin.interval());
     }
 

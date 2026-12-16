@@ -155,6 +155,7 @@ public class Game extends JFrame {
 
     void handle(int code,int stroke)
     {
+        if(screen==PAUSE && controls.is("pause",stroke)) { showScreen(PLAY);return; }
         if(code==KeyEvent.VK_ESCAPE)
         {
             if(screen==PLAY && (targeting!=null || placing!=null || buildingMenu))
@@ -310,7 +311,10 @@ public class Game extends JFrame {
         if(screen!=PLAY) return;
         pan(30*(down("right")-down("left")),30*(down("down")-down("up")));
         mission.step();
-        if(mission.active()==null) targeting=null;
+        if(mission.active()==null)
+        {
+            targeting=null;placing=null;buildingMenu=false;
+        }
         if(mission.won || mission.lost) showScreen(mission.won ? VICTORY:DEFEAT);
     }
 

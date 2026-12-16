@@ -120,7 +120,7 @@ class Battle {
     void power()
     {
         GameEntity caster=m.active();
-        if(caster==null || caster.cooldown>0 || caster.origin!=Warden && !(caster.origin==Priest && m.faction==1)) return;
+        if(caster==null || caster.owner!=m.TheHuman || caster.cooldown>0 || caster.origin!=Warden && !(caster.origin==Priest && m.faction==1)) return;
         caster.cooldown=400;
         caster.start(GameEntity.Motion.HEAL,20);
     }
@@ -128,11 +128,21 @@ class Battle {
     void applyPower(GameEntity caster)
     {
         for(GameEntity e:(m.faction==0 ? caster.owner:m.enemy).PlayerEntity)
-            if(e.mobile() && e.distanceTo(caster)<=4)
+            if(e.mobile() && e.distanceTo(caster)<=4 && caster.location.line(caster.x,caster.y,e.x,e.y) &&
+                    (e.owner==caster.owner || caster.location.visible(0,e.x,e.y)))
             {
                 if(m.faction==0) e.protectedUntil=Math.max(e.protectedUntil,m.tick+110);
                 if(m.faction==1) e.rootUntil=Math.max(e.rootUntil,m.tick+(caster.origin==Priest ? 30:60));
-                if(m.faction==2) e.slowUntil=Math.max(e.slowUntil,m.tick+110);
+                if(m.faction==2)
+                {
+                    e.slowUntil=Math.max(e.slowUntil,m.tick+110);
+                    int direction=(-GameEntity.direction(e.x-caster.x,e.y-caster.y)+1 & 15)/2;
+                    if(e.motion!=GameEntity.Motion.WALK && e.location.canStep(e,e.x,e.y,direction))
+                    {
+                        e.path=null;
+                        e.step(direction);
+                    }
+                }
                 e.effectSource=caster.id;
             }
     }

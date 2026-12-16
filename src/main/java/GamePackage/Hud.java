@@ -84,6 +84,8 @@ class Hud {
             }
             return slots;
         }
+        if(e.origin==Worker && m.faction==1 && m.selected.stream().allMatch(t->t.origin==Worker))
+            slots.add(new Slot(5,'O',"Светильник","10 дер.","",LAMP,null));
         if(workers) slots.add(new Slot(8,'K',"Строить","Здания","",BUILD,null));
         boolean fighters=m.selected.stream().anyMatch(t -> t.origin.weapon!=GamePrototype.Weapon.NONE);
         slots.add(new Slot(0,'M',"Идти","Без боя","",MOVE,null));
@@ -117,6 +119,7 @@ class Hud {
 
     private String id(Slot s)
     {
+        if(s.command==LAMP && view.game.mission.world.layer==0) return "surfaceLamp";
         if(s.command==BUILD && s.hire!=null) return "build."+s.hire.id();
         if(s.command==BUILD && !view.game.mission.active().mobile()) return "cancel";
         if(s.command!=null) return s.command.name();

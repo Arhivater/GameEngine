@@ -9,7 +9,7 @@ import static java.awt.event.KeyEvent.*;
 
 class Controls {
     static final int CTRL=1<<18,SHIFT=1<<19,ALT=1<<20;
-    static final int UNIT=1,MINE=2,BUILD=4,BASE=8,ALTAR=16,PLACE=32,PROJECT=64,ALL=127;
+    static final int UNIT=1,MINE=2,BUILD=4,BASE=8,ALTAR=16,PLACE=32,PROJECT=64,ALL=511;
     static final String[] categories={"Все","Камера и слои","Выбор и группы","Бой","Рабочие и стройка",
             "Найм и исследования","Способности","Общие"};
     record Action(String id,String title,int category,int context,int slot,int key,int second) {}
@@ -62,6 +62,7 @@ class Controls {
         unit("SHORE",2,'I',MINE);
         unit("SEARCH",3,'N',MINE);
         unit("LAMP",5,'O',MINE);
+        add("surfaceLamp","Светильник на поверхности",4,256,5,'O');
         unit("EXIT",6,'U',MINE);
         unit("AUTO",7,'Y',MINE);
         unit("CARRY",8,'F',MINE);
@@ -158,6 +159,11 @@ class Controls {
     boolean overlaps(Action a,Action b)
     {
         if((a.context&b.context)!=0) return true;
+        if(a.id.equals("surfaceLamp") || b.id.equals("surfaceLamp"))
+        {
+            Action other=a.id.equals("surfaceLamp") ? b:a;
+            return (other.context&UNIT)!=0 && !Set.of("ATTACK","ADVANCE","PATROL","HOLD","TORCH","HEAL").contains(other.id);
+        }
         if(a.id.equals("POWER") || b.id.equals("POWER"))
         {
             Action other=a.id.equals("POWER") ? b:a;

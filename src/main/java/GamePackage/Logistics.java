@@ -82,9 +82,9 @@ class Logistics {
         }
         else if(cmd==LAMP)
         {
-            if(m.faction==2 || map.depth==0 && m.faction==0 || !map.free(x,y))
-                reason="Нужна свободная клетка в штреке.";
-            else if(map.depth==1 && !map.wall(x-1,y) && !map.wall(x+1,y) && !map.wall(x,y-1) && !map.wall(x,y+1))
+            if(m.faction==2 || map.depth==0 && m.faction==0 || !map.lampSite(x,y))
+                reason="Нужна стена или свободное место у стены.";
+            else if(map.depth==1 && !map.wall(x,y) && !map.wall(x-1,y) && !map.wall(x+1,y) && !map.wall(x,y-1) && !map.wall(x,y+1))
                 reason="Ставьте рядом со стеной.";
         }
         else if(map.depth!=1) reason="Спуститесь в шахту.";
@@ -172,7 +172,7 @@ class Logistics {
         if(e.workTime==0)
         {
             if(busy(e,x,y) || e.owner.Wood<cost(cmd) || cmd==DIG && (map.floor[x][y]!=Map.SOFT || foundation(x,y) || dug>=Rules.DIG_LIMIT) ||
-                    cmd==SEARCH && tested[map.index(x,y)]!=0 || cmd==LAMP && !map.free(x,y))
+                    cmd==SEARCH && tested[map.index(x,y)]!=0 || cmd==LAMP && !map.lampSite(x,y))
             {
                 e.clearAction();
                 if(e.owner==m.TheHuman) m.say("Работа недоступна. Проверьте место и запас дерева.",3);
@@ -206,7 +206,7 @@ class Logistics {
                 tested[i]=(byte)(vein ? 3:map.floor[x][y]==Map.SOFT ? 2:1);
                 m.say(vein ? "Обнаружена жила • +600 запаса":tested[i]==2 ? "Есть признаки":"Нет признаков",3);
             }
-            case LAMP -> { if(map.free(x,y)) m.spawn(Lamp,map,e.owner,x,y,0); }
+            case LAMP -> { if(map.lampSite(x,y)) m.spawn(Lamp,map,e.owner,x,y,0); }
             case CARRY -> {
                 if(freeRelic() && e.transport!=0 && e.cargo()==null && x==relicX && y==relicY && map.depth==depth)
                 {

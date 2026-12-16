@@ -160,7 +160,7 @@ class GameEntity {
         for(int i=0;i<height();++i)
             for(int j=0;j<width();++j)
             {
-                if(!l.free(x+j,y+i,origin.air)) throw new IllegalArgumentException("Занятая клетка");
+                if(origin==GamePrototype.Lamp ? !l.lampSite(x+j,y+i):!l.free(x+j,y+i,origin.air)) throw new IllegalArgumentException("Занятая клетка");
                 l.level(origin.air)[x+j][y+i]=this;
             }
         HitPoints=origin.HitPointsMax;

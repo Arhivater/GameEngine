@@ -64,7 +64,7 @@ class Sprites {
         g.translate(FOOT_X,FOOT_Y);
         g.scale(1.13,1);
         GamePrototype t=p.type;
-        boolean tagr=t.Alignment==Race.Tagr;
+        boolean tagr=t.Alignment==Race.Tagr || p.look/10==2;
         boolean captain=t==Captain, guard=t==Guard || captain;
         double angle=p.dir*Math.PI/8, fx=Math.cos(angle), fy=Math.sin(angle);
         double cycle=p.frame*Math.PI/4;
@@ -89,6 +89,29 @@ class Sprites {
         }
         int coat=cloth(t,p.look), trim=captain || t==Chief ? GOLD:0xc2d5d5;
 
+        if(t==Warden)
+        {
+            for(int sign:new int[]{-1,1})
+                for(int j=0;j<3;j++)
+                {
+                    int glow=p.look/10==1 ? GREEN:p.look/10==2 ? 0x9ca5fc:GOLD;
+                    poly(g,INK,sign*10,-24,sign*(17+j*2),-46+j*7,sign*19,-18);
+                    line(g,glow,2,sign*11,-24,sign*(16+j*2),-44+j*7);
+                }
+        }
+        if(t==Rider)
+        {
+            oval(g,INK,0,-15,21,13);
+            oval(g,0x754028,0,-16,19,10);
+            oval(g,INK,fx*21,-20+8*fy,9,10);
+            oval(g,0xa5603d,fx*21,-20+8*fy,7,8);
+            for(int side:new int[]{-1,1})
+            {
+                double offset=side*16;
+                line(g,0x47272a,6,offset,-10,offset-stride*5,-3);
+                line(g,GOLD,2,fx*20+side*4,-19+8*fy,fx*24+side*6,-23+8*fy);
+            }
+        }
         if(tagr) g.scale(1.08,1.01);
         if(t==Worker) g.scale(.96,.96);
         double lift=Math.abs(stride)*2;
@@ -147,7 +170,14 @@ class Sprites {
             for(int i=0;i<3;i++)
                 line(g,0xffdc9e,1.7,-fx*8+3+i,-34,-fx*8+4+i*2,-42);
         }
-        if(t==Worker)
+        if(t==Priest || t==Warden)
+        {
+            double px=fy>=0 ? -16:16;
+            line(g,0x523029,4,px,-4,px+fx*6,-46-6*cast);
+            diamond(g,GOLD,px+fx*6,-47-6*cast,6);
+            diamond(g,t==Priest ? PAPER:0x769fff,px+fx*6,-47-6*cast,4);
+        }
+        if(t==Worker || t==Sapper)
         {
             double x=-fx*9;
             oval(g,0x3e3024,x,-24,8,9);
@@ -253,7 +283,8 @@ class Sprites {
     // headgear. Angular colour planes give the torch side a warm rim.
     private static void head(Graphics2D g, GamePrototype t, double fx, double fy, double blink,int look)
     {
-        boolean tagr=t.Alignment==Race.Tagr, hood=t.bow(), helm=t==Guard || t==Captain;
+        boolean tagr=t.Alignment==Race.Tagr || look/10==2, hood=t.bow() || t==Priest,
+                helm=t==Guard || t==Captain || t==Sapper || t==Warden;
         boolean scout=t==Scout;
         int variant=look%5;
         int hair=new int[]{hair(t),0x652e1d,0xc17c37,0x38212a,0x958173}[variant], mid=tagr ? 0x915e3c:scout ? 0xb18555:0xd08b5f;
@@ -354,6 +385,12 @@ class Sprites {
                 line(g,GOLD,1.3,0,-12,-5-fx*6,-16);
                 line(g,0xf89a2e,1,-1,-17,-8-fx*5,-17);
             }
+            if(t==Warden)
+            {
+                for(int i=-1;i<=1;i++)
+                    poly(g,GOLD,i*5-3,-8,i*7,-15-Math.abs(i),i*5+3,-8);
+                diamond(g,0x729eeb,0,-9,2);
+            }
             if(variant%2==1)
             {
                 poly(g,INK,-3,-9,1,-16,8,-14,2,-11,2,-9);
@@ -401,13 +438,7 @@ class Sprites {
             {
                 poly(g,0xce5434,-5,-7,-10,-16,-4,-13,0,-19,5,-11,4,-6);
                 poly(g,0x822320,-5,-7,-6,-13,-2,-10,0,-17,1,-7);
-                if(variant%2==1)
-            {
-                poly(g,INK,-3,-9,1,-16,8,-14,2,-11,2,-9);
-                poly(g,variant==1 ? BRASS:0x74afbc,-2,-10,1,-15,6,-14,0,-12);
-            }
-            if(variant>=2) line(g,variant==4 ? 0x885735:GOLD,1.3,0,-10,a,-2);
-            diamond(g,GOLD,a,-4,2);
+                diamond(g,GOLD,a,-4,2);
             }
             line(g,BRASS,1.4,-8,2,-8,4);
         }
