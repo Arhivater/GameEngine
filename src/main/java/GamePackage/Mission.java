@@ -12,6 +12,8 @@ class Mission {
     static final GamePrototype[] Recruits={Worker,Guard,Archer};
 
     final Map GameMap;
+    final Frontier world;
+    Map map() { return world.layer==0 ? GameMap:world.cave; }
     Player TheHuman=new Player(0,0,0), enemy=new Player(0,0,0), nature=new Player(0,0,0);
     GameEntity keep,camp,leader,inspected;
     int rallyX,rallyY;
@@ -26,7 +28,7 @@ class Mission {
     boolean won,lost;
 
     // Visuals are transient. No state transition depends on them.
-    record Effect(int x, int y, int end, String text, int color, int fromX, int fromY) {}
+    record Effect(int x, int y, int end, String text, int color, int fromX, int fromY,int layer) {}
     List<Effect> effects=new ArrayList<>();
 
     Mission()
@@ -38,12 +40,14 @@ class Mission {
     {
         GameMap=new Map(Crossing.WIDTH,Crossing.HEIGHT);
         Crossing.river(GameMap);
-        if(populate) Crossing.populate(this);
+        world=new Frontier(this);
+        if(populate) { Crossing.populate(this); world.survey(); }
     }
 
     Mission(int width, int height)
     {
         GameMap=new Map(width,height);
+        world=new Frontier(this);
     }
 
     GameEntity add(GamePrototype type, int x, int y)
@@ -76,6 +80,7 @@ class Mission {
     {
         if(won || lost) return;
         ++tick;
+        world.survey();
         effects.removeIf(e -> e.end<=tick);
         if(wave>0 && tick==nextWave-15*SECOND)
             say("Дозор  •  Ещё один отряд подойдёт через 15 секунд.",5);
@@ -115,7 +120,7 @@ class Mission {
             if((supplies&(1<<i))!=0) continue;
             int[] p=Crossing.caches[i];
             for(GameEntity e:TheHuman.PlayerEntity)
-                if(e.mobile() && e.distanceFrom(p[0],p[1])<=1)
+                if(e.location==GameMap && e.mobile() && e.distanceFrom(p[0],p[1])<=1)
                 {
                     supplies|=1<<i;
                     TheHuman.Gold+=120;
@@ -167,10 +172,15 @@ class Mission {
     // Expand the search if the closest deployment squares are occupied.
     private int[] freeSpace(int x, int y, boolean[][] reserved, boolean air)
     {
+        return freeSpace(GameMap,x,y,reserved,air);
+    }
+
+    private int[] freeSpace(Map field,int x,int y,boolean[][] reserved,boolean air)
+    {
         for(int r=0;r<Math.max(GameMap.width,GameMap.height);++r)
             for(int j=-r;j<=r;++j)
                 for(int i=-r;i<=r;++i)
-                    if(Math.max(Math.abs(i),Math.abs(j))==r && GameMap.free(x+i,y+j,air)
+                    if(Math.max(Math.abs(i),Math.abs(j))==r && field.free(x+i,y+j,air)
                             && (reserved==null || !reserved[x+i][y+j]))
                         return new int[]{x+i,y+j};
         return null;
@@ -214,7 +224,9 @@ class Mission {
         final String name;
         Command(String name) { this.name=name; }
     }
-    record Order(Command command, int x, int y, GameEntity target) {}
+    record Order(Command command, int x, int y, GameEntity target, int layer) {
+        Order(Command command,int x,int y,GameEntity target) { this(command,x,y,target,0); }
+    }
 
     GameEntity active()
     {
@@ -281,15 +293,19 @@ class Mission {
     void issue(Command command, int x, int y, GameEntity at, boolean append)
     {
         if(!GameMap.inside(x,y)) return;
+        Map field=map();
+        boolean seen=field.visible(0,x,y);
+        if(at!=null && at.owner!=TheHuman && !seen) at=null;
         if(command==Command.RALLY && active()==keep)
         {
-            if(GameMap.solid(x,y)) { say("Здесь нет прохода.",2); return; }
+            if(field!=GameMap || !seen || GameMap.solid(x,y)) { say("Здесь нет прохода.",2); return; }
             rallyX=x; rallyY=y;
             mark(x,y);
             say("Здесь соберётся подкрепление.",3);
             return;
         }
         if(selected.isEmpty()) { say("Сначала выберите бойца или рабочего.",3); return; }
+        Frontier.Gate stairs=command==null && seen ? world.gateAt(x,y):null;
         if(command==null)
         {
             if(at!=null && (at.origin==Mine || at.origin==Pine)) command=Command.GATHER;
@@ -308,10 +324,14 @@ class Mission {
             int u=x,v=y;
             if(travel)
             {
-                if(!e.origin.air && GameMap.solid(x,y) && at!=keep) continue;
-                int[] p=freeSpace(x,y,reserved,e.origin.air);
-                if(p==null) continue;
-                u=p[0]; v=p[1];
+                if(!e.origin.air && seen && field.solid(x,y) && at!=keep) continue;
+                if(e.origin.air && field.depth==1) continue;
+                if(seen && stairs==null)
+                {
+                    int[] p=freeSpace(field,x,y,reserved,e.origin.air);
+                    if(p==null) continue;
+                    u=p[0]; v=p[1];
+                }
                 reserved[u][v]=true;
             }
             if(!append) e.stop();
@@ -321,7 +341,7 @@ class Mission {
                 case RETURN -> keep;
                 default -> null;
             };
-            Order next=new Order(command,u,v,target);
+            Order next=new Order(command,u,v,target,stairs!=null ? 1-field.depth:field.depth);
             if(e.order==null && e.orders.isEmpty() && (!append || e.motion==IDLE))
                 begin(e,next);
             else e.orders.add(next);
@@ -332,7 +352,7 @@ class Mission {
             if(command==Command.ATTACK && at.origin.air) say("По воздуху могут бить только стрелки.",3);
             else if(command==Command.GATHER) say("Рабочему нужна сосна или золотая жила.",3);
             else if(command==Command.RETURN) say("У рабочих нет груза.",3);
-            else if(travel && GameMap.solid(x,y)) say("Здесь нет прохода.",2);
+            else if(travel && seen && field.solid(x,y)) say("Здесь нет прохода.",2);
             else say("Нет подходящего бойца или очередь заполнена.",3);
             return;
         }
@@ -369,7 +389,8 @@ class Mission {
         GameEntity best=null;
         for(GameEntity t:other.PlayerEntity)
         {
-            if(!t.mobile() || !e.origin.canHit(t.origin) || t.worker() && e.wave>0) continue;
+            if(t.location!=e.location || !e.location.visible(e.owner==TheHuman ? 0:1,t.x,t.y) ||
+                    !e.location.line(e.x,e.y,t.x,t.y) || !t.mobile() || !e.origin.canHit(t.origin) || t.worker() && e.wave>0) continue;
             int d=e.distanceTo(t);
             if(d<=radius && (best==null || d<radius))
             {
@@ -384,7 +405,7 @@ class Mission {
     {
         if(e.target!=null && !e.target.alive()) e.clearAction();
         if(e.wave>0 && keep.alive()) e.target=keep;
-        if(e.tx!=-1 && e.x==e.tx && e.y==e.ty)
+        if(e.tx!=-1 && e.x==e.tx && e.y==e.ty && (e.order==null || e.order.layer==e.location.depth))
         {
             if(e.order!=null && e.order.command==Command.PATROL && e.orders.isEmpty())
             {
@@ -400,6 +421,13 @@ class Mission {
             if(order.target==null || order.target.alive()) begin(e,order);
         }
         Command command=e.order==null ? null:e.order.command;
+        if(e.order!=null && e.order.layer!=e.location.depth &&
+                world.travel(e,e.order.layer,e.order.x,e.order.y,world.gateAt(e.order.x,e.order.y))) return;
+        if(command==Command.ATTACK && e.target!=null && !e.target.location.visible(e.owner==TheHuman ? 0:1,e.target.x,e.target.y))
+        {
+            e.clearAction();
+            return;
+        }
         GameEntity goal=e.target;
         int range=e.origin.range;
         if(e.tx!=-1)
@@ -410,9 +438,9 @@ class Mission {
                 goal=camp;
             if(goal==null)
             {
-                if(!GameMap.free(e.tx,e.ty,e.origin.air) && e.blocked>0)
+                if(!e.location.free(e.tx,e.ty,e.origin.air) && e.blocked>0)
                 {
-                    int[] p=freeSpace(e.tx,e.ty,null,e.origin.air);
+                    int[] p=freeSpace(e.location,e.tx,e.ty,null,e.origin.air);
                     if(p!=null) { e.tx=p[0]; e.ty=p[1]; }
                 }
                 advance(e,null,0);
@@ -452,7 +480,12 @@ class Mission {
 
     private void advance(GameEntity e, GameEntity goal, int range)
     {
-        int x=goal==null ? e.tx:goal.x,y=goal==null ? e.ty:goal.y;
+        advance(e,goal==null ? e.tx:goal.x,goal==null ? e.ty:goal.y,goal,range);
+    }
+
+    void advance(GameEntity e,int x,int y,GameEntity goal,int range)
+    {
+        Map GameMap=e.location;
         if(e.path==null || e.path.isEmpty() || x!=e.pathX || y!=e.pathY || range!=e.pathRange ||
                 !GameMap.canStep(e,e.x,e.y,e.path.peek()))
         {
@@ -514,14 +547,14 @@ class Mission {
                 }
         }
         if(t==null || !t.alive()) return;
-        if(e.motion==ATTACK && e.origin.canHit(t.origin) && e.distanceTo(t)<=e.origin.range)
+        if(e.motion==ATTACK && e.location==t.location && e.location.line(e.x,e.y,t.x,t.y) && e.origin.canHit(t.origin) && e.distanceTo(t)<=e.origin.range)
         {
             if(t==keep && (t.HitPoints==Keep.HitPointsMax || t.HitPoints%100<e.origin.damage))
                 say("Застава под ударом! Нажмите Home, чтобы вернуться к ней.",4);
             e.face(t);
             t.inflictDamage(e.origin.damage);
             effects.add(new Effect(t.centerX(),t.centerY(),tick+12,"−"+e.origin.damage,0xffdb9a,
-                    e.origin.bow() ? e.centerX():-1,e.centerY()));
+                    e.origin.bow() ? e.centerX():-1,e.centerY(),t.location.depth));
         }
         if(e.motion==WORK)
         {
@@ -544,6 +577,6 @@ class Mission {
 
     private void effect(GameEntity e, String text, int color)
     {
-        effects.add(new Effect(e.centerX(),e.centerY(),tick+22,text,color,-1,-1));
+        effects.add(new Effect(e.centerX(),e.centerY(),tick+22,text,color,-1,-1,e.location.depth));
     }
 }

@@ -1,0 +1,176 @@
+package GamePackage;
+
+import java.util.ArrayList;
+import java.util.List;
+import static GamePackage.GamePrototype.*;
+
+// Coordinates line up vertically. Only an open gate connects the two grids.
+class Frontier {
+    final Mission m;
+    final Map cave;
+    int layer;
+    int[] cameraX=new int[2],cameraY=new int[2];
+    int lastX=29,lastY=41,lastLayer;
+    final List<Gate> gates=new ArrayList<>();
+    static class Gate {
+        int x,y,busy;
+        GameEntity mine;
+        Gate(int x, int y, GameEntity mine) { this.x=x; this.y=y; this.mine=mine; }
+    }
+
+    Frontier(Mission m)
+    {
+        this.m=m;
+        Map s=m.GameMap;
+        cave=new Map(s.width,s.height);
+        cave.depth=1;
+        s.world=cave.world=this;
+        if(s.width<60 || s.height<60) return;
+        for(int x=0;x<s.width;x++)
+            for(int y=0;y<s.height;y++)
+            {
+                cave.floor[x][y]=Map.BEDROCK;
+                int h=0;
+                for(int[] summit:new int[][]{{18,30,9},{35,21,6},{48,46,6},{59,26,8},{68,60,10},
+                        {13,55,7},{29,53,5},{34,34,4},{58,39,5},{24,69,6},{82,63,9},{98,87,9}})
+                {
+                    int d=Math.max(Math.abs(x-summit[0]),Math.abs(y-summit[1]));
+                    if(d< summit[2]) h=Math.max(h,d<summit[2]-2 ? 3:d==summit[2]-2 ? 2:1);
+                    if(d<summit[2] && y<summit[1]-1 && x<summit[0]) h=3;
+                }
+                if(Math.abs(x-Crossing.RIVER)<=2) h=0;
+                s.altitude[x][y]=(byte)h;
+                if(h>=2 && x%4==0) s.floor[x][y]=Map.STEEP;
+                if(y>46 && y<50 && x>30 && x<49) s.floor[x][y]=Map.MUD;
+            }
+        for(int x=Crossing.RIVER;x<=Crossing.RIVER+1;x++)
+        {
+            s.water[x][36]=false;
+            s.floor[x][36]=Map.FORD;
+        }
+        tunnel(33,38,40,38);
+        tunnel(40,38,40,34);
+        tunnel(36,34,46,34);
+        tunnel(46,34,46,31);
+        tunnel(45,34,45,51);
+        tunnel(45,42,40,42);
+        tunnel(40,42,40,38);
+        tunnel(36,38,36,34);
+        tunnel(46,32,49,32);
+        tunnel(40,34,40,31);
+        tunnel(37,34,37,29);
+        tunnel(37,29,39,29);
+        tunnel(43,34,43,29);
+        tunnel(43,29,41,29);
+        for(int x=39;x<=41;x++) tunnel(x,28,x,31);
+        for(int[] p:new int[][]{{40,32},{38,29},{42,29},{47,32},{46,33}})
+            cave.floor[p[0]][p[1]]=Map.SOFT;
+        cave.floor[37][31]=Map.NARROW;
+        gate(33,38,null); gate(46,31,null); gate(45,51,null);
+        cameraX[1]=33*60-Game.WORLD_W/2;
+        cameraY[1]=38*60-Game.WORLD_H/2;
+    }
+
+    void tunnel(int a,int b,int x,int y)
+    {
+        for(int i=Math.min(a,x);i<=Math.max(a,x);i++)
+            for(int j=Math.min(b,y);j<=Math.max(b,y);j++) cave.floor[i][j]=Map.FLOOR;
+    }
+
+    Gate gate(int x,int y,GameEntity mine)
+    {
+        Gate gate=new Gate(x,y,mine);
+        gates.add(gate);
+        return gate;
+    }
+
+    Gate gateAt(int x,int y)
+    {
+        for(Gate gate:gates) if(gate.x==x && gate.y==y) return gate;
+        return null;
+    }
+
+    void switchTo(int depth)
+    {
+        if(depth==layer) return;
+        cameraX[layer]=m.cameraX; cameraY[layer]=m.cameraY;
+        layer=depth;
+        m.cameraX=cameraX[layer]; m.cameraY=cameraY[layer];
+        m.markUntil=0;
+    }
+
+    boolean visible(GameEntity e)
+    {
+        return e.location==m.map() && (e.owner==m.TheHuman || e.location.visible(0,e.x,e.y));
+    }
+
+    void survey()
+    {
+        for(Map map:new Map[]{m.GameMap,cave}) ++map.stamp;
+        for(Player player:new Player[]{m.TheHuman,m.enemy})
+            for(GameEntity e:player.PlayerEntity)
+            {
+                Map map=e.location;
+                int side=e.owner==m.TheHuman ? 0:1;
+                int r=map.depth==1 ? 5:e==m.keep || e==m.camp ? 10:e.origin.air ? 10:7;
+                if(map.depth==0) r+=map.altitude[e.x][e.y];
+                int cx=e.centerX()/2,cy=e.centerY()/2;
+                for(int x=Math.max(0,cx-r);x<=Math.min(map.width-1,cx+r);x++)
+                    for(int y=Math.max(0,cy-r);y<=Math.min(map.height-1,cy+r);y++)
+                    {
+                        if((x-cx)*(x-cx)+(y-cy)*(y-cy)>r*r || map.visible(side,x,y)) continue;
+                        if(map.depth==1 && !map.line(cx,cy,x,y)) continue;
+                        map.observe(side,x,y);
+                    }
+            }
+        if(m.inspected!=null && m.inspected.owner!=m.TheHuman && !visible(m.inspected)) m.inspected=null;
+    }
+
+    // One traveller per entrance at a time. Leave the receiving mouth free
+    // for traffic heading the other way.
+    boolean cross(GameEntity e, Gate gate)
+    {
+        if(e.origin.air || gate.busy>m.tick || !gates.contains(gate)) return false;
+        Map next=e.location==cave ? m.GameMap:cave;
+        for(int i=0;i<9;i++)
+        {
+            int x=gate.x+(i==8 ? 0:Map.dx[i]),y=gate.y+(i==8 ? 0:Map.dy[i]);
+            if(!next.passable(e,x,y) || i<8 && !next.canStep(e,gate.x,gate.y,i)) continue;
+            e.location.GroundLevel[e.x][e.y]=null;
+            e.location=next;
+            e.x=x; e.y=y;
+            next.GroundLevel[x][y]=e;
+            e.path=null;
+            e.start(GameEntity.Motion.IDLE,5);
+            gate.busy=m.tick+7;
+            return true;
+        }
+        return false;
+    }
+
+    boolean travel(GameEntity e,int layer,int x,int y,Gate required)
+    {
+        if(e.location.depth==layer) return false;
+        if(e.origin.air) { e.clearAction(); return true; }
+        Gate chosen=null;
+        int best=Integer.MAX_VALUE;
+        for(Gate gate:gates)
+        {
+            if(required!=null && gate!=required) continue;
+            if(!e.location.known(e.owner==m.TheHuman ? 0:1,gate.x,gate.y)) continue;
+            int d=e.distanceFrom(gate.x,gate.y)+Math.abs(gate.x-x)+Math.abs(gate.y-y);
+            if(d<best) { best=d; chosen=gate; }
+        }
+        if(chosen==null)
+        {
+            if(e.owner==m.TheHuman) m.say("Нет разведанного перехода. Найдите лестницу на своём слое.",3);
+            e.clearAction();
+        }
+        else if(e.distanceFrom(chosen.x,chosen.y)<=1 && e.location.line(e.x,e.y,chosen.x,chosen.y))
+        {
+            if(!cross(e,chosen)) e.start(GameEntity.Motion.IDLE,5);
+        }
+        else m.advance(e,chosen.x,chosen.y,null,0);
+        return true;
+    }
+}

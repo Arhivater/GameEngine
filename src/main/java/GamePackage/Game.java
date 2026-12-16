@@ -162,9 +162,18 @@ public class Game extends JFrame {
             case KeyEvent.VK_B -> chooseKeep();
             case KeyEvent.VK_TAB -> mission.cycleType();
             case KeyEvent.VK_HOME -> center(mission.keep);
-            case KeyEvent.VK_END -> center(mission.camp);
+            case KeyEvent.VK_L -> layer();
+            case KeyEvent.VK_END -> { mission.world.switchTo(0); center(52*TILE,33*TILE); }
             default -> view.hud.shortcut(code);
         }
+    }
+
+    void layer()
+    {
+        mission.world.switchTo(1-mission.world.layer);
+        targeting=null;
+        view.drag=null;
+        pan(0,0);
     }
 
     void chooseKeep()
@@ -238,6 +247,7 @@ public class Game extends JFrame {
 
     void center(GameEntity e)
     {
+        mission.world.switchTo(e.location.depth);
         center(e.centerX()*30,e.centerY()*30);
     }
 
@@ -254,7 +264,7 @@ public class Game extends JFrame {
         for(Player player:new Player[]{mission.TheHuman,mission.enemy})
             for(GameEntity e:player.PlayerEntity)
             {
-                if(!e.mobile()) continue;
+                if(!e.mobile() || !mission.world.visible(e)) continue;
                 int u=x-View.x(e)+Sprites.FOOT_X,v=y-View.y(e)+Sprites.FOOT_Y;
                 java.awt.image.BufferedImage image=view.sprites.sprite(e.origin,e.shownFacing,e.motion,e.frame());
                 if(u<0 || v<0 || u>=image.getWidth() || v>=image.getHeight()) continue;
@@ -265,7 +275,8 @@ public class Game extends JFrame {
             }
         if(best!=null) return best;
         if(!mission.GameMap.inside(x/TILE,y/TILE)) return null;
-        GameEntity tile=mission.GameMap.GroundLevel[x/TILE][y/TILE];
+        if(!mission.map().visible(0,x/TILE,y/TILE)) return null;
+        GameEntity tile=mission.map().GroundLevel[x/TILE][y/TILE];
         return tile!=null && !tile.mobile() ? tile:null;
     }
 
@@ -286,7 +297,7 @@ public class Game extends JFrame {
         }
         if(!shift) mission.select(null);
         for(GameEntity e:mission.TheHuman.PlayerEntity)
-            if(e.mobile() && rect.intersects(View.x(e)-12,View.y(e)-42,24,40) && !mission.selected.contains(e))
+            if(e.location==mission.map() && e.mobile() && rect.intersects(View.x(e)-12,View.y(e)-42,24,40) && !mission.selected.contains(e))
             {
                 mission.inspected=null;
                 mission.selected.add(e);

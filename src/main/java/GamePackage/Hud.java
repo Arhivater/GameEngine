@@ -179,6 +179,7 @@ class Hud {
         group(g,m);
         commandGrid(g,m);
         minimap(g,m);
+        view.button(g,m.world.layer==0 ? "L   Поверхность":"L   Подземелье",1680,TOP+12,218,40,false,view.game::layer);
         String hint=m.tick<m.hintUntil ? m.hint:"";
         if(view.game.targeting!=null)
             hint=view.game.targeting.name+"   •   ЛКМ по цели   /   Shift в очередь   /   Esc отмена";
@@ -321,7 +322,7 @@ class Hud {
     void navigate(Point point, boolean context, boolean shift)
     {
         Mission m=view.game.mission;
-        Map map=m.GameMap;
+        Map map=m.map();
         int x=Math.clamp(point.x-mini.x,0,mini.width-1)*map.width*TILE/mini.width;
         int y=Math.clamp(point.y-mini.y,0,mini.height-1)*map.height*TILE/mini.height;
         if(context || view.game.targeting!=null)
@@ -333,17 +334,19 @@ class Hud {
     {
         Graphics2D gg=(Graphics2D)g.create(mini.x,mini.y,mini.width,mini.height);
         gg.drawImage(view.ground.chart,0,0,mini.width,mini.height,null);
+        Survey.chart(gg,m,mini.width,mini.height);
         double sx=mini.width/(double)m.GameMap.width,sy=mini.height/(double)m.GameMap.height;
         for(int i=0;i<Crossing.caches.length;i++)
         {
             if((m.supplies&(1<<i))!=0) continue;
             int[] p=Crossing.caches[i];
-            diamond(gg,GOLD,(p[0]+.5)*sx,(p[1]+.5)*sy,4);
+            if(m.world.layer==0 && m.map().known(0,p[0],p[1])) diamond(gg,GOLD,(p[0]+.5)*sx,(p[1]+.5)*sy,4);
         }
         GameEntity objective=m.stage==3 ? m.camp:m.keep;
         for(Player player:new Player[]{m.TheHuman,m.enemy})
             for(GameEntity e:player.PlayerEntity)
             {
+                if(!m.world.visible(e)) continue;
                 double x=e.centerX()*sx/2,y=e.centerY()*sy/2;
                 int c=e.owner==m.enemy ? 0xff6947:0x84e7ff;
                 if(e==objective)

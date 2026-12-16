@@ -324,7 +324,7 @@ class Landscape {
     private void firelight(Graphics2D g, Mission m)
     {
         for(int[] p:sconces)
-            if(g.hitClip(p[0]-100,p[1]-145,200,230))
+            if(m.map().visible(0,p[0]/TILE,p[1]/TILE) && g.hitClip(p[0]-100,p[1]-145,200,230))
                 torch(g,p[0],p[1]-27,m.tick,1);
         for(int[] p:sconces)
         {
@@ -340,7 +340,7 @@ class Landscape {
             }
         }
         for(GameEntity e:new GameEntity[]{m.keep,m.camp})
-            flag(g,e.centerX()*30,e.centerY()*30-161,e==m.keep ? BLUE:RED,m.tick);
+            if(m.world.visible(e)) flag(g,e.centerX()*30,e.centerY()*30-161,e==m.keep ? BLUE:RED,m.tick);
         if(m.active()==m.keep) flag(g,m.rallyX*TILE+30,m.rallyY*TILE-12,GREEN,m.tick);
         for(int i=0;i<Crossing.caches.length;i++)
         {

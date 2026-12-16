@@ -298,21 +298,22 @@ class View extends JPanel {
         map.translate(0,TOP);
         map.scale(ZOOM,ZOOM);
         map.translate(-m.cameraX,-m.cameraY);
-        ground.draw(map,m);
+        if(m.world.layer==0) ground.draw(map,m);
+        Survey.ground(map,m);
         map.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_OFF);
 
         for(GameEntity e:new GameEntity[]{m.keep,m.camp})
         {
-            if(!e.alive()) continue;
+            if(!e.alive() || !m.world.visible(e)) continue;
             int x=e.centerX()*30,y=e.centerY()*30;
 
             tag(map,x,y+92,e.origin.name,e==m.keep ? PAPER:0xff9f78);
             bar(map,x-61,y+100,122,e);
         }
-        tag(map,25*TILE,40*TILE-9,"Золото",GOLD);
-        tag(map,25*TILE,45*TILE-10,"Дерево",0xbce99e);
+        if(m.world.layer==0 && m.GameMap.known(0,25,39)) tag(map,25*TILE,40*TILE-9,"Золото",GOLD);
+        if(m.world.layer==0 && m.GameMap.known(0,25,44)) tag(map,25*TILE,45*TILE-10,"Дерево",0xbce99e);
         for(int i=0;i<Crossing.caches.length;i++)
-            if((m.supplies&(1<<i))==0)
+            if(m.world.layer==0 && (m.supplies&(1<<i))==0 && m.map().visible(0,Crossing.caches[i][0],Crossing.caches[i][1]))
             {
                 int[] p=Crossing.caches[i];
                 tag(map,p[0]*TILE+30,p[1]*TILE+62,"Припасы",GOLD);
@@ -322,7 +323,7 @@ class View extends JPanel {
         units.sort(Comparator.comparingInt(e -> y(e)+(e.origin.air ? 10000:0)));
         for(GameEntity e:units)
         {
-            if(!e.mobile()) continue;
+            if(!e.mobile() || !m.world.visible(e)) continue;
             int x=x(e),y=y(e);
             if(!map.hitClip(x-72,y-90,144,148)) continue;
             oval(map,0x9a14101e,x,y+(e.origin.air ? 54:0),23,8);
@@ -391,6 +392,7 @@ class View extends JPanel {
         g.setFont(SANS.deriveFont(15f));
         for(Mission.Effect f:m.effects)
         {
+            if(f.layer()!=m.world.layer || !m.map().visible(0,f.x()/2,f.y()/2)) continue;
             int x=f.x()*30,y=f.y()*30,left=f.end()-m.tick;
             if(f.fromX()!=-1 && left>7)
             {

@@ -16,7 +16,40 @@ class Map {
     final boolean[][] water;
     final int[][] pathLength;
     private final int[][] previous;
-    int searches;
+    static final byte FLOOR=0,FORD=1,STEEP=2,MUD=3,NARROW=4,LOOSE=5,SOFT=6,BEDROCK=7;
+    int searches,depth,stamp=1;
+    Frontier world;
+    final byte[][] floor,altitude;
+    final int[][] sight;
+    final byte[][] memory,objects;
+
+    int index(int x,int y) { return x+y*width; }
+    boolean visible(int side,int x,int y) { return inside(x,y) && sight[side][index(x,y)]==stamp; }
+    boolean known(int side,int x,int y) { return inside(x,y) && memory[side][index(x,y)]!=0; }
+    void observe(int side,int x,int y)
+    {
+        int i=index(x,y);
+        sight[side][i]=stamp;
+        memory[side][i]=(byte)(floor[x][y]+1);
+        GameEntity e=GroundLevel[x][y];
+        objects[side][i]=(byte)(e==null || e.mobile() ? 0:1+java.util.Arrays.asList(GamePrototype.Types).indexOf(e.origin));
+    }
+
+    boolean wall(int x,int y) { return !inside(x,y) || floor[x][y]>=SOFT; }
+
+    boolean line(int x,int y,int u,int v)
+    {
+        int n=Math.max(Math.abs(x-u),Math.abs(y-v)),a=x,b=y;
+        for(int i=1;i<=n;i++)
+        {
+            int tx=x+Math.round((u-x)*i/(float)n),ty=y+Math.round((v-y)*i/(float)n);
+            if(tx!=a && ty!=b && (wall(a,ty) || wall(tx,b))) return false;
+            if(i<n && wall(tx,ty)) return false;
+            a=tx;b=ty;
+        }
+        return true;
+    }
+
 
     Map(int width, int height)
     {
@@ -25,6 +58,11 @@ class Map {
         GroundLevel=new GameEntity[width][height];
         AirLevel=new GameEntity[width][height];
         water=new boolean[width][height];
+        floor=new byte[width][height];
+        altitude=new byte[width][height];
+        sight=new int[2][width*height];
+        objects=new byte[2][width*height];
+        memory=new byte[2][width*height];
         pathLength=new int[width][height];
         previous=new int[width][height];
     }
@@ -40,18 +78,28 @@ class Map {
 
     boolean free(int x, int y, boolean air)
     {
-        return inside(x,y) && (air || !water[x][y]) && level(air)[x][y]==null;
+        return inside(x,y) && (air ? depth==0:!water[x][y] && !wall(x,y)) && level(air)[x][y]==null;
     }
 
     boolean solid(int x, int y)
     {
-        return !inside(x,y) || water[x][y] ||
+        return wall(x,y) || water[x][y] ||
                 GroundLevel[x][y]!=null && !GroundLevel[x][y].mobile();
+    }
+
+    boolean passable(GameEntity e,int x,int y)
+    {
+        if(!free(x,y,e.origin.air)) return false;
+        if(e.transport==0) return true;
+        byte f=floor[x][y];
+        return f!=FORD && f!=STEEP && f!=LOOSE && (f!=NARROW || e.transport==2);
     }
 
     boolean canStep(GameEntity e, int x, int y, int i)
     {
-        if(!free(x+dx[i],y+dy[i],e.origin.air)) return false;
+        int u=x+dx[i],v=y+dy[i];
+        if(!passable(e,u,v)) return false;
+        if(!e.origin.air && Math.abs(altitude[x][y]-altitude[u][v])>1) return false;
         return e.origin.air || i%2==0 || !solid(x+dx[i],y) && !solid(x,y+dy[i]);
     }
 
@@ -83,8 +131,10 @@ class Map {
             for(int i=0;i<8;++i)
             {
                 if(!canStep(who,x,y,i)) continue;
+                if(depth==1 && !known(who.owner==world.m.TheHuman ? 0:1,x+dx[i],y+dy[i])) continue;
                 int nx=x+dx[i],ny=y+dy[i];
                 int cost=cur.cost+10+(i%2)*4;
+                if(who.transport==3 && (floor[nx][ny]==MUD || altitude[nx][ny]>altitude[x][y])) cost+=6;
                 if(pathLength[nx][ny]==-1 || cost<pathLength[nx][ny])
                 {
                     pathLength[nx][ny]=cost;

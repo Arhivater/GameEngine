@@ -97,7 +97,7 @@ class GameEntity {
 
     GamePrototype origin;
     Map location;
-    int id,HitPoints;
+    int id,HitPoints,transport;
     int x,y,tx,ty;
     Player owner;
     ArrayList<Ability> abilities=new ArrayList<>();
@@ -195,7 +195,7 @@ class GameEntity {
         return (int)Math.round(Math.hypot(dx,dy));
     }
 
-    int distanceTo(GameEntity other) { return other.distanceFrom(x,y); }
+    int distanceTo(GameEntity other) { return location==other.location ? other.distanceFrom(x,y):10000; }
 
     static int direction(double dx, double dy)
     {
