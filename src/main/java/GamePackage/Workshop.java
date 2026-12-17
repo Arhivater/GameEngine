@@ -170,8 +170,6 @@ class Workshop {
     static void draw(Graphics2D g,Mission m)
     {
         Logistics l=m.logistics;
-        if(m.world.layer==0 && Kingdom.human(m.keep) && m.world.visible(m.keep) && m.keep.alive())
-            structure(g,m.keep,m.tick);
         if(l.freeRelic() && m.world.layer==l.depth && m.map().visible(0,l.relicX,l.relicY))
             crystal(g,l.relicX*TILE+30,l.relicY*TILE+22);
 
@@ -183,11 +181,11 @@ class Workshop {
                     light(g,0x88ffb529,x,y,60);
                     for(int i=-2;i<=2;i++) diamond(g,i%2==0 ? GOLD:BRASS,x+i*13,y+i*i*3,11);
                 }
-        for(Player pl:new Player[]{m.TheHuman,m.enemy})
-            for(GameEntity e:pl.PlayerEntity)
-                if(!e.mobile() && e!=m.keep && e!=m.camp && m.world.visible(e) &&
-                        g.hitClip(e.x*TILE-50,e.y*TILE-150,400,400))
-                    structure(g,e,m.tick);
+    }
+
+    static void rituals(Graphics2D g,Mission m)
+    {
+        Logistics l=m.logistics;
         if(l.altar!=null && m.world.visible(l.altar))
             ritual(g,l.altar,l.altar.centerX()*30,l.altar.centerY()*30,1);
         var w=l.carrier;

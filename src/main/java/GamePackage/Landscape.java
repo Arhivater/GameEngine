@@ -201,7 +201,6 @@ class Landscape {
                 rock(g,x+22,y+22,10);
                 fern(g,r,x-2,y+22);
             }
-            if(e.origin==Pine) Kingdom.tree(g,x,y+47);
         }
         for(GameEntity e:new GameEntity[]{keep,camp})
         {

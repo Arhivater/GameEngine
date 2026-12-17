@@ -16,6 +16,7 @@ import static GamePackage.Landscape.TILE;
 
 class View extends JPanel {
     final Game game;
+    final Depth depth=new Depth();
     final Sprites sprites=new Sprites();
     final BufferedImage panorama=Panorama.draw();
     final BufferedImage belt=slate(Game.WIDTH,Game.HEIGHT-BOTTOM);
@@ -379,63 +380,25 @@ class View extends JPanel {
         text(g,name,x,y,14,c,true,false);
     }
 
-    private void battlefield(Graphics2D g, Mission m)
+    private void drawActors(Graphics2D map,Mission m)
     {
-        Graphics2D map=(Graphics2D)g.create();
-        map.clipRect(0,TOP,Game.WIDTH,BOTTOM-TOP);
-        map.translate(0,TOP);
-        map.scale(ZOOM,GROUND_Y);
-        map.translate(-m.cameraX,-m.cameraY);
-        if(m.world.layer==0) ground.draw(map,m);
-        if(m.world.layer==0)
-        {
-            double day=m.battle.daylight();
-            if(day>.05) box(map,((int)(day*35)<<24)|0xffcf78,m.cameraX,m.cameraY,WORLD_W,WORLD_H);
-            if(day<.95) box(map,((int)((1-day)*72)<<24)|0x0b1546,m.cameraX,m.cameraY,WORLD_W,WORLD_H);
-        }
-        Survey.ground(map,m);
-        Shape originalClip=map.getClip();
-        Survey.clipSight(map,m);
-        if(m.world.layer==0) ground.firelight(map,m);
-        Kingdom.ground(map,m);
-        m.aftermath.draw(map,m,game.finishing);
-        Workshop.draw(map,m);
-        StatusPanel.warning(map,m);
-        map.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_OFF);
-
-        for(GameEntity e:new GameEntity[]{m.keep,m.camp})
-        {
-            if(!e.alive() || !m.world.visible(e)) continue;
-            int x=e.centerX()*30,y=e.centerY()*30;
-
-            int labelY=e==m.keep && Kingdom.human(e) ? y-206:y+92;
-            if(e!=m.keep || !Kingdom.human(e) || m.active()==e || e.HitPoints<e.origin.HitPointsMax) {
-                tag(map,x,labelY,e.origin.name,e==m.keep ? PAPER:0xff9f78);
-                bar(map,x-61,labelY+8,122,e);
-            }
-        }
-        if(m.world.layer==0)
-        {
-            Sites.Deposit start=m.sites.deposits.get(0);
-            if((start.known&1)!=0 && start.gold>0 && m.GameMap.remembered(m.GameMap.index(start.x,start.y))==null)
-                tag(map,(start.x+1)*TILE,(start.y+2)*TILE-9,"Золото",GOLD);
-            int treeX=m.layout==null ? 25:m.layout.west-4,treeY=m.layout==null ? 45:m.layout.row+4;
-            if(m.GameMap.known(0,treeX,treeY-1)) tag(map,treeX*TILE,treeY*TILE-10,"Дерево",0xbce99e);
-        }
-        for(int i=0;i<m.caches().length;i++)
-            if(m.world.layer==0 && (m.supplies&(1<<i))==0 && m.map().visible(0,m.caches()[i][0],m.caches()[i][1]))
-            {
-                int[] p=m.caches()[i];
-                tag(map,p[0]*TILE+30,p[1]*TILE+62,"Припасы",GOLD);
-            }
         List<GameEntity> units=new ArrayList<>(m.TheHuman.PlayerEntity);
         units.addAll(m.enemy.PlayerEntity);
-        units.sort(Comparator.comparingInt(e -> y(e)+(e.origin.air ? 10000:0)));
+        units.removeIf(e->!m.world.visible(e) || e==m.camp || e==m.keep && !Kingdom.human(e));
+        if(m.world.layer==0)
+            for(var e:m.nature.PlayerEntity)
+                if(e.origin==Pine && map.hitClip(e.x*60-60,e.y*60-150,180,270) && m.world.visible(e))
+                    units.add(e);
+        units.sort(Comparator.comparingInt(Depth::foot));
         for(GameEntity e:units)
         {
-            if(!e.mobile() || !m.world.visible(e)) continue;
+            if(!e.mobile()) {
+                if(map.hitClip(e.x*60-80,e.y*60-260,420,530)) depth.object(map,m,e,units);
+                continue;
+            }
             int x=x(e),y=y(e);
             if(!map.hitClip(x-72,y-90,144,148)) continue;
+            if(!e.origin.air) Depth.contact(map,x,y,12);
             oval(map,0x9a14101e,x,y+(e.origin.air ? 54:0),23,8);
             if(!e.origin.air && m.world.layer==0)
             {
@@ -503,6 +466,59 @@ class View extends JPanel {
             if(e.workTime>0 && e.order!=null) tag(map,x,y-81,e.order.command().name,GOLD);
             if(e.cargo()!=null) diamond(map,e.cargo() instanceof GoldPicker ? GOLD:0xc2ec84,x+18,y-38,6);
         }
+    }
+
+    private void battlefield(Graphics2D g, Mission m)
+    {
+        Graphics2D map=(Graphics2D)g.create();
+        map.clipRect(0,TOP,Game.WIDTH,BOTTOM-TOP);
+        map.translate(0,TOP);
+        map.scale(ZOOM,GROUND_Y);
+        map.translate(-m.cameraX,-m.cameraY);
+        if(m.world.layer==0) ground.draw(map,m);
+        if(m.world.layer==0)
+        {
+            double day=m.battle.daylight();
+            if(day>.05) box(map,((int)(day*35)<<24)|0xffcf78,m.cameraX,m.cameraY,WORLD_W,WORLD_H);
+            if(day<.95) box(map,((int)((1-day)*72)<<24)|0x0b1546,m.cameraX,m.cameraY,WORLD_W,WORLD_H);
+        }
+        Survey.ground(map,m);
+        Shape originalClip=map.getClip();
+        Survey.clipSight(map,m);
+        if(m.world.layer==0) ground.firelight(map,m);
+        Kingdom.ground(map,m);
+        m.aftermath.draw(map,m,game.finishing);
+        Workshop.draw(map,m);
+        StatusPanel.warning(map,m);
+        map.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_OFF);
+
+        drawActors(map,m);
+        Workshop.rituals(map,m);
+        for(GameEntity e:new GameEntity[]{m.keep,m.camp})
+        {
+            if(!e.alive() || !m.world.visible(e)) continue;
+            int x=e.centerX()*30,y=e.centerY()*30;
+
+            int labelY=e==m.keep && Kingdom.human(e) ? y-286:y+92;
+            if(e!=m.keep || !Kingdom.human(e) || m.active()==e || e.HitPoints<e.origin.HitPointsMax) {
+                tag(map,x,labelY,e.origin.name,e==m.keep ? PAPER:0xff9f78);
+                bar(map,x-61,labelY+8,122,e);
+            }
+        }
+        if(m.world.layer==0)
+        {
+            Sites.Deposit start=m.sites.deposits.get(0);
+            if((start.known&1)!=0 && start.gold>0 && m.GameMap.remembered(m.GameMap.index(start.x,start.y))==null)
+                tag(map,(start.x+1)*TILE,(start.y+2)*TILE-9,"Золото",GOLD);
+            int treeX=m.layout==null ? 25:m.layout.west-4,treeY=m.layout==null ? 45:m.layout.row+4;
+            if(m.GameMap.known(0,treeX,treeY-1)) tag(map,treeX*TILE,treeY*TILE-10,"Дерево",0xbce99e);
+        }
+        for(int i=0;i<m.caches().length;i++)
+            if(m.world.layer==0 && (m.supplies&(1<<i))==0 && m.map().visible(0,m.caches()[i][0],m.caches()[i][1]))
+            {
+                int[] p=m.caches()[i];
+                tag(map,p[0]*TILE+30,p[1]*TILE+62,"Припасы",GOLD);
+            }
         effects(map,m);
         map.setClip(originalClip);
         Workshop.memory(map,m);

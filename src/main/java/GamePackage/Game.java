@@ -17,7 +17,7 @@ public class Game extends JFrame {
     static final int WIDTH=1920, HEIGHT=1080, TOP=72, BOTTOM=828;
     static final double ZOOM=1.2;
     // Orthographic ground plane. Sprites rise vertically from their contact point.
-    static final double PITCH=Math.clamp(Double.parseDouble(System.getProperty("tesil.pitch",".72")),.62,1.);
+    static final double PITCH=Math.clamp(Double.parseDouble(System.getProperty("tesil.pitch",".66")),.62,1.);
     static final double GROUND_Y=ZOOM*PITCH;
     static final int WORLD_W=(int)(WIDTH/ZOOM),WORLD_H=(int)((BOTTOM-TOP)/GROUND_Y);
     Mission.Command targeting;

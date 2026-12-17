@@ -112,6 +112,30 @@ class KingdomTest {
         System.out.println("OK • five distinct follow-through frames per fighter, short and disabled modes, movement cancels pose");
     }
 
-    static void check() throws Exception { lives();buildings();finishes(); }
+    static void depthOrder()
+    {
+        Mission m=new Mission();
+        var rear=m.add(Worker,29,39);
+        var front=m.add(Guard,29,43);
+        assert Depth.foot(rear)<Depth.foot(m.keep) && Depth.foot(m.keep)<Depth.foot(front);
+        var depth=new Depth();
+        var img=new BufferedImage(480,520,BufferedImage.TYPE_INT_ARGB);
+        int[] covered=new int[2];
+        for(int i=0;i<2;i++) {
+            var g=img.createGraphics();
+            g.setComposite(AlphaComposite.Clear);
+            g.fillRect(0,0,480,520);
+            g.setComposite(AlphaComposite.SrcOver);
+            g.translate(240-m.keep.centerX()*30,330-m.keep.centerY()*30);
+            depth.object(g,m,m.keep,java.util.List.of(i==0 ? front:rear));
+            g.dispose();
+            for(int y=165;y<225;y++)
+                for(int x=225;x<255;x++) covered[i]+=img.getRGB(x,y)>>>24;
+        }
+        assert covered[0]>covered[1] && covered[1]>0 : Arrays.toString(covered);
+        System.out.println("OK • foreground keeps its silhouette, local roof transparency for a rear unit");
+    }
+
+    static void check() throws Exception { lives();buildings();finishes();depthOrder(); }
     public static void main(String[] args) throws Exception {check();}
 }

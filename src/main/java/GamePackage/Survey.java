@@ -42,6 +42,12 @@ class Survey {
                     if(f>=Map.SOFT)
                     {
                         PixelArt.blocks(g,u,v,60,60,16,f==Map.SOFT ? 0x86513b:0x333140);
+                        if(y+1<map.height && map.known(0,x,y+1) && map.memory[0][map.index(x,y+1)]<=Map.SOFT) {
+                            poly(g,0x665870,u,v+15,u+12,v,u+60,v,u+49,v+15);
+                            line(g,0xaa8873,2,u,v+15,u+49,v+15);
+                            poly(g,0x231e31,u+49,v+15,u+60,v,u+60,v+45,u+49,v+60);
+                            for(int k=0;k<4;k++) line(g,0x433849,2,u+49,v+17+11*k,u+60,v+2+11*k);
+                        }
                         box(g,0x80080714,u,v+46,60,14);
                         if(f==Map.SOFT) diamond(g,BRASS,u+30,v+30,9);
                         int test=m.logistics.tested[i];
@@ -137,6 +143,9 @@ class Survey {
             for(int j=b;j<Math.min(map.height,b+Game.WORLD_H/TILE+2);j++)
         {
             if(!map.remembersGate(0,i,j)) continue;
+            var gate=m.world.gateAt(i,j);
+            if(map.depth==0 && map.visible(0,i,j) && gate!=null && gate.mine!=null &&
+                    Kingdom.human(gate.mine) && gate.mine.building==0) continue;
             int x=i*TILE,y=j*TILE;
             box(g,INK,x+6,y+6,48,48);
             for(int k=0;k<5;k++) box(g,PixelArt.shade(0xdeac65,-k*25),x+10+k*2,y+10+k*8,40-k*4,5);
