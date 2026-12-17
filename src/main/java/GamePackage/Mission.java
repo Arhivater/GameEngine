@@ -366,7 +366,7 @@ class Mission {
         boolean seen=field.visible(0,x,y);
         if(at!=null && (at.location!=field || at.owner!=TheHuman && !world.visible(at))) at=null;
         if(logistics.task(command,x,y,at,append)) return;
-        if((command==null || command==Command.GATHER) && seen && sites.context(x,y,at)) return;
+        if((command==null || command==Command.GATHER) && seen && sites.context(x,y,at,append)) return;
         if(command==Command.RALLY && active()==keep)
         {
             if(field!=GameMap || !seen || GameMap.solid(x,y)) { say("Здесь нет прохода.",2); return; }

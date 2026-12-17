@@ -124,6 +124,13 @@ class Map {
         return allows(e,floor[x][y]);
     }
 
+    boolean allowsCargo(int transport,int x,int y)
+    {
+        if(solid(x,y)) return false;
+        int f=floor[x][y];
+        return f!=FORD && f!=STEEP && f!=LOOSE && (f!=NARROW || transport==2);
+    }
+
     private boolean allows(GameEntity e,int f)
     {
         if(e.transport==0) return true;

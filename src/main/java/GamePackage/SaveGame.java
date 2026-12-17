@@ -114,7 +114,7 @@ class SaveGame {
                         ids.getOrDefault(e.opponent,-1),cargo==null ? 0:cargo instanceof GoldPicker ? 1:2})
                     out.writeInt(n);
                 if(cargo!=null) out.writeInt(cargo.amount);
-                out.writeInt(e.workTime);
+                out.writeInt(e.workTime);out.writeInt(e.mineId);
                 out.writeInt(e.blockedGates.size());
                 for(int gate:new java.util.TreeSet<>(e.blockedGates)) out.writeInt(gate);
                 out.writeInt(e.pathX); out.writeInt(e.pathY); out.writeInt(e.pathRange);
@@ -282,6 +282,7 @@ class SaveGame {
                     p.amount=read(in,1,100);
                 }
                 e.workTime=read(in,0,10000);
+                if(version>=5) e.mineId=read(in,0,nextId-1);
                 if(version>=5)
                     for(int j=read(in,0,100);j>0;j--) e.blockedGates.add(read(in,0,width*height-1));
                 e.pathX=read(in,-1,width-1);

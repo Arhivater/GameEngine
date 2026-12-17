@@ -211,11 +211,27 @@ class Workshop {
         shape.plinth=plan.slope();
         structure(ghost,shape,m.tick);
         ghost.dispose();
+        for(int i=plan.x();i<plan.x()+plan.w();i++) for(int j=plan.y();j<plan.y()+plan.h();j++)
+        {
+            boolean known=m.GameMap.visible(0,i,j);
+            boolean busy=known && (!m.GameMap.free(i,j) || m.world.gateAt(i,j)!=null ||
+                    m.GameMap.floor[i][j]==Map.STEEP || m.GameMap.floor[i][j]==Map.FORD ||
+                    game.placing!=Shaft && m.sites.deposit(i,j,0)!=null);
+            if(busy || !known)
+            {
+                box(g,busy ? 0xaab52625:0x88080810,i*TILE,j*TILE,TILE,TILE);
+                line(g,busy ? RED:MUTE,3,i*TILE+9,j*TILE+9,i*TILE+51,j*TILE+51);
+                line(g,busy ? RED:MUTE,3,i*TILE+51,j*TILE+9,i*TILE+9,j*TILE+51);
+            }
+        }
         frame(g,ok ? GREEN:RED,u,v,w,h);
         int a=plan.u()*TILE+30,b=plan.v()*TILE+30;
         int dx=Map.dx[6-plan.angle()*2],dy=Map.dy[6-plan.angle()*2];
         diamond(g,GOLD,a,b,13);
         line(g,GOLD,3,a,b,a+dx*60,b+dy*60);
+        for(int sign:new int[]{1,-1})
+            line(g,GOLD,4,a+dx*60,b+dy*60,a+dx*43+dy*12*sign,b+dy*43+dx*12*sign);
+        frame(g,GOLD,a-27,b-27,54,54);
         text(g,ok ? plan.slope() ? "Цоколь на склоне":"Свободно":plan.error(),u+w/2,v-12,18,PAPER,true,false);
     }
 }

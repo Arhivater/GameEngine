@@ -110,28 +110,30 @@ class Sites {
     Plan plan(GameEntity worker,GamePrototype t,int x,int y,int r)
     {
         Map map=m.GameMap;
-        Deposit d=deposit(x,y,0);
+        int side=worker!=null && worker.owner==m.enemy ? 1:0;
+        Player owner=side==1 ? m.enemy:m.TheHuman;
+        Deposit d=deposit(x,y,side);
         if(t==Shaft && d!=null) { x=d.x; y=d.y; }
         int w=r%2==0 ? t.width:t.height,h=r%2==0 ? t.height:t.width;
         int u=doorX(x,w,r),v=doorY(y,h,r);
         int a=u+Map.dx[(6-r*2)&7],b=v+Map.dy[(6-r*2)&7];
         int low=10,high=0;
         String error="";
-        if(worker==null || worker==m.logistics.carrier || !worker.worker() || worker.location!=map || m.map()!=map) error="Нужен рабочий на поверхности";
+        if(worker==null || worker==m.logistics.carrier || !worker.worker() || worker.location!=map || side==0 && m.map()!=map) error="Нужен рабочий на поверхности";
         else if(t==Shaft && (d==null || d.gold==0)) error="Нужна разведанная залежь";
-        else if(m.TheHuman.Gold<t.GoldCost || m.TheHuman.Wood<t.WoodCost) error="Недостаточно припасов";
-        else if(!map.visible(0,u,v) || !map.visible(0,a,b)) error="Нужен обзор подъезда";
+        else if(owner.Gold<t.GoldCost || owner.Wood<t.WoodCost) error="Недостаточно припасов";
+        else if(!map.visible(side,u,v) || !map.visible(side,a,b)) error="Нужен обзор подъезда";
         for(int i=x;i<x+w && error.isEmpty();i++)
             for(int j=y;j<y+h && error.isEmpty();j++)
             {
-                if(!map.visible(0,i,j)) { error="Нужен обзор площадки"; break; }
+                if(!map.visible(side,i,j)) { error="Нужен обзор площадки"; break; }
                 if(!map.free(i,j) || m.world.gateAt(i,j)!=null || map.floor[i][j]==Map.FORD ||
-                        map.floor[i][j]==Map.STEEP || t!=Shaft && deposit(i,j,0)!=null) error="Площадка занята или непригодна";
-                for(GameEntity e:m.TheHuman.PlayerEntity)
+                        map.floor[i][j]==Map.STEEP || t!=Shaft && deposit(i,j,side)!=null) error="Площадка занята или непригодна";
+                for(GameEntity e:owner.PlayerEntity)
                     if(!e.mobile() && e.origin!=Lamp)
                     {
-                        int dx=e==m.keep ? 1:Map.dx[6-e.rotation*2],dy=e==m.keep ? 0:Map.dy[6-e.rotation*2];
-                        int ex=e==m.keep ? e.x+e.width():e.doorX(),ey=e==m.keep ? e.y+1:e.doorY();
+                        int dx=e==m.keep ? 1:e==m.camp ? -1:Map.dx[6-e.rotation*2],dy=e==m.keep ? 0:Map.dy[6-e.rotation*2];
+                        int ex=e==m.keep ? e.x+e.width():e==m.camp ? e.x-1:e.doorX(),ey=e==m.keep || e==m.camp ? e.y+1:e.doorY();
                         if(i==ex && j==ey || i==ex+dx && j==ey+dy) error="Здесь подъезд к зданию";
                     }
                 low=Math.min(low,map.altitude[i][j]);
@@ -141,6 +143,21 @@ class Sites {
         if(error.isEmpty() && (map.solid(u,v) || map.solid(a,b) || m.world.gateAt(u,v)!=null ||
                 Math.abs(map.altitude[u][v]-high)>1 || Math.abs(map.altitude[u][v]-map.altitude[a][b])>1))
             error="Нужен свободный подъезд";
+        if(error.isEmpty() && t==Shaft && (!map.allowsCargo(owner==m.TheHuman ? m.faction+1:m.rival+1,u,v) ||
+                !map.allowsCargo(owner==m.TheHuman ? m.faction+1:m.rival+1,a,b))) error="Груз не сможет проехать";
+        if(error.isEmpty())
+        {
+            // Reserve the footprint only for this A* query. The preview has no ID,
+            // economy or player-list side effects, even on an unreachable site.
+            var shape=new GameEntity(t,map,owner,x,y,r,true);
+            try {
+                for(int i=x;i<x+w;i++) for(int j=y;j<y+h;j++) map.GroundLevel[i][j]=shape;
+                if(map.setPath(worker,u,v,null,0)==null || map.pathLength[u][v]<0)
+                    error="Строитель не может подойти ко входу";
+            } finally {
+                for(int i=x;i<x+w;i++) for(int j=y;j<y+h;j++) map.GroundLevel[i][j]=null;
+            }
+        }
         return new Plan(x,y,w,h,u,v,r,high>low,error);
     }
 
@@ -153,21 +170,22 @@ class Sites {
 
     boolean build(GamePrototype t,int x,int y,int rotation)
     {
-        GameEntity w=worker();
+        return build(worker(),t,x,y,rotation,false);
+    }
+
+    boolean build(GameEntity w,GamePrototype t,int x,int y,int rotation,boolean append)
+    {
+        if(w==null || !w.alive() || append && w.orders.size()>=64) return false;
         Plan p=plan(w,t,x,y,rotation);
-        if(!p.error.isEmpty()) { m.say(p.error,3); return false; }
-        GameEntity site=m.spawn(t,m.GameMap,m.TheHuman,p.x,p.y,rotation);
-        if(m.GameMap.setPath(w,p.u,p.v,null,0)==null)
-        {
-            site.inflictDamage(site.HitPoints);
-            m.say("Строитель не может подойти ко входу.",3);
-            return false;
-        }
+        if(!p.error.isEmpty()) { if(w.owner==m.TheHuman) m.say(p.error,3); return false; }
+        GameEntity site=m.spawn(t,m.GameMap,w.owner,p.x,p.y,rotation);
         site.plinth=p.slope;
         site.building=TIME;
-        m.TheHuman.Gold-=t.GoldCost;
-        m.TheHuman.Wood-=t.WoodCost;
-        assign(w,site);
+        w.owner.Gold-=t.GoldCost;
+        w.owner.Wood-=t.WoodCost;
+        if(append && (w.order!=null || !w.orders.isEmpty()))
+            w.orders.add(new Mission.Order(BUILD,p.u,p.v,site));
+        else assign(w,site);
         return true;
     }
 
@@ -178,16 +196,29 @@ class Sites {
         w.target=site;
     }
 
-    boolean context(int x,int y,GameEntity at)
+    boolean context(int x,int y,GameEntity at,boolean append)
     {
         GameEntity w=worker();
         if(w==null || w==m.logistics.carrier) return false;
         if(at!=null && at.owner==m.TheHuman && (at.origin==Shaft || at.building>0))
         {
-            assign(w,at);
+            if(append && (w.order!=null || !w.orders.isEmpty()))
+            {
+                if(w.orders.size()<64) w.orders.add(new Mission.Order(at.building>0 ? BUILD:GATHER,at.doorX(),at.doorY(),at));
+                else m.say("Очередь заполнена",2);
+            }
+            else assign(w,at);
             return true;
         }
-        return m.map()==m.GameMap && at==null && deposit(x,y,0)!=null && build(Shaft,x,y,0);
+        if(m.map()!=m.GameMap || at!=null || deposit(x,y,0)==null) return false;
+        for(int angle=0;angle<4;angle++)
+            if(plan(w,Shaft,x,y,angle).error.isEmpty())
+            {
+                build(w,Shaft,x,y,angle,append);
+                return true;
+            }
+        m.say(plan(w,Shaft,x,y,0).error,3);
+        return true;
     }
 
     void complete(GameEntity e)
@@ -195,9 +226,13 @@ class Sites {
         if(e.origin!=Shaft) return;
         int x=e.doorX(),y=e.doorY();
         m.world.gate(x,y,e);
-        m.world.tunnel(x,y-3,x,y);
-        m.world.tunnel(x-1,y-2,x+1,y-2);
-        for(int i=x-1;i<=x+1;i++) m.world.cave.floor[i][y-3]=Map.SOFT;
+        // The surface door may move, but the underground seam belongs to the deposit.
+        int u=e.x+1,v=e.y;
+        m.world.tunnel(x,y,x,v);
+        m.world.tunnel(x,v,u,v);
+        m.world.tunnel(u-1,v,u+1,v);
+        for(int i=u-1;i<=u+1;i++)
+            if(i!=x || v-1!=y) m.world.cave.floor[i][v-1]=Map.SOFT;
     }
 
     void clearDoor(GameEntity w,GameEntity shrine)
@@ -230,8 +265,8 @@ class Sites {
                 if(--t.building==0)
                 {
                     complete(t);
-                    e.stop();
-                    if(t.origin==Shaft) assign(e,t);
+                    e.clearAction();
+                    if(t.origin==Shaft && e.orders.isEmpty()) assign(e,t);
                     if(t.origin==Shrine) clearDoor(e,t);
                     if(e.owner==m.TheHuman) m.say(m.name(t.origin)+" • Строительство завершено",3);
                 }
@@ -249,7 +284,7 @@ class Sites {
             if(e.distanceTo(home)>1) m.advance(e,0,0,home,1);
             else { e.opponent=home; e.face(home); e.start(GameEntity.Motion.WORK,12); }
         }
-        else if(e.distanceFrom(x,y-2)>0) m.advance(e,x,y-2,null,0);
+        else if(e.distanceFrom(t.x+1,t.y)>0) m.advance(e,t.x+1,t.y,null,0);
         else { e.opponent=t; e.facing=12; e.start(GameEntity.Motion.WORK,30); }
         return true;
     }

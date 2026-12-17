@@ -117,7 +117,7 @@ class GameEntity {
 
     GamePrototype origin;
     Map location;
-    int id,HitPoints,transport,rotation,building,workTime;
+    int id,HitPoints,transport,rotation,building,workTime,mineId;
     boolean plinth,auto,torch;
     int protectedUntil,rootUntil,slowUntil,effectSource;
     int width() { return rotation%2==0 ? origin.width:origin.height; }

@@ -137,9 +137,14 @@ class Logistics {
     private void automatic(GameEntity e)
     {
         if(e.owner!=m.TheHuman || !research || !e.auto || e.location.depth!=1 || !e.orders.isEmpty()) return;
+        GameEntity mine=null;
+        for(var gate:m.world.gates)
+            if(gate.mine!=null && gate.mine.owner==e.owner && gate.mine.id==e.mineId) mine=gate.mine;
+        if(mine==null) return;
         for(int i=0;i<8;i+=2)
         {
             int x=e.x+Map.dx[i],y=e.y+Map.dy[i];
+            if(mine.distanceFrom(x,y)>2) continue;
             if(e.location.visible(0,x,y) && e.location.wall(x,y) && tested[e.location.index(x,y)]==0 && !busy(e,x,y))
             {
                 e.order=new Mission.Order(SEARCH,x,y,null,1);
@@ -209,7 +214,7 @@ class Logistics {
                 int i=map.index(x,y);
                 boolean vein=false;
                 for(Frontier.Gate gate:m.world.gates)
-                    if(gate.mine!=null && x==gate.x && y==gate.y-3)
+                    if(gate.mine!=null && x==gate.mine.x+1 && y==gate.mine.y-1)
                     {
                         Sites.Deposit d=m.sites.deposit(gate.mine.x,gate.mine.y,0);
                         if(tested[i]==0 && d!=null) d.gold+=600;

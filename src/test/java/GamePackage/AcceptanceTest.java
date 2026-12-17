@@ -89,8 +89,136 @@ class AcceptanceTest {
         System.out.println("OK • opposite traffic and alternate exit with two blocked stairs");
     }
 
+    static Mission site()
+    {
+        Mission a=new Mission(false);
+        a.keep=a.add(Keep,28,40);a.camp=a.add(Camp,51,32);
+        a.rallyX=32;a.rallyY=41;
+        for(int x=20;x<30;x++) for(int y=34;y<48;y++) { a.GameMap.altitude[x][y]=0; a.GameMap.floor[x][y]=Map.FLOOR; }
+        a.TheHuman.Wood=a.enemy.Wood=500;
+        a.TheHuman.Gold=a.enemy.Gold=500;
+        a.select(a.add(Worker,26,38));
+        a.world.survey();a.sites.step();
+        return a;
+    }
+
+    static void construction() throws Exception
+    {
+        for(var t:new GamePrototype[]{Field,Tower,Shop,Shrine,Shaft})
+            for(int r=0;r<4;r++)
+            {
+                Mission m=site();
+                var p=m.sites.plan(m.active(),t,24,t==Shaft ? 38:41,r);
+                assert p.error().isEmpty() : t.name+" "+r+" "+p;
+                assert m.sites.build(t,p.x(),p.y(),r);
+                run(m,12);m=resume(m);
+                run(m,320);
+                var b=find(m.TheHuman,t);
+                assert b.rotation==r && b.doorX()==p.u() && b.doorY()==p.v() && b.building==0 : p;
+                int dir=6-r*2;
+                assert b.distanceFrom(p.u()+Map.dx[dir],p.v()+Map.dy[dir])==2;
+                if(t==Shaft) assert m.TheHuman.Gold>500 : "mine "+r;
+                if(t==Shrine)
+                {
+                    m.select(b);assert m.hire(Priest);
+                    var blocker=m.add(Guard,b.doorX(),b.doorY());
+                    blocker.order=new Mission.Order(Mission.Command.HOLD,0,0,null);
+                    run(m,120);
+                    assert m.queue.size()==1 && m.TheHuman.Gold==370;
+                    blocker.inflictDamage(999);run(m,25);
+                    assert m.queue.isEmpty() && m.TheHuman.Gold==370;
+                }
+            }
+        Mission a=site();
+        assert a.sites.build(Tower,24,41,0);
+        a.sites.cancel(find(a.TheHuman,Tower));
+        assert a.TheHuman.Gold==500 && a.TheHuman.Wood==500;
+        a.select(find(a.TheHuman,Worker));assert a.sites.build(Tower,24,41,0);
+        run(a,55);
+        var tower=find(a.TheHuman,Tower);
+        assert tower.building>0 && tower.building<Sites.TIME;
+        a.sites.cancel(tower);
+        assert a.TheHuman.Gold==470 && a.TheHuman.Wood==472;
+        System.out.println("OK • 20 rotated buildings with reload, physical shaft, blocked recruitment door, refunds");
+    }
+
+    static void ownership() throws Exception
+    {
+        for(int i=0;i<2;i++)
+        {
+            Mission m=site();
+            var other=m.spawn(Worker,m.GameMap,m.enemy,23,38,0);
+            m.world.survey();m.sites.step();
+            assert m.sites.deposit(24,38,0).known==3;
+            var first=i==0 ? m.active():other;
+            var second=i==0 ? other:m.active();
+            assert m.sites.build(first,Shaft,24,38,0,false);
+            assert !m.sites.build(second,Shaft,24,38,0,false);
+            assert first.owner.Wood==470 && second.owner.Wood==500;
+            run(m,145);
+            var d=m.sites.deposit(24,38,0);
+            assert d.gold<2400;
+            int remaining=d.gold;
+            find(first.owner,Shaft).inflictDamage(999);
+            m.world.survey();
+            assert m.sites.build(second,Shaft,24,38,0,false);
+            assert d.gold==remaining;
+            run(m,240);
+            assert d.gold<remaining;
+        }
+        Mission a=new Mission();
+        var w=find(a.TheHuman,Worker);
+        a.select(w);a.issue(Mission.Command.MOVE,27,39,null,false);
+        var first=w.order;
+        a.issue(null,25,39,null,true);
+        assert first==w.order && w.orders.size()==1 && w.orders.peek().command()==Mission.Command.BUILD : first+" "+w.orders+" "+a.hint;
+        run(a,270);assert a.TheHuman.Gold>60;
+        System.out.println("OK • both ownership races, stock after capture, queued mine after move");
+    }
+
+    static void expansion() throws Exception
+    {
+        Mission a=new Mission();
+        a.select(find(a.TheHuman,Worker));
+        assert a.sites.deposit(32,28,0)==null;
+        a.order(32,30,null);
+        run(a,190);
+        assert a.sites.deposit(32,28,0)!=null : a.active().x+","+a.active().y;
+        for(int r=0;r<4;r++) if(a.sites.build(Shaft,32,28,r)) break;
+        int start=a.TheHuman.Gold;
+        for(int i=0;i<320 && a.active().cargo()==null;i++) a.step();
+        assert a.active().cargo()!=null && a.TheHuman.Gold==start : a.hint;
+        a=resume(a);
+        for(int i=0;i<240 && a.TheHuman.Gold==start;i++) a.step();
+        assert a.TheHuman.Gold==start+20;
+        System.out.println("OK • starting worker discovered expansion, built, loaded and deposited at tick "+a.tick);
+    }
+
+    static void growth()
+    {
+        int[] income=new int[2];
+        for(int i=0;i<2;i++)
+        {
+            Mission a=new Mission();
+            a.select(a.GameMap.GroundLevel[27][42]);a.order(25,39,null);
+            a.select(a.GameMap.GroundLevel[27][40]);
+            if(i==1) a.order(32,30,null);
+            run(a,190);
+            if(i==1)
+            {
+                boolean built=false;
+                for(int r=0;r<4 && !built;r++) built=a.sites.build(Shaft,32,28,r);
+                assert built;
+            }
+            run(a,600);
+            income[i]=a.TheHuman.Gold-60-120*Integer.bitCount(a.supplies);
+        }
+        assert income[1]>income[0] : java.util.Arrays.toString(income);
+        System.out.println("OK • delivered gold before raid (no caches) one vs two mines "+java.util.Arrays.toString(income));
+    }
+
     static void check() throws Exception
     {
-        rules();knowledge();traffic();
+        rules();knowledge();traffic();construction();ownership();expansion();growth();
     }
 }

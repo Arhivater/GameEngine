@@ -158,6 +158,7 @@ class Frontier {
             if(!next.passable(e,x,y) || i<8 && !next.canStep(e,gate.x,gate.y,i)) continue;
             e.location.GroundLevel[e.x][e.y]=null;
             e.location=next;
+            e.mineId=gate.mine==null ? 0:gate.mine.id;
             e.x=x; e.y=y;
             next.GroundLevel[x][y]=e;
             e.path=null;
