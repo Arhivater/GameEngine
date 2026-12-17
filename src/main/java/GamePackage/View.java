@@ -74,7 +74,7 @@ class View extends JPanel {
             for(int j=1;j<=2;j++)
             {
                 int rival=(side+j)%3;
-                button(g,"против  "+Rules.factions[rival],525+290*(j-1),y+3,273,54,false,
+                button(g,"Против "+new String[]{"людей","лесных велиров","тагров"}[rival],525+290*(j-1),y+3,273,54,false,
                         ()->game.startMission(matchSize==80 ? Trials.start(player,rival):
                                 matchSize<0 ? Skirmish.terraces(player,rival):Skirmish.start(matchSize,matchSeed,player,rival)));
             }
@@ -314,10 +314,19 @@ class View extends JPanel {
                 panel(g,232,140,816,440);
                 title(g,won ? "Победа":"Поражение",640,226,46,GOLD);
                 ornament(g,640,260,184);
+                if(game.mission.trial)
+                {
+                    var match=game.mission;
+                    text(g,won ? "Лагерь противника разрушен. Застава устояла.":"Застава разрушена. Противник удержал переправу.",640,330,21,PAPER,true,true);
+                    text(g,Rules.factions[match.faction]+" / "+Rules.factions[match.rival]+"   •   "+match.tick/Mission.SECOND+" с"+
+                            (match.layout!=null && !match.layout.authored ? "   •   Код "+match.layout.seed:""),640,380,17,MUTE,true,false);
+                }
+                else {
                 text(g,won ? "Застава устояла. У брода больше нет лагеря тагров.":
                         "Застава пала. Торн провёл стада к воде.",640,330,21,PAPER,true,true);
                 text(g,won ? "Ива вывела стада на нижний берег. Повозки снова идут через мост.":
                         "Рада отводит людей. В следующий раз встретьте отряд у моста.",640,380,17,MUTE,true,false);
+                }
                 button(g,"Заново",328,464,294,54,true,()->game.startMission(game.mission.restart()));
                 button(g,"В главное меню",658,464,294,54,false,game::menu);
             }

@@ -206,7 +206,7 @@ final class Skirmish {
     void populate(Mission m,int side,int opponent)
     {
         m.trial=true;m.faction=side;m.rival=opponent;
-        m.TheHuman.Gold=350;m.TheHuman.Wood=420;m.enemy.Wood=360;
+        m.TheHuman.Gold=350;m.TheHuman.Wood=420;m.enemy.Wood=360;m.enemy.Gold=150;
         m.keep=m.add(Keep,west-1,row-1);m.camp=m.add(Camp,east-2,row-1);
         m.rallyX=west+5;m.rallyY=row;
         m.cameraX=(west+3)*60+30-Game.WORLD_W/2;

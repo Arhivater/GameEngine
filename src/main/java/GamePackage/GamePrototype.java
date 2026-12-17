@@ -97,6 +97,7 @@ public class GamePrototype {
         Flyer.air=true;
         Keep.addAbility(Ability.GoldStorage);
         Keep.addAbility(Ability.WoodStorage);
+        Camp.addAbility(Ability.WoodStorage);
     }
 
     int minDamage() { return Math.max(0,damage-2); }

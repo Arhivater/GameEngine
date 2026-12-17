@@ -14,6 +14,35 @@ class InputProbe {
  if(parent instanceof Container c) for(Component child:c.getComponents()) {var f=search(child);if(f!=null)return f;}
  return null;
  }
+ static void button(Game g,int x,int y) {
+     paint(g);
+     g.view.buttons.stream().filter(b->b.bounds().contains(x,y)).findFirst().orElseThrow().action().run();
+ }
+ static void match(Game g) {
+     g.menu();button(g,930,640);button(g,930,167);button(g,900,352);
+     Mission m=g.mission;
+     assert m.layout.size==128 && m.layout.seed==1627 && m.trial && m.rival==2 && m.faction==0;
+     m.select(MissionTest.find(m.TheHuman,Worker));m.order(m.layout.west-5,m.layout.row-3,null);
+     MissionTest.run(m,155);g.key(KeyEvent.VK_ESCAPE);button(g,510,330);
+     g.menu();g.load();
+     assert g.mission!=m && g.mission.tick==155 && g.mission.layout.seed==1627;
+     for(boolean win:new boolean[]{true,false}) {
+         m=g.mission;
+         var target=win ? m.camp:m.keep;
+         var owner=win ? m.TheHuman:m.enemy;
+         var pos=m.freeSpace(target.x-1,target.y,null,false);
+         var attacker=m.spawn(Guard,m.GameMap,owner,pos[0],pos[1],0);
+         target.HitPoints=1;
+         attacker.target=target;
+         attacker.order=new Mission.Order(Mission.Command.ATTACK,target.x,target.y,target);
+         m.world.survey();
+         for(int i=0;i<120 && !m.won && !m.lost;i++) g.tick();
+         assert g.screen==(win ? Game.Screen.VICTORY:Game.Screen.DEFEAT) : g.screen;
+         button(g,440,480);
+         assert g.mission.tick==0 && g.mission.layout.seed==1627 && g.mission.rival==2;
+     }
+     System.out.println("OK • menu, Humans vs Tagrs 128/1627, save/load, combat end fixtures and restart");
+ }
  static void lighting(Game g) {
      Mission m=AcceptanceTest.site();
      m.tick=3700;m.nextWave=5000;
@@ -70,7 +99,7 @@ class InputProbe {
  new KeyEditor(g);
  assert ok[0] && g.screen==Game.Screen.PAUSE && !g.buildingMenu && m.active().order==order;
  System.out.println("OK aerial sprite, shadow, occupancy, surface lamp, auto-search context click, key search isolation");
- lighting(g);
+ lighting(g);match(g);
  } finally {g.dispose();}
  });
  }

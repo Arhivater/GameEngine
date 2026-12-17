@@ -43,7 +43,7 @@ def build(tmp):
     compile_java(tests, "src/test/java", BUILD / "game.jar")
     cp = os.pathsep.join(map(str, (tests, BUILD / "game.jar")))
     for name in ("MissionTest", "ContactSheet"):
-        run("java", "-ea", "-Djava.awt.headless=true", "-cp", cp, "GamePackage." + name)
+        run("java", "-Xmx512m", "-ea", "-Djava.awt.headless=true", "-cp", cp, "GamePackage." + name)
     if args.ui:
         for probe in ("MinimapProbe","InputProbe"):
             run(os.getenv("DESKTOP_JAVA", "java"), "-ea", "-Duser.home=" + str(tmp / probe),

@@ -45,6 +45,7 @@ class SkirmishTest {
         }
         for(int side=0;side<3;side++) intercept(side);
         clashes();
+        recovery();
     }
 
     // Only player orders and advancing time, including the loss of the convoy.
@@ -66,10 +67,39 @@ class SkirmishTest {
         assert m.logistics.carrier==worker;
         m.order(a.right,a.landing,null);run(m,420);
         assert m.world.cave.remembersGate(0,a.right,a.landing);
-        m.order(a.right,a.landing,null);run(m,580);
+        m.order(a.right,a.landing,null);
+        // Include the installation time and allow the returning crew to pass the woodcutters.
+        for(int i=0;i<800 && m.logistics.altar==null;i++) m.step();
         assert worker.location==m.GameMap && !worker.alive() && m.logistics.altar!=null;
         assert m.logistics.altar.owner==m.enemy && m.logistics.carrier==null;
         System.out.println("OK • 128/1627 • "+Rules.transport[side+1]+" • AI intercept and captured installation");
+    }
+
+    static void recovery() throws Exception
+    {
+        Mission m=Skirmish.start(128,1627,0,2);
+        var a=m.layout;
+        m.select(find(m.TheHuman,Worker));m.order(a.west-5,a.row-3,null);
+        run(m,400);
+        assert m.TheHuman.Gold>350 && m.enemy.Gold>150;
+        var shaft=find(m.enemy,Shaft);
+        int stock=m.sites.deposits.get(1).gold;
+        var miner=m.enemy.PlayerEntity.stream().filter(e->e.origin==Worker && e.transport==0).findFirst().orElseThrow();
+        shaft.inflictDamage(999);miner.inflictDamage(999);find(m.enemy,Guard).inflictDamage(999);
+        run(m,250);
+        assert find(m.enemy,Shaft).id!=shaft.id && find(m.enemy,Guard).alive();
+        assert m.sites.deposits.get(1).gold<=stock;
+        run(m,149);
+        int wood=m.enemy.Wood,gold=m.enemy.Gold;
+        m.step();
+        assert m.enemy.Gold<gold && m.enemy.Wood<wood;
+        assert m.enemy.PlayerEntity.stream().anyMatch(e->e.wave==1 && e.origin==Rider);
+        Mission copy=resume(m);
+        run(m,350);run(copy,350);
+        assert Arrays.equals(SaveGame.encode(m),SaveGame.encode(copy));
+        assert m.sites.deposits.get(1).gold<stock;
+        assert m.enemy.PlayerEntity.stream().anyMatch(e->e.wave==1 && e.distanceTo(m.keep)<10) || m.battle.rolls>0;
+        System.out.println("OK • 128/1627 Humans vs Tagrs, two incomes, rebuild after three losses, paid assault, replay");
     }
 
     // Controlled encounters, not full games. Identical squad sizes in each direction.

@@ -184,7 +184,7 @@ class Mission {
 
     String objective()
     {
-        if(layout!=null) return Rules.factions[faction]+"  /  "+Rules.factions[rival]+"   •   "+seconds(nextWave-tick)+" с";
+        if(layout!=null) return "Снесите лагерь на востоке  •  Натиск через "+seconds(nextWave-tick)+" с";
         if(trial) return "Испытание  •  "+Rules.factions[faction]+" / "+Rules.factions[rival];
         return switch(stage) {
             case 0 -> wave==0 ? "Удержите заставу. До натиска "+seconds(nextWave-tick)+" с"
@@ -227,12 +227,12 @@ class Mission {
     }
 
     // Expand the search if the closest deployment squares are occupied.
-    private int[] freeSpace(int x, int y, boolean[][] reserved, boolean air)
+    int[] freeSpace(int x, int y, boolean[][] reserved, boolean air)
     {
         return freeSpace(GameMap,x,y,reserved,air);
     }
 
-    private int[] freeSpace(Map field,int x,int y,boolean[][] reserved,boolean air)
+    int[] freeSpace(Map field,int x,int y,boolean[][] reserved,boolean air)
     {
         for(int r=0;r<Math.max(GameMap.width,GameMap.height);++r)
             for(int j=-r;j<=r;++j)
@@ -270,6 +270,11 @@ class Mission {
     {
         ++wave;
         nextWave=tick+INTERVAL;
+        if(layout!=null && trial)
+        {
+            Expedition.attack(this);
+            return;
+        }
         for(int i=0;i<Math.min(3+wave,7);++i)
         {
             int[] p=layout==null ? freeSpace(Crossing.RIVER+6+i/3,Crossing.MAIN-1+i%3,null,false)
@@ -442,7 +447,7 @@ class Mission {
         markX=x; markY=y; markUntil=tick+SECOND;
     }
 
-    private void begin(GameEntity e, Order next)
+    void begin(GameEntity e, Order next)
     {
         e.clearAction();
         e.order=next;
@@ -454,7 +459,7 @@ class Mission {
             case ATTACK,RETURN -> e.target=next.target;
             case GATHER -> {
                 e.source=next.target;
-                e.target=e.cargo()==null ? e.source:keep;
+                e.target=e.cargo()==null ? e.source:e.owner==enemy ? camp:keep;
             }
             default -> {}
         }
@@ -483,7 +488,12 @@ class Mission {
     {
         if(e.target!=null && !e.target.alive()) e.clearAction();
         if(logistics.act(e) || sites.act(e)) return;
-        if(e.wave>0 && keep.alive() && e.order==null) e.target=keep;
+        if(e.wave>0 && keep.alive())
+        {
+            if(layout!=null && trial && world.seen(1,keep) && e.order!=null && e.order.command==Command.ADVANCE)
+                e.clearAction();
+            if(e.order==null) e.target=keep;
+        }
         if(e.tx!=-1 && e.x==e.tx && e.y==e.ty && (e.order==null || e.order.layer==e.location.depth))
         {
             if(e.order!=null && e.order.command==Command.PATROL && e.orders.isEmpty())
@@ -667,13 +677,13 @@ class Mission {
             if(sites.impact(e)) return;
             Picker picker=(Picker)e.canInteract(t);
             if(picker==null) return;
-            boolean drop=t==keep;
+            boolean drop=t==keep || t==camp;
             boolean gold=picker instanceof GoldPicker;
             picker.perform(e);
-            if(drop) delivered|=gold ? 1:2;
-            effect(drop ? keep:e,(drop ? "+":"")+picker.maxamount+(gold ? " зол.":" дер."),
+            if(drop && e.owner==TheHuman) delivered|=gold ? 1:2;
+            effect(drop ? t:e,(drop ? "+":"")+picker.maxamount+(gold ? " зол.":" дер."),
                     gold ? 0xffda73:0xd6f297);
-            e.target=drop ? e.source:keep;
+            e.target=drop ? e.source:e.owner==enemy ? camp:keep;
             if(drop && (e.source==null || !e.orders.isEmpty()))
             {
                 e.order=null;

@@ -80,36 +80,91 @@ class Expedition {
         else explore(m,courier);
     }
 
+    private static int used(Mission m)
+    {
+        int n=0;
+        for(var e:m.enemy.PlayerEntity) if(e.mobile()) n+=m.rules.cost(e.origin);
+        return n;
+    }
+
+    private static GameEntity recruit(Mission m,GamePrototype type,int x,int y,int kit)
+    {
+        int wood=type.WoodCost+(kit==0 ? 0:m.rules.get(Scenario.Key.EQUIP));
+        if(!m.camp.alive() || !m.GameMap.free(x,y) || m.enemy.Wood<wood || m.enemy.Gold<type.GoldCost ||
+                used(m)+m.rules.cost(type)>m.rules.get(Scenario.Key.BASE)) return null;
+        m.enemy.Gold-=type.GoldCost;
+        m.enemy.Wood-=wood;
+        var unit=m.spawn(type,m.GameMap,m.enemy,x,y,0);
+        unit.transport=kit;
+        return unit;
+    }
+
+    static void attack(Mission m)
+    {
+        int n=0;
+        boolean ranged=false;
+        for(var e:m.TheHuman.PlayerEntity)
+            if(m.world.seen(1,e) && (e.origin==Tower || e.origin.air)) ranged=true;
+        for(int i=0;i<Math.min(2+m.wave,7);i++)
+        {
+            var type=i==0 || ranged && i%2==0 ? Archer:
+                    i==2 && m.rival==2 ? Rider:Guard;
+            var a=m.layout;
+            var p=m.freeSpace(a.east-5-i/3,a.row-1+i%3,null,false);
+            if(p==null) break;
+            var unit=recruit(m,type,p[0],p[1],0);
+            if(unit==null) continue;
+            unit.wave=m.wave;
+            // Use the known starting district. Acquire targets in sight during the march.
+            move(unit,a.west,a.row,0,ADVANCE);
+            n++;
+        }
+        if(n==0) m.nextWave=m.tick+400;
+        else m.say("Дозор  •  С востока выступил отряд.",4);
+    }
+
     private static void economy(Mission m,GameEntity courier)
     {
-        GameEntity miner=null,shaft=null;
+        GameEntity miner=null,shaft=null,lumber=null,shrine=null,guard=null;
         for(GameEntity e:m.enemy.PlayerEntity)
         {
-            if(e.origin==Worker && e.transport==0) miner=e;
+            if(e.origin==Worker && e.transport==0)
+            {
+                if(e.source!=null && e.source.origin==Pine || e.cargo() instanceof WoodPicker) lumber=e;
+                else miner=e;
+            }
             if(e.origin==Shaft) shaft=e;
+            if(e.origin==Shrine) shrine=e;
+            if(e.origin==Guard && e.wave==0) guard=e;
         }
-        Skirmish layout=m.layout;
-        if(courier==null && m.enemy.Wood>=25 && m.GameMap.free(layout.east+2,layout.row-1))
-        {
-            m.enemy.Wood-=25;
-            m.spawn(Worker,m.GameMap,m.enemy,layout.east+2,layout.row-1,0).transport=m.rival+1;
-        }
-        if(miner==null && m.GameMap.free(layout.east+2,layout.row+1))
-            miner=m.spawn(Worker,m.GameMap,m.enemy,layout.east+2,layout.row+1,0);
-        if(miner==null || miner.order!=null) return;
-        int[] p=layout.deposits[1];
+        var a=m.layout;
+        int x=a.east,y=a.row;
+        if(miner==null) miner=recruit(m,Worker,x+2,y+1,0);
+        if(courier==null && m.logistics.altar==null) recruit(m,Worker,x+2,y-1,m.rival+1);
+        if(lumber==null && m.enemy.Wood<300)
+            for(var tree:m.nature.PlayerEntity)
+                if(tree.origin==Pine && tree.distanceFrom(x,y)<=7 && m.world.seen(1,tree))
+                {
+                    var w=recruit(m,Worker,x+2,y+2,0);
+                    if(w!=null) m.begin(w,new Mission.Order(GATHER,tree.x,tree.y,tree));
+                    break;
+                }
+        if(guard==null && m.enemy.Wood>=Guard.WoodCost+Shaft.WoodCost)
+            recruit(m,Guard,x-3,y,0);
+        if(miner==null || miner.order!=null || miner.cadre>0) return;
+        int[] p=a.deposits[1];
         var deposit=m.sites.deposit(p[0],p[1],1);
-        if(deposit==null || deposit.gold<=0) return;
-        if(shaft==null && m.enemy.Wood>=Shaft.WoodCost)
+        if(deposit==null)
         {
-            for(int i=0;i<2;i++) for(int j=0;j<2;j++)
-                if(!m.GameMap.visible(1,p[0]+i,p[1]+j) || !m.GameMap.free(p[0]+i,p[1]+j)) return;
-            if(m.GameMap.solid(p[0]+1,p[1]+2) || m.GameMap.solid(p[0]+1,p[1]+3)) return;
-            shaft=m.spawn(Shaft,m.GameMap,m.enemy,p[0],p[1],0);
-            shaft.building=Sites.TIME;
-            m.enemy.Wood-=Shaft.WoodCost;
+            move(miner,x+3,y-2,0,MOVE);
+            return;
         }
-        if(shaft!=null) m.sites.assign(miner,shaft);
+        if(shaft==null && deposit.gold>0)
+        {
+            for(int r=0;r<4;r++) if(m.sites.build(miner,Shaft,p[0],p[1],r,false)) return;
+        }
+        if(shrine==null && m.sites.build(miner,Shrine,x-2,y+3,0,false)) return;
+        if(shaft!=null && deposit.gold>0) m.sites.assign(miner,shaft);
     }
 
     private static void move(GameEntity e,int x,int y,int layer,Mission.Command command)
