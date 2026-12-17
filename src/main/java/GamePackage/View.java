@@ -447,9 +447,8 @@ class View extends JPanel {
         text(g,name,x,y,14,c,true,false);
     }
 
-    private void drawActors(Graphics2D map,Mission m)
+    private void drawActors(Graphics2D map,Mission m,Camera camera)
     {
-        Camera camera=new Camera(m);
         List<GameEntity> units=new ArrayList<>(m.TheHuman.PlayerEntity);
         units.addAll(m.enemy.PlayerEntity);
         units.removeIf(e->!m.world.visible(e));
@@ -464,7 +463,7 @@ class View extends JPanel {
                 if(map.hitClip(e.centerX()*30-300,e.centerY()*30-300,600,600)) depth.object(map,m,e,units,camera);
                 continue;
             }
-            int x=x(e),anchor=groundY(e),y=y(e);
+            int x=camera.unitX(e),anchor=camera.unitY(e),y=anchor+19-(e.origin.air ? 54:0)-camera.unitRise(e);
             if(!map.hitClip(x-130,anchor-130,260,260)) continue;
             Graphics2D actor=camera.upright(map,x,anchor);
             if(!e.origin.air) Depth.contact(actor,x,y,12);
@@ -490,7 +489,7 @@ class View extends JPanel {
             Graphics2D standing=(Graphics2D)actor.create();
             standing.translate(x,y);
             standing.scale(1,1/PITCH);
-            standing.drawImage(sprites.sprite(e,game.finishing,camera.facing(e.shownFacing)),-Sprites.FOOT_X,-Sprites.FOOT_Y,null);
+            standing.drawImage(sprites.sprite(e,game.finishing,camera),-Sprites.FOOT_X,-Sprites.FOOT_Y,null);
             standing.dispose();
             if(selected || e.HitPoints<e.origin.HitPointsMax || e.owner==m.enemy)
                 bar(actor,x-21,y-(int)(72/PITCH),42,e);
@@ -512,7 +511,7 @@ class View extends JPanel {
             if(e.slowUntil>m.tick || e.rootUntil>m.tick)
                 for(int d=-2;d<=2;d++) line(actor,e.rootUntil>m.tick ? GREEN:0x97cef3,3,x+d*10,y+3,x+d*7+6,y-19);
             if(e.protectedUntil>m.tick) light(actor,0x95ffe194,x,y-29,34);
-            if(e.transport==1 && Kingdom.human(e)) Kingdom.cart(actor,e,x,y,camera.facing(e.shownFacing));
+            if(e.transport==1 && Kingdom.human(e)) Kingdom.cart(actor,e,x,y,camera.unitFacing(e),camera.walkProgress(e));
             else if(e.transport!=0)
             {
                 box(actor,0x43241a,x-38,y-17,25,14);
@@ -542,7 +541,7 @@ class View extends JPanel {
 
     private void battlefield(Graphics2D g, Mission m)
     {
-        Camera camera=new Camera(m);
+        Camera camera=new Camera(m,game.frameFraction());
         Graphics2D map=camera.ground(g);
         Rectangle bounds=camera.bounds();
         if(m.world.layer==0) ground.draw(map,m);
@@ -563,7 +562,7 @@ class View extends JPanel {
         StatusPanel.warning(map,m);
         map.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_OFF);
 
-        drawActors(map,m);
+        drawActors(map,m,camera);
         Workshop.rituals(map,m,camera);
         for(GameEntity e:new GameEntity[]{m.keep,m.camp})
         {
@@ -613,11 +612,11 @@ class View extends JPanel {
                 Graphics2D outline=(Graphics2D)map.create();
                 if(hover.mobile())
                 {
-                    int x=x(hover),anchor=groundY(hover);
+                    int x=camera.unitX(hover),anchor=camera.unitY(hover);
                     outline.dispose();
                     outline=camera.upright(map,x,anchor);
                     cx=x-w/2;
-                    cy=y(hover)-19-h/2;
+                    cy=anchor-camera.unitRise(hover)-(hover.origin.air ? 54:0)-h/2;
                 }
                 int color=hover.owner==m.enemy ? RED:hover.owner==m.nature ? GOLD:GREEN;
                 for(int a:new int[]{-1,1}) for(int b:new int[]{-1,1})

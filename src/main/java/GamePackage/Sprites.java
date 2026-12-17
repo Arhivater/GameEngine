@@ -10,7 +10,8 @@ import static GamePackage.GameEntity.Motion.*;
 
 class Sprites {
     static final int FOOT_X=68, FOOT_Y=84;
-    private record Pose(GamePrototype type, int dir, GameEntity.Motion motion, int frame, int look, int finish) {}
+    private record Pose(GamePrototype type, int dir, GameEntity.Motion motion, int frame, int look, int finish,
+                        int grade, int gesture, int stage, boolean burdened) {}
     private final java.util.LinkedHashMap<Pose,BufferedImage> cache=new java.util.LinkedHashMap<>(256,.75f,true) {
         protected boolean removeEldestEntry(java.util.Map.Entry<Pose,BufferedImage> e) { return size()>720; }
     };
@@ -18,7 +19,7 @@ class Sprites {
 
     BufferedImage sprite(GamePrototype type, int direction, GameEntity.Motion motion, int frame)
     {
-        return cache.computeIfAbsent(new Pose(type,direction,motion,frame,0,0),Sprites::draw);
+        return cache.computeIfAbsent(new Pose(type,direction,motion,motion==WALK && !type.air ? frame*6:frame,0,0,0,0,0,false),Sprites::draw);
     }
 
     static int look(GameEntity e)
@@ -30,24 +31,38 @@ class Sprites {
 
     BufferedImage sprite(GameEntity e) {return sprite(e,0);}
 
-    BufferedImage sprite(GameEntity e,int mode) {return sprite(e,mode,e.shownFacing);}
+    BufferedImage sprite(GameEntity e,int mode) {
+        Camera camera=e.location.world==null ? null:new Camera(e.location.world.m);
+        return sprite(e,mode,camera);
+    }
 
-    BufferedImage sprite(GameEntity e,int mode,int direction)
-    {
-        int look=look(e),frame=e.frame();
+    BufferedImage sprite(GameEntity e,int mode,Camera camera) {
+        int look=look(e),frame=e.frame(),finish=0,grade=0,gesture=0,stage=0;
+        int direction=camera==null ? e.shownFacing:camera.unitFacing(e);
+        int now=e.location.world==null ? 0:e.location.world.m.tick;
         var motion=e.motion;
-        int finish=0;
-        if(Kingdom.human(e))
-        {
-            int now=e.location.world.m.tick;
+        if(Gait.moving(e) && !e.origin.air) {
+            frame=Gait.frame(camera==null ? Gait.progress(e,0):camera.walkProgress(e));
+            grade=Gait.riseDelta(e);
+        } else if(motion==IDLE) {
+            if(e.workTime>0) {
+                motion=WORK;
+                frame=(now/3+e.id)&7;
+            } else if(!e.origin.air) {
+                var idle=IdleAct.pose(e,now);
+                frame=idle.breath();
+                gesture=idle.gesture();
+                stage=idle.stage();
+            } else frame=(now/3+e.id)&7;
+        }
+        if(Kingdom.human(e)) {
             look+=100;
             finish=e.location.world.m.aftermath.pose(e,now,mode);
-            if(e.workTime>0 && e.motion==IDLE) {motion=WORK;frame=(now/3+e.id)&7;}
-            else if(motion==IDLE) frame=(now/6+e.id*3)&7;
             if(now<e.hurtUntil) look+=20;
             if(e.torch) look+=40;
         }
-        return cache.computeIfAbsent(new Pose(e.origin,direction,motion,frame,look,finish),Sprites::draw);
+        boolean burdened=motion==WALK && e.transport!=0;
+        return cache.computeIfAbsent(new Pose(e.origin,direction,motion,frame,look,finish,grade,gesture,stage,burdened),Sprites::draw);
     }
 
     private static int cloth(GamePrototype t,int look)
@@ -87,8 +102,10 @@ class Sprites {
         boolean tagr=t.Alignment==Race.Tagr || p.look/10==2;
         boolean captain=t==Captain, guard=t==Guard || captain;
         double angle=p.dir*Math.PI/8, fx=Math.cos(angle), fy=Math.sin(angle);
-        double cycle=p.frame*Math.PI/4;
-        double stride=p.motion==WALK ? Math.sin(cycle):0;
+        boolean walking=p.motion==WALK && !t.air;
+        double gait=walking ? Gait.phase(p.frame):0;
+        double cycle=walking ? gait*2*Math.PI:p.motion==IDLE && !t.air ? p.frame*Math.PI/8:p.frame*Math.PI/4;
+        double stride=walking ? Math.cos(cycle):0;
         double phase=p.frame<=4 ? p.frame/4.:1-(p.frame-4)/3.;
         double swing=p.motion==ATTACK ? phase*phase:p.motion==WORK ? phase:0;
         double cast=p.motion==HEAL ? Math.sin(phase*Math.PI/2):0;
@@ -120,38 +137,47 @@ class Sprites {
                     line(g,glow,2,sign*11,-24,sign*(16+j*2),-44+j*7);
                 }
         }
-        if(t==Rider)
-        {
-            oval(g,INK,0,-15,21,13);
-            oval(g,0x754028,0,-16,19,10);
-            oval(g,INK,fx*21,-20+8*fy,9,10);
-            oval(g,0xa5603d,fx*21,-20+8*fy,7,8);
-            for(int side:new int[]{-1,1})
-            {
-                double offset=side*16;
-                line(g,0x47272a,6,offset,-10,offset-stride*5,-3);
-                line(g,GOLD,2,fx*20+side*4,-19+8*fy,fx*24+side*6,-23+8*fy);
-            }
+        double widthScale=1.13, heightScale=1;
+        if(human) {
+            widthScale*=t==Guard || t==Warden ? 1.13:1.04;
+            heightScale*=1.10;
         }
-        if(human) g.scale(t==Guard || t==Warden ? 1.13:1.04,1.10);
-        if(tagr) g.scale(1.08,1.01);
-        if(t==Worker) g.scale(.96,.96);
-        double lift=Math.abs(stride)*2;
+        if(tagr) {
+            widthScale*=1.08;
+            heightScale*=1.01;
+        }
+        if(t==Worker) {
+            widthScale*=.96;
+            heightScale*=.96;
+        }
+        if(t.gesture==GamePrototype.Gesture.RIDER) mount(g,p,fx,fy,gait,walking);
+        g.scale(widthScale/1.13,heightScale);
+        double gesture=p.gesture==0 ? 0:IdleAct.envelope(p.stage);
+        double breath=p.motion==IDLE && p.gesture==0 ? Math.sin(cycle)*1.25:0;
+        double lift=walking ? (1-Math.pow(Math.sin(cycle),2))*(p.burdened ? 1.5:2.9):0;
+        double sway=walking ? Math.cos(cycle)*1.7:gesture*Math.sin(p.stage*Math.PI/6)*1.2;
+        double lean=walking ? (p.burdened ? 4.5:2)*fx:gesture*fx;
+        double distance=Gait.distance(p.dir);
         for(int side:new int[]{fx<0 ? 1:-1,fx<0 ? -1:1})
         {
-            double foot=side*stride*7;
-            double x=side*fy*5+fx*foot, y=fy*foot*.52-side*fx*2-Math.max(0,side*stride)*4;
-            line(g,INK,7,side*fy*4,-16,x,y-3);
-            line(g,0x674536,4,side*fy*4,-15,x,y-3);
-            line(g,0x322627,6,x,y-3,x+fx*3,y-2);
-            line(g,0xa9744d,1.5,x-2,y-6,x+2,y-6);
+            Gait.Foot foot=walking ? Gait.foot(gait+(side==1 ? .5:0),distance,Gait.clearance(t.gesture,p.burdened))
+                    :new Gait.Foot(0,0,true);
+            if(t.gesture==GamePrototype.Gesture.RIDER) {
+                line(g,INK,6,side*fy*4,-20,side*fy*7,-9-side*fx*2);
+                line(g,0x76513a,3,side*fy*4,-20,side*fy*7,-9-side*fx*2);
+                continue;
+            }
+            double x=side*fy*6+fx*foot.along()/widthScale;
+            double y=-side*fx*3+(Game.PITCH*(fy-p.grade/distance)*foot.along()-foot.lift())/heightScale;
+            double hipX=side*fy*4+lean,hipY=-17-lift+breath+sway*.34;
+            leg(g,hipX,hipY,x,y,fx,fy,foot.planted(),side);
         }
-        g.translate(fx*swing*3,-lift+swing*(p.motion==WORK ? 6:2));
+        g.translate(lean+fy*sway+fx*swing*3,-lift+breath+sway*.34+swing*(p.motion==WORK ? 6:2));
         if(human)
         {
-            double sway=Math.sin(cycle-.9);
+            double capeSway=Math.sin(cycle-.9);
             if(p.finish!=0) {
-                double lean=switch(p.finish) {
+                double recoil=switch(p.finish) {
                     case 1 -> .21;
                     case 2 -> -.22;
                     case 3 -> .32;
@@ -159,11 +185,11 @@ class Sprites {
                     default -> -.13;
                 };
                 g.translate(0,-14);
-                g.rotate(lean*swing*(fx<0 ? -1:1));
+                g.rotate(recoil*swing*(fx<0 ? -1:1));
                 g.translate(0,14);
             }
-            g.translate(p.look/20%2==0 ? -fx*4:0,p.motion==IDLE ? sway*1.35:0);
-            if(fy>=0 && t!=Worker) Regalia.cape(g,fx,fy,sway,coat);
+            g.translate(p.look/20%2==0 ? -fx*4:0,0);
+            if(fy>=0 && t!=Worker) Regalia.cape(g,fx,fy,capeSway,coat);
         }
         if(!human && fy>=0 && t!=Worker)
             poly(g,INK,-7,-34,8,-33,12-fx*10,-8+stride*2,-fx*12,-12,-12-fx*9,-7-stride*2);
@@ -224,9 +250,11 @@ class Sprites {
         if(t==Priest || t==Warden)
         {
             double px=fy>=0 ? -16:16;
-            line(g,0x523029,4,px,-4,px+fx*6,-46-6*cast);
-            diamond(g,GOLD,px+fx*6,-47-6*cast,6);
-            diamond(g,t==Priest ? PAPER:0x769fff,px+fx*6,-47-6*cast,4);
+            double tip=px+fx*6+gesture*(p.gesture==1 ? -5:4);
+            double top=-47-6*cast-gesture*(p.gesture==1 ? 3:8);
+            line(g,0x523029,4,px,-4,tip,top+1);
+            diamond(g,GOLD,tip,top,6);
+            diamond(g,t==Priest ? PAPER:0x769fff,tip,top,4);
         }
         if(t==Worker || t==Sapper)
         {
@@ -238,7 +266,7 @@ class Sprites {
         }
         Graphics2D h=(Graphics2D)g.create();
         line(g,0x332332,8,0,-31,fx,-37);
-        h.translate(fx*(1+3*swing),-39+fy*1.6);
+        h.translate(fx*(1+3*swing+gesture*1.5),-39+fy*1.6+gesture*2.7);
         h.scale(1.07,1.04);
         if(human) h.rotate(Math.sin(cycle-.3)*.035+(p.look/20%2==0 ? -.16:0));
         head(h,t,fx,fy,human && p.motion==IDLE && p.frame==6 ? .68:0,p.look);
@@ -259,6 +287,42 @@ class Sprites {
                         || opaque(image,x,y+1) || opaque(image,x,y-1)))
                     image.setRGB(x,y,0xe5120c15);
         return PixelArt.finish(image,2);
+    }
+
+    private static void leg(Graphics2D g,double hx,double hy,double x,double y,double fx,double fy,
+                            boolean support,int side) {
+        double bend=support ? 2:5;
+        double kx=(hx+x)*.5+fx*bend,ky=(hy+y)*.5+fy*bend*.5;
+        int leather=side<0 ? 0x7d614d:0x5d493f;
+        line(g,INK,7,hx,hy,kx,ky);
+        line(g,leather,4,hx,hy,kx,ky);
+        line(g,INK,6,kx,ky,x,y-3);
+        line(g,0xa18262,3,kx,ky,x,y-3);
+        double toe=3.3*fx, toeY=1.7*fy;
+        poly(g,INK,x-3,y-4,x+toe-2,y+toeY-5,x+toe+3,y+toeY-2,x+toe+3,y+toeY+1,x-3,y+1);
+        line(g,0xb59670,1.3,x-1,y-2,x+toe+1,y+toeY-2);
+    }
+
+    private static void mount(Graphics2D g,Pose p,double fx,double fy,double gait,boolean walking) {
+        double d=Gait.distance(p.dir), clearance=Gait.clearance(GamePrototype.Gesture.RIDER,false);
+        for(int side:new int[]{-1,1}) for(int end:new int[]{-1,1}) {
+            double lead=end*15;
+            Gait.Foot tap=walking ? Gait.foot(gait+(side==end ? 0:.5),d,clearance):new Gait.Foot(0,0,true);
+            double x=fx*lead+side*fy*8, y=fy*lead*Game.PITCH-side*fx*3;
+            double a=x+fx*tap.along()/1.13,b=y+Game.PITCH*(fy-p.grade/d)*tap.along()-tap.lift();
+            double k=(a+x)/2-fx*end*4,j=(b+y-13)/2;
+            line(g,INK,6,x,y-15,k,j);
+            line(g,0x7a5135,3,x,y-15,k,j);
+            line(g,INK,5,k,j,a,b-1);
+            line(g,side<0 ? 0xa97747:0x714b34,2.4,k,j,a,b-1);
+            line(g,0x362b2d,3,a-2,b,a+2,b);
+        }
+        oval(g,INK,0,-15,21,13);
+        oval(g,0x754028,0,-16,19,10);
+        oval(g,INK,fx*21,-20+8*fy,9,10);
+        oval(g,0xa5603d,fx*21,-20+8*fy,7,8);
+        for(int side:new int[]{-1,1})
+            line(g,GOLD,2,fx*20+side*4,-19+8*fy,fx*24+side*6,-23+8*fy);
     }
 
     private static boolean opaque(BufferedImage image, int x, int y)
@@ -316,6 +380,31 @@ class Sprites {
             x+=fx*forward*swing;
             y+=(lift+fy*forward*.52)*swing;
         }
+        double inspect=p.gesture==0 ? 0:IdleAct.envelope(p.stage);
+        double rub=inspect*Math.sin(p.stage*Math.PI/2);
+        double facing=fx<0 ? -1:1;
+        if(inspect>0) {
+            switch(t.gesture) {
+                case SWORD, AXE -> {
+                    x+=facing*(main ? 5:9)*inspect;
+                    y-=main ? 4*inspect:9*inspect+rub*4;
+                }
+                case BOW -> {
+                    x+=facing*(main ? -6:5)*inspect;
+                    y-=(main ? 4:8)*inspect;
+                    if(p.gesture==2 && main) y-=rub*3;
+                }
+                case TOOL -> {
+                    x+=facing*(main ? 4:-5)*inspect;
+                    y-=(p.gesture==1 ? 8:5)*inspect+rub*2;
+                }
+                case STAFF -> {
+                    x+=facing*(main ? 3:7)*inspect;
+                    y-=main ? 3*inspect:8*inspect+rub*2;
+                }
+                case RIDER -> { x+=facing*6*inspect; y-=3*inspect+rub; }
+            }
+        }
         double sx=side*fy*9, sy=-30-side*fx*4;
         line(g,INK,8,sx,sy,x,y);
         line(g,cloth(t,p.look),5,sx,sy,x,y);
@@ -332,7 +421,7 @@ class Sprites {
             tool.translate(x,y);
             double a=fx>=0 ? 1:-1;
             tool.rotate(a*(switch(p.finish){case 1 -> .6;case 2 -> -1.7;case 3 -> -.9;case 4 -> 1.1;case 5 -> -2.3;default -> 0;})*swing);
-            tool.rotate(a*(.45+stride*.16+(p.motion==WORK || p.motion==ATTACK ? 2*swing-(p.frame==2 ? 1.3:0):0)));
+            tool.rotate(a*(.45+stride*.16+inspect*(p.gesture==1 ? -.78:.38)+(p.motion==WORK || p.motion==ATTACK ? 2*swing-(p.frame==2 ? 1.3:0):0)));
             line(tool,INK,5,0,6,0,-24);
             line(tool,0xec9855,2,0,5,0,-24);
             poly(tool,INK,-14,-18,-9,-25,0,-28,10,-25,15,-18,3,-22,-5,-22);
@@ -341,9 +430,11 @@ class Sprites {
             if(t==Sapper) box(tool,0x9ca5b0,-11,-30,18,11);
             tool.dispose();
         }
-        else if(main && !bow)
+        else if(main && !bow && (inspect==0 ||
+                t.gesture!=GamePrototype.Gesture.STAFF && t.gesture!=GamePrototype.Gesture.RIDER))
         {
             double angle=-1.05+stride*.18;
+            if(inspect>0) angle+=(p.gesture==1 ? .81:-.57)*inspect;
             if(p.motion==ATTACK || p.motion==WORK)
             {
                 double windup=p.frame<=2 ? p.frame*.5:p.frame<=4 ? (4-p.frame)*.5:0;
@@ -370,7 +461,15 @@ class Sprites {
                 line(g,PAPER,2,u+d*6,v-5,u+d*7,v+4);
             }
             else line(g,GOLD,2.6,x-5,y-3,x+4,y-5);
+            if(inspect>.55 && p.gesture==1) {
+                double d=.54+.22*Math.sin(p.stage*Math.PI/2);
+                double a=x+(u-x)*d,b=y+(v-y)*d;
+                line(g,INK,4,a-3,b+2,a+3,b-3);
+                line(g,0xb39c89,2,a-2,b+1,a+3,b-2);
+            }
         }
+        if(inspect>0 && main && t.gesture==GamePrototype.Gesture.RIDER)
+            line(g,0xe3aa68,1.8,x,y,fx*(p.gesture==1 ? 19:25),-20+7*fy);
         if(!main && p.look<140 && (t==Captain || t==Guard))
         {
             double w=(p.look>=100 ? 7:5)+Math.abs(fy)*4;
@@ -385,14 +484,17 @@ class Sprites {
         if(!main && bow)
         {
             double u=x-6*fx, w=11*fy;
-            line(g,PAPER,1,u-w,y-15,x-12*fx*swing,y);
-            line(g,PAPER,1,u+w,y+15,x-12*fx*swing,y);
+            double tension=x-12*fx*swing-facing*(p.gesture==1 ? 9:4)*inspect;
+            line(g,PAPER,1,u-w,y-15,tension,y);
+            line(g,PAPER,1,u+w,y+15,tension,y);
             QuadCurve2D arc=new QuadCurve2D.Double(u-w,y-15,x+fx*13+2,y,u+w,y+15);
             g.setStroke(new BasicStroke(4));
             g.setColor(color(INK)); g.draw(arc);
             g.setStroke(new BasicStroke(2));
             g.setColor(color(GOLD)); g.draw(arc);
             if(swing>0) line(g,PAPER,1.6,x-10*fx,y-5*fy,x+fx*12,y+6*fy);
+            else if(inspect>.4 && p.gesture==2)
+                line(g,0xefcf9e,1.6,tension-facing*7,y+6,x+facing*10,y-2);
         }
         oval(g,INK,x,y,3.7,3.7);
         oval(g,tagr ? 0x996445:0xeaac72,x,y,2.7,2.7);

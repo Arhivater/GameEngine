@@ -39,8 +39,8 @@ final class Depth {
         boolean overlap=false;
         for(var unit:visible) {
             if(!unit.mobile() || camera.foot(unit)>=base) continue;
-            Point feet=camera.local(View.x(unit),View.groundY(unit));
-            if(feet.y+19-View.rise(unit)>=base-height && Math.abs(center.x-feet.x)<=half+67) {
+            Point feet=camera.local(camera.unitX(unit),camera.unitY(unit));
+            if(feet.y+19-camera.unitRise(unit)>=base-height && Math.abs(center.x-feet.x)<=half+67) {
                 overlap=true;
                 break;
             }
@@ -60,9 +60,9 @@ final class Depth {
         else Workshop.structure(f,e,m.tick,camera);
         for(var unit:visible) {
             if(!unit.mobile() || camera.foot(unit)>=base) continue;
-            Point feet=camera.local(View.x(unit),View.groundY(unit));
-            int u=x+feet.x-center.x,v=y+feet.y-center.y+19-View.rise(unit);
-            if(Math.abs(x-u)>half+67 || feet.y+19-View.rise(unit)<base-height) continue;
+            Point feet=camera.local(camera.unitX(unit),camera.unitY(unit));
+            int u=x+feet.x-center.x,v=y+feet.y-center.y+19-camera.unitRise(unit);
+            if(Math.abs(x-u)>half+67 || feet.y+19-camera.unitRise(unit)<base-height) continue;
             f.setComposite(AlphaComposite.DstOut);
             for(int i=0;i<6;i++) {
                 f.setColor(new Color(0,0,0,unit==m.active() ? 63:43));

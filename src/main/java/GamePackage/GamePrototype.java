@@ -46,6 +46,9 @@ public class GamePrototype {
         abilities.add(a);
     }
 
+    enum Gesture { SWORD, BOW, TOOL, AXE, STAFF, RIDER }
+    Gesture gesture = Gesture.SWORD;
+
     static final GamePrototype Keep=new GamePrototype(Race.Human,"Застава",480,3,3);
     static final GamePrototype Camp=new TagrCamp();
     static final GamePrototype Mine=new GoldMine();
@@ -85,6 +88,11 @@ public class GamePrototype {
     }
 
     static {
+        for(GamePrototype type:new GamePrototype[]{Archer,Scout}) type.gesture=Gesture.BOW;
+        for(GamePrototype type:new GamePrototype[]{Worker,Sapper}) type.gesture=Gesture.TOOL;
+        for(GamePrototype type:new GamePrototype[]{Grunt,Chief}) type.gesture=Gesture.AXE;
+        for(GamePrototype type:new GamePrototype[]{Priest,Warden}) type.gesture=Gesture.STAFF;
+        Rider.gesture=Gesture.RIDER;
         Shaft.building=Building.MINE;
         Field.building=Building.FOOD;
         Tower.building=Building.TOWER;
@@ -143,6 +151,8 @@ class GameEntity {
     Motion motion=Motion.IDLE;
     int hurtUntil,poisonUntil;
     int duration, cooldown, blocked, wave, walkFrame;
+    int quietSince=-1;
+    double wheelDistance;
     static final int HEAL_TIME=20*Mission.SECOND, HEAL_AMOUNT=65;
 
     public GameEntity(GamePrototype basedOn, Map l, Player o, int x, int y)
@@ -288,6 +298,7 @@ class GameEntity {
     {
         motion=state;
         duration=cadre=time;
+        if(state!=Motion.IDLE) quietSince=-1;
     }
 
     void step(int dir)
@@ -325,7 +336,11 @@ class GameEntity {
     {
         turn();
         if(cooldown>0) --cooldown;
-        if(motion==Motion.WALK) ++walkFrame;
+        if(motion==Motion.WALK)
+        {
+            ++walkFrame;
+            if(transport==1 && cadre>0 && duration>0) wheelDistance+=Gait.distance(facing)/duration;
+        }
         if(cadre>0)
         {
             --cadre;
@@ -334,6 +349,9 @@ class GameEntity {
             start(Motion.IDLE,0);
         }
         mission.chooseAction(this);
+        if(IdleAct.free(this)) {
+            if(quietSince<0) quietSince=mission.tick;
+        } else quietSince=-1;
     }
 }
 
