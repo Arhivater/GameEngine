@@ -93,8 +93,9 @@ class Landscape {
     // scenery and publish complete tiles only. The EDT owns the request set.
     void draw(Graphics2D g,Mission m)
     {
-        for(int j=m.cameraY/CHUNK;j<rows && j*CHUNK<m.cameraY+Game.WORLD_H;j++)
-            for(int i=m.cameraX/CHUNK;i<columns && i*CHUNK<m.cameraX+Game.WORLD_W;i++)
+        Rectangle area=Camera.clip(g,m.GameMap);
+        for(int j=area.y/CHUNK;j<rows && j*CHUNK<area.y+area.height;j++)
+            for(int i=area.x/CHUNK;i<columns && i*CHUNK<area.x+area.width;i++)
             {
                 int key=i+columns*j,ox=i*CHUNK,oy=j*CHUNK;
                 recent.remove(key);recent.add(key);
@@ -208,7 +209,6 @@ class Landscape {
             if(x<ox-250 || y<oy-250 || x>ox+CHUNK+250 || y>oy+CHUNK+250) continue;
             light(g,0x44ed7532,x,y,244);
             if(e==keep && Kingdom.human(e)) continue;
-            building(g,e);
             if(e==keep) supplies(g,x-68,y+66);
             supplies(g,x+(e==keep ? 65:95),y+(e==keep ? 66:45));
         }
@@ -355,9 +355,13 @@ class Landscape {
 
     void firelight(Graphics2D g, Mission m)
     {
+        Camera camera=new Camera(m);
         for(int[] p:sconces)
-            if(m.map().visible(0,p[0]/TILE,p[1]/TILE) && g.hitClip(p[0]-100,p[1]-145,200,230))
-                torch(g,p[0],p[1]-27,m.tick,1);
+            if(m.map().visible(0,p[0]/TILE,p[1]/TILE) && g.hitClip(p[0]-130,p[1]-130,260,260)) {
+                Graphics2D lamp=camera.upright(g,p[0],p[1]);
+                torch(lamp,p[0],p[1]-27,m.tick,1);
+                lamp.dispose();
+            }
         for(int[] p:sconces)
         {
             if(!m.map().visible(0,p[0]/TILE,p[1]/TILE) || Math.abs(p[0]-riverX)!=93 || !g.hitClip(p[0]-150,p[1]-100,300,200)) continue;
@@ -371,20 +375,26 @@ class Landscape {
                 box(g,(alpha<<24)|0xff993a,u-9,v,12+i*11%17,2);
             }
         }
-        for(GameEntity e:new GameEntity[]{m.keep,m.camp})
-            if(!(e==keep && Kingdom.human(e)) && m.world.visible(e)) flag(g,e.centerX()*30,e.centerY()*30-161,e==m.keep ? BLUE:RED,m.tick);
-        if(m.active()==m.keep) flag(g,m.rallyX*TILE+30,m.rallyY*TILE-12,GREEN,m.tick);
+        if(m.active()==m.keep && m.map().visible(0,m.rallyX,m.rallyY)) {
+            int x=m.rallyX*TILE+30,y=m.rallyY*TILE+30;
+            Graphics2D marker=camera.upright(g,x,y);
+            flag(marker,x,y-42,GREEN,m.tick);
+            marker.dispose();
+        }
         for(int i=0;i<m.caches().length;i++)
         {
             if((m.supplies&(1<<i))!=0) continue;
             int[] p=m.caches()[i];
             int x=p[0]*TILE+30,y=p[1]*TILE+40;
             if(!m.map().visible(0,p[0],p[1]) || !g.hitClip(x-60,y-60,120,120)) continue;
-            light(g,0xa9ffad30,x,y-18,54);
-            supplies(g,x,y);
-            diamond(g,GOLD,x,y-38+Math.sin(m.tick*.11)*3,6);
+            Graphics2D crate=camera.upright(g,x,y);
+            light(crate,0xa9ffad30,x,y-18,54);
+            supplies(crate,x,y);
+            diamond(crate,GOLD,x,y-38+Math.sin(m.tick*.11)*3,6);
+            crate.dispose();
         }
-        if(!g.hitClip(riverX-90,m.cameraY,180,Game.WORLD_H)) return;
+        Rectangle area=g.getClipBounds();
+        if(area!=null && !area.intersects(riverX-90,0,180,m.GameMap.height*TILE)) return;
         for(int i=0;i<m.GameMap.height*3;i++)
         {
             int y=(i*163+m.tick*2)%(m.GameMap.height*TILE),x=riverX-47+i*43%84;

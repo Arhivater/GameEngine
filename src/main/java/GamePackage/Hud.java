@@ -310,6 +310,9 @@ class Hud {
         commandGrid(g,m);
         minimap(g,m);
         view.button(g,keys.key("layer")+(m.world.layer==0 ? "  Поверхность":"  Подземелье"),1680,TOP+12,218,40,false,view.game::layer);
+        Rectangle compass=new Rectangle(1619,TOP+12,47,40);
+        view.button(g,new String[]{"С","З","Ю","В"}[m.cameraTurn],compass.x,compass.y,compass.width,compass.height,
+                m.cameraTurn!=0,()->view.game.turnCamera(0));
         String hint=m.tick<m.hintUntil ? m.hint:"";
         if(view.game.buildingMenu && view.game.placing==null) hint="Выберите здание   •   Esc  Отмена";
         if(view.game.targeting!=null)
@@ -329,6 +332,8 @@ class Hud {
         if(!tooltip.isEmpty()) hint=tooltip;
         if(view.mouse.x>=1060 && view.mouse.x<=1250 && view.mouse.y>=0 && view.mouse.y<TOP)
             hint="Далее  •  "+Rules.phaseName[(m.battle.phase()+1)%4]+" через "+m.battle.left()+" с";
+        if(compass.contains(view.mouse))
+            hint="Ракурс: "+keys.key("cameraLeft")+" / "+keys.key("cameraRight")+" или СКМ с перетаскиванием   •   ЛКМ: сброс";
         if(!hint.isEmpty())
         {
             g.setFont(SANS.deriveFont(20f));
@@ -575,8 +580,12 @@ class Hud {
             for(Sites.Deposit d:m.sites.deposits) if((d.known&1)!=0) diamond(gg,GOLD,(d.x+1)*sx,(d.y+1)*sy,4);
         }
         if(m.active()==m.keep && m.world.layer==0) diamond(gg,GREEN,(m.rallyX+.5)*sx,(m.rallyY+.5)*sy,4);
-        frame(gg,PAPER,(int)(m.cameraX*sx/TILE),(int)(m.cameraY*sy/TILE),
-                (int)(WORLD_W*sx/TILE)-1,(int)(WORLD_H*sy/TILE)-1);
+        Camera camera=new Camera(m);
+        Rectangle footprint=camera.bounds();
+        frame(gg,PAPER,(int)(footprint.x*sx/TILE),(int)(footprint.y*sy/TILE),
+                Math.max(1,(int)(footprint.width*sx/TILE)-1),Math.max(1,(int)(footprint.height*sy/TILE)-1));
+        Point front=camera.unproject(WORLD_W/2,0);
+        diamond(gg,PAPER,front.x*sx/TILE,front.y*sy/TILE,5);
         gg.dispose();
         bevel(g,mini.x-2,mini.y-2,mini.width+3,mini.height+3,BRASS);
     }

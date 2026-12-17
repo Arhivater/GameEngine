@@ -137,7 +137,9 @@ final class StatusPanel {
                 g.setColor(color(tint));
                 g.drawArc(x-24,y-24,48,48,90,720*(e.duration-e.cadre)/e.duration);
                 String name=side==2 ? "Буря":side==1 ? "Корни":"Защита";
-                text(g,name+" • "+((e.cadre-e.duration/2+1)/2)/10.0+" с",x,y-32,16,PAPER,true,true);
+                Graphics2D label=new Camera(m).upright(g,x,y);
+                text(label,name+" • "+((e.cadre-e.duration/2+1)/2)/10.0+" с",x,y-32,16,PAPER,true,true);
+                label.dispose();
             }
     }
 }

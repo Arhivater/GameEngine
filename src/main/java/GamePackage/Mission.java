@@ -53,7 +53,7 @@ class Mission {
     final java.util.HashMap<Integer,List<GameEntity>> groups=new java.util.HashMap<>();
     List<GameEntity> selected=new ArrayList<>();
     int tick, wave, nextWave=FIRST, training, delivered, recruited, stage;
-    int cameraX,cameraY;
+    int cameraX,cameraY,cameraTurn;
     String hint="";
     int hintUntil;
     int markX,markY,markUntil;

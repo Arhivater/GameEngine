@@ -122,6 +122,8 @@ class View extends JPanel {
     }
     Point drag,mouse=new Point(-1,-1);
     boolean shift,ctrl,scrolling;
+    int turnMouseX;
+    boolean turning;
     record Button(Rectangle bounds, Runnable action) {}
     List<Button> buttons=new ArrayList<>();
 
@@ -139,6 +141,16 @@ class View extends JPanel {
             public void mouseDragged(MouseEvent e)
             {
                 mouseMoved(e);
+                if(turning)
+                {
+                    int dx=e.getX()-turnMouseX;
+                    if(Math.abs(dx)>=Math.max(30,getWidth()/16))
+                    {
+                        game.turnCamera(dx>0 ? 1:-1);
+                        turnMouseX=e.getX();
+                    }
+                    return;
+                }
                 if(scrolling && game.screen==PLAY) hud.navigate(mouse,false,false);
             }
 
@@ -157,8 +169,14 @@ class View extends JPanel {
                         return;
                     }
                 shift=ctrl=false;
-                if(game.screen!=PLAY || !left && !right) return;
                 int x=mouse.x,y=mouse.y;
+                if(game.screen==PLAY && SwingUtilities.isMiddleMouseButton(e) && y>=TOP && y<BOTTOM)
+                {
+                    turning=true;
+                    turnMouseX=e.getX();
+                    return;
+                }
+                if(game.screen!=PLAY || !left && !right) return;
                 if(right && hud.auto(mouse)) return;
                 if(Hud.mini.contains(mouse))
                 {
@@ -168,6 +186,7 @@ class View extends JPanel {
                 }
                 if(y<TOP || y>=BOTTOM || x<0 || x>=Game.WIDTH) return;
                 Point p=world(mouse);
+                if(!game.mission.map().inside(Math.floorDiv(p.x,TILE),Math.floorDiv(p.y,TILE))) return;
                 if(game.placing!=null)
                 {
                     if(right || game.mission.sites.build(game.placing,p.x/TILE,p.y/TILE,game.angle))
@@ -182,6 +201,7 @@ class View extends JPanel {
 
             public void mouseReleased(MouseEvent e)
             {
+                if(SwingUtilities.isMiddleMouseButton(e)) turning=false;
                 scrolling=false;
                 if(drag!=null && SwingUtilities.isLeftMouseButton(e) && game.screen==PLAY)
                 {
@@ -205,7 +225,7 @@ class View extends JPanel {
 
     Point world(Point p)
     {
-        return new Point((int)(p.x/ZOOM)+game.mission.cameraX,(int)((p.y-TOP)/GROUND_Y)+game.mission.cameraY);
+        return new Camera(game.mission).world(p);
     }
 
     @Override protected void paintComponent(Graphics graphics)
@@ -402,8 +422,15 @@ class View extends JPanel {
 
     static int x(GameEntity e) { return (int)Math.round(e.centerX()*30+TILE*e.moveOffsetX()); }
     static int y(GameEntity e) {
-        int rise = e.location.elevation == null ? 0 : e.location.elevation.rise(e);
-        return (int)Math.round(e.centerY()*30+TILE*e.moveOffsetY())+19-(e.origin.air ? 54:0)-rise;
+        return groundY(e)+19-(e.origin.air ? 54:0)-rise(e);
+    }
+
+    static int rise(GameEntity e) {
+        return e.location.elevation == null ? 0 : e.location.elevation.rise(e);
+    }
+
+    static int groundY(GameEntity e) {
+        return (int)Math.round(e.centerY()*30+TILE*e.moveOffsetY());
     }
 
     void bar(Graphics2D g, int x, int y, int width, GameEntity e)
@@ -422,105 +449,108 @@ class View extends JPanel {
 
     private void drawActors(Graphics2D map,Mission m)
     {
+        Camera camera=new Camera(m);
         List<GameEntity> units=new ArrayList<>(m.TheHuman.PlayerEntity);
         units.addAll(m.enemy.PlayerEntity);
-        units.removeIf(e->!m.world.visible(e) || e==m.camp || e==m.keep && !Kingdom.human(e));
+        units.removeIf(e->!m.world.visible(e));
         if(m.world.layer==0)
             for(var e:m.nature.PlayerEntity)
-                if(e.origin==Pine && map.hitClip(e.x*60-60,e.y*60-150,180,270) && m.world.visible(e))
+                if(e.origin==Pine && map.hitClip(e.x*60-210,e.y*60-210,420,420) && m.world.visible(e))
                     units.add(e);
-        units.sort(Comparator.comparingInt(Depth::foot));
+        units.sort(Comparator.comparingInt(camera::foot).thenComparingInt(e->e.id));
         for(GameEntity e:units)
         {
             if(!e.mobile()) {
-                if(map.hitClip(e.x*60-80,e.y*60-260,420,530)) depth.object(map,m,e,units);
+                if(map.hitClip(e.centerX()*30-300,e.centerY()*30-300,600,600)) depth.object(map,m,e,units,camera);
                 continue;
             }
-            int x=x(e),y=y(e);
-            if(!map.hitClip(x-72,y-90,144,148)) continue;
-            if(!e.origin.air) Depth.contact(map,x,y,12);
-            oval(map,0x9a14101e,x,y+(e.origin.air ? 54:0),23,8);
+            int x=x(e),anchor=groundY(e),y=y(e);
+            if(!map.hitClip(x-130,anchor-130,260,260)) continue;
+            Graphics2D actor=camera.upright(map,x,anchor);
+            if(!e.origin.air) Depth.contact(actor,x,y,12);
+            oval(actor,0x9a14101e,x,y+(e.origin.air ? 54:0),23,8);
             if(!e.origin.air && m.world.layer==0)
             {
                 double d=m.battle.phase()%2==1 ? 1.7:m.battle.daylight();
-                poly(map,0x55140f1c,x-11,y,x+7,y-3,x+25*d,y+11*d,x+20*d,y+18*d,x+13*d,y+15*d);
+                poly(actor,0x55140f1c,x-11,y,x+7,y-3,x+25*d,y+11*d,x+20*d,y+18*d,x+13*d,y+15*d);
             }
-            if(e.owner==m.enemy) light(map,0x52e44926,x,y-22,38);
+            if(e.owner==m.enemy) light(actor,0x52e44926,x,y-22,38);
             boolean selected=m.selected.contains(e) || m.inspected==e;
             if(selected || e.motion==GameEntity.Motion.HEAL)
             {
-                map.setColor(color(e.owner==m.enemy ? RED:m.active()==e && m.selected.size()>1 ? GOLD:GREEN));
-                map.setStroke(new BasicStroke(2.5f));
-                map.drawOval(x-25,y-9,50,17);
+                actor.setColor(color(e.owner==m.enemy ? RED:m.active()==e && m.selected.size()>1 ? GOLD:GREEN));
+                actor.setStroke(new BasicStroke(2.5f));
+                actor.drawOval(x-25,y-9,50,17);
                 if(e.motion==GameEntity.Motion.HEAL)
                 {
-                    light(map,0x704eeeab,x,y,180);
-                    map.drawOval(x-180,y-180,360,360);
+                    light(actor,0x704eeeab,x,y,180);
+                    actor.drawOval(x-180,y-180,360,360);
                 }
             }
-            Graphics2D standing=(Graphics2D)map.create();
+            Graphics2D standing=(Graphics2D)actor.create();
             standing.translate(x,y);
             standing.scale(1,1/PITCH);
-            standing.drawImage(sprites.sprite(e,game.finishing),-Sprites.FOOT_X,-Sprites.FOOT_Y,null);
+            standing.drawImage(sprites.sprite(e,game.finishing,camera.facing(e.shownFacing)),-Sprites.FOOT_X,-Sprites.FOOT_Y,null);
             standing.dispose();
             if(selected || e.HitPoints<e.origin.HitPointsMax || e.owner==m.enemy)
-                bar(map,x-21,y-(int)(72/PITCH),42,e);
+                bar(actor,x-21,y-(int)(72/PITCH),42,e);
             if(e.torch)
             {
-                Shape clip=map.getClip();
-                Kingdom.clipLight(map,e,3);
+                Graphics2D lightWorld=(Graphics2D)map.create();
+                Kingdom.clipLight(lightWorld,e,3);
+                Graphics2D lamp=camera.upright(lightWorld,x,anchor);
                 if(m.battle.side(e)==1)
                 {
-                    light(map,0xb5ffd95a,x+19,y-38,50);
-                    diamond(map,GOLD,x+19,y-38,9);
-                    diamond(map,PAPER,x+19,y-38,5);
+                    light(lamp,0xb5ffd95a,x+19,y-38,50);
+                    diamond(lamp,GOLD,x+19,y-38,9);
+                    diamond(lamp,PAPER,x+19,y-38,5);
                 }
-                else torch(map,x+17,y-31,m.tick,.8);
-                map.setClip(clip);
+                else torch(lamp,x+17,y-31,m.tick,.8);
+                lamp.dispose();
+                lightWorld.dispose();
             }
             if(e.slowUntil>m.tick || e.rootUntil>m.tick)
-                for(int d=-2;d<=2;d++) line(map,e.rootUntil>m.tick ? GREEN:0x97cef3,3,x+d*10,y+3,x+d*7+6,y-19);
-            if(e.protectedUntil>m.tick) light(map,0x95ffe194,x,y-29,34);
-            if(e.transport==1 && Kingdom.human(e)) Kingdom.cart(map,e,x,y);
+                for(int d=-2;d<=2;d++) line(actor,e.rootUntil>m.tick ? GREEN:0x97cef3,3,x+d*10,y+3,x+d*7+6,y-19);
+            if(e.protectedUntil>m.tick) light(actor,0x95ffe194,x,y-29,34);
+            if(e.transport==1 && Kingdom.human(e)) Kingdom.cart(actor,e,x,y,camera.facing(e.shownFacing));
             else if(e.transport!=0)
             {
-                box(map,0x43241a,x-38,y-17,25,14);
-                box(map,BRASS,x-37,y-15,23,5);
+                box(actor,0x43241a,x-38,y-17,25,14);
+                box(actor,BRASS,x-37,y-15,23,5);
                 if(e.transport==1)
                 {
-                    oval(map,INK,x-27,y-4,7,7);
-                    diamond(map,BRASS,x-27,y-4,3);
+                    oval(actor,INK,x-27,y-4,7,7);
+                    diamond(actor,BRASS,x-27,y-4,3);
                 }
                 if(e.transport==2)
                 {
-                    line(map,0xa68345,3,x-45,y-12,x-8,y-15);
-                    for(int i=0;i<4;i++) diamond(map,0x99b844,x-36+i*6,y-15,4);
+                    line(actor,0xa68345,3,x-45,y-12,x-8,y-15);
+                    for(int i=0;i<4;i++) diamond(actor,0x99b844,x-36+i*6,y-15,4);
                 }
                 if(e.transport==3)
                 {
-                    line(map,0x9d5732,4,x-43,y-3,x-14,y-3);
-                    line(map,GOLD,2,x-14,y-3,x-5,y-20);
+                    line(actor,0x9d5732,4,x-43,y-3,x-14,y-3);
+                    line(actor,GOLD,2,x-14,y-3,x-5,y-20);
                 }
-                if(e==m.logistics.carrier && e.workTime==0) Workshop.crystal(map,x-27,y-28);
+                if(e==m.logistics.carrier && e.workTime==0) Workshop.crystal(actor,x-27,y-28);
             }
-            if(e.workTime>0 && e.order!=null) tag(map,x,y-81,e.order.command().name,GOLD);
-            if(e.cargo()!=null) diamond(map,e.cargo() instanceof GoldPicker ? GOLD:0xc2ec84,x+18,y-38,6);
+            if(e.workTime>0 && e.order!=null) tag(actor,x,y-81,e.order.command().name,GOLD);
+            if(e.cargo()!=null) diamond(actor,e.cargo() instanceof GoldPicker ? GOLD:0xc2ec84,x+18,y-38,6);
+            actor.dispose();
         }
     }
 
     private void battlefield(Graphics2D g, Mission m)
     {
-        Graphics2D map=(Graphics2D)g.create();
-        map.clipRect(0,TOP,Game.WIDTH,BOTTOM-TOP);
-        map.translate(0,TOP);
-        map.scale(ZOOM,GROUND_Y);
-        map.translate(-m.cameraX,-m.cameraY);
+        Camera camera=new Camera(m);
+        Graphics2D map=camera.ground(g);
+        Rectangle bounds=camera.bounds();
         if(m.world.layer==0) ground.draw(map,m);
         if(m.world.layer==0)
         {
             double day=m.battle.daylight();
-            if(day>.05) box(map,((int)(day*35)<<24)|0xffcf78,m.cameraX,m.cameraY,WORLD_W,WORLD_H);
-            if(day<.95) box(map,((int)((1-day)*72)<<24)|0x0b1546,m.cameraX,m.cameraY,WORLD_W,WORLD_H);
+            if(day>.05) box(map,((int)(day*35)<<24)|0xffcf78,bounds.x,bounds.y,bounds.width,bounds.height);
+            if(day<.95) box(map,((int)((1-day)*72)<<24)|0x0b1546,bounds.x,bounds.y,bounds.width,bounds.height);
         }
         if(m.map().elevation!=null) m.map().elevation.draw(map);
         Survey.ground(map,m);
@@ -534,7 +564,7 @@ class View extends JPanel {
         map.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_OFF);
 
         drawActors(map,m);
-        Workshop.rituals(map,m);
+        Workshop.rituals(map,m,camera);
         for(GameEntity e:new GameEntity[]{m.keep,m.camp})
         {
             if(!e.alive() || !m.world.visible(e)) continue;
@@ -542,49 +572,61 @@ class View extends JPanel {
 
             int labelY=e==m.keep && Kingdom.human(e) ? y-286:y+92;
             if(e!=m.keep || !Kingdom.human(e) || m.active()==e || e.HitPoints<e.origin.HitPointsMax) {
-                tag(map,x,labelY,e.origin.name,e==m.keep ? PAPER:0xff9f78);
-                bar(map,x-61,labelY+8,122,e);
+                Graphics2D name=camera.upright(map,x,y);
+                tag(name,x,labelY,e.origin.name,e==m.keep ? PAPER:0xff9f78);
+                bar(name,x-61,labelY+8,122,e);
+                name.dispose();
             }
         }
         if(m.world.layer==0)
         {
             Sites.Deposit start=m.sites.deposits.get(0);
             if((start.known&1)!=0 && start.gold>0 && m.GameMap.remembered(m.GameMap.index(start.x,start.y))==null)
-                tag(map,(start.x+1)*TILE,(start.y+2)*TILE-9,"Золото",GOLD);
+                worldTag(map,camera,(start.x+1)*TILE,(start.y+2)*TILE-9,"Золото",GOLD);
             int treeX=m.layout==null ? 25:m.layout.west-4,treeY=m.layout==null ? 45:m.layout.row+4;
-            if(m.GameMap.known(0,treeX,treeY-1)) tag(map,treeX*TILE,treeY*TILE-10,"Дерево",0xbce99e);
+            if(m.GameMap.known(0,treeX,treeY-1)) worldTag(map,camera,treeX*TILE,treeY*TILE-10,"Дерево",0xbce99e);
         }
         for(int i=0;i<m.caches().length;i++)
             if(m.world.layer==0 && (m.supplies&(1<<i))==0 && m.map().visible(0,m.caches()[i][0],m.caches()[i][1]))
             {
                 int[] p=m.caches()[i];
-                tag(map,p[0]*TILE+30,p[1]*TILE+62,"Припасы",GOLD);
+                worldTag(map,camera,p[0]*TILE+30,p[1]*TILE+62,"Припасы",GOLD);
             }
-        effects(map,m);
+        effects(map,m,camera);
         map.setClip(originalClip);
         Workshop.memory(map,m);
         if(game.screen==PLAY && drag==null && mouse.y>=TOP && mouse.y<BOTTOM && mouse.x>=0 && mouse.x<Game.WIDTH)
         {
             Point p=world(mouse);
             GameEntity hover=game.hit(p.x,p.y);
-            int tx=p.x/TILE,ty=p.y/TILE;
+            int tx=Math.floorDiv(p.x,TILE),ty=Math.floorDiv(p.y,TILE);
             if(m.map().inside(tx,ty) && m.map().visible(0,tx,ty))
             {
-                if(m.map().tracked(0,tx,ty)) tag(map,p.x,p.y-32,"Следы недавних работ",GOLD);
+                if(m.map().tracked(0,tx,ty)) worldTag(map,camera,p.x,p.y-32,"Следы недавних работ",GOLD);
                 else if(m.map().depth==0 && m.map().floor[tx][ty]==Map.NARROW)
-                    tag(map,p.x,p.y-32,"Корневая тропа • пешие и носилки",GREEN);
+                    worldTag(map,camera,p.x,p.y-32,"Корневая тропа • пешие и носилки",GREEN);
             }
             if(hover!=null && hover.origin!=Rock)
             {
                 int w=hover.width()*TILE,h=hover.height()*TILE;
-                int cx=x(hover)-w/2,cy=y(hover)-19-h/2;
+                int cx=hover.x*TILE,cy=hover.y*TILE;
+                Graphics2D outline=(Graphics2D)map.create();
+                if(hover.mobile())
+                {
+                    int x=x(hover),anchor=groundY(hover);
+                    outline.dispose();
+                    outline=camera.upright(map,x,anchor);
+                    cx=x-w/2;
+                    cy=y(hover)-19-h/2;
+                }
                 int color=hover.owner==m.enemy ? RED:hover.owner==m.nature ? GOLD:GREEN;
                 for(int a:new int[]{-1,1}) for(int b:new int[]{-1,1})
                 {
                     int u=cx+(a>0 ? w:0),v=cy+(b>0 ? h:0);
-                    line(map,color,2,u,v,u-a*10,v);
-                    line(map,color,2,u,v,u,v-b*10);
+                    line(outline,color,2,u,v,u-a*10,v);
+                    line(outline,color,2,u,v,u,v-b*10);
                 }
+                outline.dispose();
             }
         }
         GameEntity active=m.active();
@@ -596,7 +638,9 @@ class View extends JPanel {
                 {
                     int u=next.x()*TILE+30,v=next.y()*TILE+30;
                     diamond(map,INK,u,v,13);
-                    text(map,String.valueOf(++number),u,v+5,13,GOLD,true,false);
+                    Graphics2D numberLayer=camera.upright(map,u,v);
+                    text(numberLayer,String.valueOf(++number),u,v+5,13,GOLD,true,false);
+                    numberLayer.dispose();
                 }
         }
         if(m.markUntil>m.tick)
@@ -619,10 +663,13 @@ class View extends JPanel {
             for(Point p:game.branch) if(m.map().visible(0,p.x,p.y))
             {
                 frame(map,GOLD,p.x*TILE+3,p.y*TILE+3,TILE-6,TILE-6);
-                text(map,""+(++i),p.x*TILE+30,p.y*TILE+26,16,PAPER,true,true);
+                int x=p.x*TILE+30,y=p.y*TILE+26;
+                Graphics2D numberLayer=camera.upright(map,x,y);
+                text(numberLayer,""+(++i),x,y,16,PAPER,true,true);
+                numberLayer.dispose();
             }
         }
-        if(game.placing!=null && mouse.y>=TOP && mouse.y<BOTTOM)
+        if(game.placing!=null && mouse.x>=0 && mouse.x<Game.WIDTH && mouse.y>=TOP && mouse.y<BOTTOM)
             Workshop.preview(map,game,world(mouse));
         map.dispose();
         if(game.screen==PLAY) hud.draw(g,m);
@@ -632,7 +679,13 @@ class View extends JPanel {
         }
     }
 
-    private void effects(Graphics2D g, Mission m)
+    private void worldTag(Graphics2D map,Camera camera,int x,int y,String name,int color) {
+        Graphics2D label=camera.upright(map,x,y+12);
+        tag(label,x,y,name,color);
+        label.dispose();
+    }
+
+    private void effects(Graphics2D g, Mission m, Camera camera)
     {
         List<Rectangle> labels=new ArrayList<>();
         g.setFont(SANS.deriveFont(15f));
@@ -659,7 +712,8 @@ class View extends JPanel {
                 }
             }
             int w=g.getFontMetrics().stringWidth(f.text())+6;
-            Rectangle area=new Rectangle(x-w/2,y-80+left,w,18);
+            Point point=camera.local(x,y);
+            Rectangle area=new Rectangle(point.x-w/2,point.y-80+left,w,18);
             // Stack simultaneous hits, even if the labels belong to neighbours.
             for(int i=0;i<labels.size();i++)
                 if(area.intersects(labels.get(i)))
@@ -668,8 +722,10 @@ class View extends JPanel {
                     i=-1;
                 }
             labels.add(area);
-            text(g,f.text(),x+1,area.y+16,15,INK,true,false);
-            text(g,f.text(),x,area.y+14,15,f.color(),true,false);
+            Graphics2D label=camera.upright(g,x,y);
+            text(label,f.text(),x+1,y+area.y-point.y+16,15,INK,true,false);
+            text(label,f.text(),x,y+area.y-point.y+14,15,f.color(),true,false);
+            label.dispose();
         }
     }
 

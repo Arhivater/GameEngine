@@ -54,13 +54,14 @@ final class Aftermath {
 
     void draw(Graphics2D g,Mission m,int mode)
     {
+        Camera camera=new Camera(m);
         for(var t:items)
         {
             if(t.layer!=m.world.layer || !m.map().visible(0,t.x,t.y)) continue;
             int age=m.tick-t.born;
             if(t.strike && (mode==2 || mode==1 && age>=6)) continue;
             int x=t.x*60+30,y=t.y*60+46;
-            Graphics2D f=(Graphics2D)g.create();
+            Graphics2D f=camera.upright(g,x,y-16);
             if(t.type.ticksToMove==0)
             {
                 x+=30*(t.type.width-1); y+=30*(t.type.height-1);
@@ -78,7 +79,7 @@ final class Aftermath {
             else {
                 f.translate(x,y);
                 f.scale(1,1/Game.PITCH);
-                if(t.strike) flourish(f,t,age,mode);
+                if(t.strike) flourish(f,t,age,mode,m.cameraTurn);
                 else if(age<m.rules.get(Scenario.Key.BODY)*Mission.SECOND)
                 {
                     double k=Math.min(1,age/(mode==0 ? 12.:5.));
@@ -110,12 +111,12 @@ final class Aftermath {
         }
     }
 
-    private static void flourish(Graphics2D f,Trace t,int age,int mode)
+    private static void flourish(Graphics2D f,Trace t,int age,int mode,int turn)
     {
         int variant=t.seed%5;
         double k=age/(mode==0 ? 15.:6.);
         f.translate(0,-26);
-        f.rotate(Math.atan2(t.dy*Game.PITCH,t.dx));
+        f.rotate(Math.atan2(Camera.dy(turn,t.dx,t.dy)*Game.PITCH,Camera.dx(turn,t.dx,t.dy)));
         f.setComposite(AlphaComposite.SrcOver.derive((float)(1-k)));
         int c=t.type==Priest || t.type==Warden ? 0x8de4ff:GOLD;
         if(t.type==Archer)

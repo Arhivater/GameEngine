@@ -142,6 +142,7 @@ public class Game extends JFrame {
         placing=null; buildingMenu=false;
         view.drag=null;
         view.scrolling=false;
+        view.turning=false;
         view.buttons.clear();
         keys.clear();
         clock=System.nanoTime();
@@ -219,6 +220,11 @@ public class Game extends JFrame {
         }
         if(controls.is("help",stroke) && (screen==PLAY || screen==PAUSE)) showScreen(HELP);
         if(screen!=PLAY) return;
+        if(controls.is("cameraLeft",stroke) || controls.is("cameraRight",stroke) || controls.is("cameraReset",stroke))
+        {
+            turnCamera(controls.is("cameraLeft",stroke) ? -1:controls.is("cameraRight",stroke) ? 1:0);
+            return;
+        }
         if(placing!=null && (controls.is("rotate",stroke) || controls.is("reverse",stroke)))
         {
             angle=(angle+(controls.is("reverse",stroke) ? 3:1))%4;
@@ -364,7 +370,8 @@ public class Game extends JFrame {
     void tick()
     {
         if(screen!=PLAY) return;
-        pan(30*(down("right")-down("left")),30*(down("down")-down("up")));
+        int dx=30*(down("right")-down("left")),dy=30*(down("down")-down("up"));
+        if(dx!=0 || dy!=0) pan(dx,dy);
         mission.step();
         if(mission.active()==null)
         {
@@ -375,8 +382,21 @@ public class Game extends JFrame {
 
     void pan(int dx, int dy)
     {
-        mission.cameraX=Math.clamp(mission.cameraX+dx,0,Math.max(0,mission.GameMap.width*TILE-WORLD_W));
-        mission.cameraY=Math.clamp(mission.cameraY+dy,0,Math.max(0,mission.GameMap.height*TILE-WORLD_H));
+        int turn=mission.cameraTurn;
+        int x=mission.cameraX+Camera.dx(-turn,dx,dy),y=mission.cameraY+Camera.dy(-turn,dx,dy);
+        int width=mission.GameMap.width*TILE,height=mission.GameMap.height*TILE;
+        int spanX=(turn&1)==0 ? WORLD_W:WORLD_H,spanY=(turn&1)==0 ? WORLD_H:WORLD_W;
+        int clampX=Camera.clampOrigin(x,width,WORLD_W,spanX),clampY=Camera.clampOrigin(y,height,WORLD_H,spanY);
+        // Keep the pivot when an orientation exposes empty space near a map edge.
+        mission.cameraX=dx==0 && dy==0 ? clampX:Math.clamp(x,Math.min(mission.cameraX,clampX),Math.max(mission.cameraX,clampX));
+        mission.cameraY=dx==0 && dy==0 ? clampY:Math.clamp(y,Math.min(mission.cameraY,clampY),Math.max(mission.cameraY,clampY));
+    }
+
+    void turnCamera(int step) {
+        if (screen != PLAY || mission == null) return;
+        mission.cameraTurn = step == 0 ? 0 : (mission.cameraTurn + step) & 3;
+        view.drag = null;
+        view.repaint();
     }
 
     void center(GameEntity e)
@@ -394,30 +414,36 @@ public class Game extends JFrame {
 
     GameEntity hit(int x, int y)
     {
+        Camera camera=new Camera(mission);
+        Point cursor=camera.local(x,y);
         GameEntity best=null;
         for(Player player:new Player[]{mission.TheHuman,mission.enemy})
             for(GameEntity e:player.PlayerEntity)
             {
                 if(!e.mobile() || !mission.world.visible(e)) continue;
-                int u=x-View.x(e)+Sprites.FOOT_X,v=(int)Math.round((y-View.y(e))*PITCH)+Sprites.FOOT_Y;
-                java.awt.image.BufferedImage image=view.sprites.sprite(e);
+                Point feet=camera.local(View.x(e),View.groundY(e));
+                int height=19-View.rise(e)-(e.origin.air ? 54:0);
+                int u=cursor.x-feet.x+Sprites.FOOT_X, offset=cursor.y-feet.y-height;
+                int v=(int)Math.round(offset*PITCH)+Sprites.FOOT_Y;
+                java.awt.image.BufferedImage image=view.sprites.sprite(e,finishing,camera.facing(e.shownFacing));
                 if(u<0 || v<0 || u>=image.getWidth() || v>=image.getHeight()) continue;
-                if((image.getRGB(u,v)>>>24)<100 && (e.origin.air || Math.abs(x-View.x(e))>14 ||
-                        y<View.y(e)-45/PITCH || y>View.y(e))) continue;
-                if(best==null || e.origin.air && !best.origin.air ||
-                        e.origin.air==best.origin.air && View.y(e)>=View.y(best)) best=e;
+                if((image.getRGB(u,v)>>>24)<100 && (e.origin.air || Math.abs(u-Sprites.FOOT_X)>14 ||
+                        offset<-45/PITCH || offset>0)) continue;
+                if(best==null || camera.foot(e)>=camera.foot(best)) best=e;
             }
         if(best!=null) return best;
-        if(!mission.GameMap.inside(x/TILE,y/TILE)) return null;
-        if(!mission.map().visible(0,x/TILE,y/TILE)) return null;
-        GameEntity tile=mission.map().GroundLevel[x/TILE][y/TILE];
+        int tx=Math.floorDiv(x,TILE),ty=Math.floorDiv(y,TILE);
+        if(!mission.map().inside(tx,ty) || !mission.map().visible(0,tx,ty)) return null;
+        GameEntity tile=mission.map().GroundLevel[tx][ty];
         return tile!=null && !tile.mobile() ? tile:null;
     }
 
     void select(Point a, Point b, boolean shift)
     {
-        Rectangle rect=new Rectangle(a);
-        rect.add(worldLimit(b));
+        Camera camera=new Camera(mission);
+        Point start=camera.local(a.x,a.y),end=camera.local(b.x,b.y);
+        Rectangle rect=new Rectangle(start);
+        rect.add(Math.clamp(end.x,0,WORLD_W-1),Math.clamp(end.y,0,WORLD_H-1));
         if(rect.width<6 && rect.height<6)
         {
             GameEntity e=hit(a.x,a.y);
@@ -431,17 +457,14 @@ public class Game extends JFrame {
         }
         if(!shift) mission.select(null);
         for(GameEntity e:mission.TheHuman.PlayerEntity)
-            if(e.location==mission.map() && e.mobile() && rect.intersects(View.x(e)-12,View.y(e)-42/PITCH,24,40/PITCH) && !mission.selected.contains(e))
-            {
-                mission.inspected=null;
-                mission.selected.add(e);
-            }
-    }
-
-    private Point worldLimit(Point b)
-    {
-        return new Point(Math.clamp(b.x,mission.cameraX,mission.cameraX+WORLD_W-1),
-                Math.clamp(b.y,mission.cameraY,mission.cameraY+WORLD_H-1));
+        {
+            if(e.location!=mission.map() || !e.mobile() || mission.selected.contains(e)) continue;
+            Point feet=camera.local(View.x(e),View.groundY(e));
+            int y=feet.y+19-View.rise(e)-(e.origin.air ? 54:0);
+            if(!rect.intersects(feet.x-12,y-42/PITCH,24,40/PITCH)) continue;
+            mission.inspected=null;
+            mission.selected.add(e);
+        }
     }
 
     public static void main(String[] args)

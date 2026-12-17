@@ -10,10 +10,14 @@ class Survey {
     static void clipSight(Graphics2D g,Mission m)
     {
         Map map=m.map();
-        int a=m.cameraX/TILE,b=m.cameraY/TILE;
+        Rectangle clip=Camera.clip(g,map);
+        int a=clip.x/TILE,b=clip.y/TILE;
+        if(clip.isEmpty()) return;
+        int right=Math.min(map.width,(clip.x+clip.width)/TILE+2);
+        int bottom=Math.min(map.height,(clip.y+clip.height)/TILE+2);
         var path=new java.awt.geom.Path2D.Float();
-        int end=Math.min(map.width,a+Game.WORLD_W/TILE+2);
-        for(int y=b;y<Math.min(map.height,b+Game.WORLD_H/TILE+2);y++)
+        int end=right;
+        for(int y=b;y<bottom;y++)
         {
             int x=a;
             while(x<end)
@@ -30,9 +34,14 @@ class Survey {
     static void ground(Graphics2D g,Mission m)
     {
         Map map=m.map();
-        int a=m.cameraX/TILE,b=m.cameraY/TILE;
-        for(int x=a;x<Math.min(map.width,a+29);x++)
-            for(int y=b;y<Math.min(map.height,b+Game.WORLD_H/TILE+2);y++)
+        Rectangle clip=Camera.clip(g,map);
+        int a=clip.x/TILE,b=clip.y/TILE;
+        if(clip.isEmpty()) return;
+        int right=Math.min(map.width,(clip.x+clip.width)/TILE+2);
+        int bottom=Math.min(map.height,(clip.y+clip.height)/TILE+2);
+        Camera camera=new Camera(m);
+        for(int x=a;x<right;x++)
+            for(int y=b;y<bottom;y++)
             {
                 int u=x*TILE,v=y*TILE,i=map.index(x,y);
                 if(!map.known(0,x,y)) { box(g,0x080810,u,v,TILE,TILE); continue; }
@@ -54,7 +63,7 @@ class Survey {
                         if(test!=0)
                         {
                             diamond(g,INK,u+30,v+24,15);
-                            text(g,test==1 ? "×":test==2 ? "?":"+",u+30,v+30,20,test==3 ? GOLD:PAPER,true,false);
+                            viewText(g,camera,test==1 ? "×":test==2 ? "?":"+",u+30,v+30,20,test==3 ? GOLD:PAPER);
                         }
                     }
                     else {
@@ -87,7 +96,7 @@ class Survey {
                                 box(g,0xb87947,u,v+j,60,2);
                             }
                         }
-                        if(x==m.galleryX() && y==m.vaultY()) title(g,"Руины перволюдей",u+30,v,15,GOLD);
+                        if(x==m.galleryX() && y==m.vaultY()) viewText(g,camera,"Руины перволюдей",u+30,v,15,GOLD);
                     }
                 }
                 else {
@@ -119,7 +128,7 @@ class Survey {
                 if(!map.visible(0,x,y))
                 {
                     GamePrototype t=map.remembered(i);
-                    if(t!=null && t!=GamePrototype.Keep && t!=GamePrototype.Camp)
+                    if(t!=null)
                     {
                         int saved=map.silhouettes[i];
                         if(saved!=0)
@@ -131,7 +140,9 @@ class Survey {
                             if((saved&128)!=0) copy.HitPoints=1;
                             Graphics2D cell=(Graphics2D)g.create();
                             cell.clipRect(u,v,TILE,TILE);
-                            Workshop.structure(cell,copy,0);
+                            Graphics2D silhouette=camera.upright(cell,copy.centerX()*30,copy.centerY()*30);
+                            Workshop.structure(silhouette,copy,0,camera);
+                            silhouette.dispose();
                             cell.dispose();
                         }
                         else PixelArt.blocks(g,u,v,TILE,TILE,14,0x825c43);
@@ -139,8 +150,8 @@ class Survey {
                     box(g,0x97090b20,u,v,TILE,TILE);
                 }
             }
-        for(int i=a;i<Math.min(map.width,a+29);i++)
-            for(int j=b;j<Math.min(map.height,b+Game.WORLD_H/TILE+2);j++)
+        for(int i=a;i<right;i++)
+            for(int j=b;j<bottom;j++)
         {
             if(!map.remembersGate(0,i,j)) continue;
             var gate=m.world.gateAt(i,j);
@@ -149,8 +160,14 @@ class Survey {
             int x=i*TILE,y=j*TILE;
             box(g,INK,x+6,y+6,48,48);
             for(int k=0;k<5;k++) box(g,PixelArt.shade(0xdeac65,-k*25),x+10+k*2,y+10+k*8,40-k*4,5);
-            text(g,map.depth==0 ? "Спуск":"Выход",x+30,y+1,14,GOLD,true,false);
+            viewText(g,camera,map.depth==0 ? "Спуск":"Выход",x+30,y+1,14,GOLD);
         }
+    }
+
+    private static void viewText(Graphics2D g,Camera camera,String title,int x,int y,int size,int color) {
+        Graphics2D label=camera.upright(g,x,y+14);
+        text(label,title,x,y,size,color,true,false);
+        label.dispose();
     }
 
     private static java.awt.image.BufferedImage fog;

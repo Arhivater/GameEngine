@@ -9,51 +9,60 @@ import static GamePackage.PixelArt.*;
 
 /** Painter order uses the moving feet, or the near edge of a fixed footprint. */
 final class Depth {
-    private final BufferedImage layer=new BufferedImage(480,520,BufferedImage.TYPE_INT_ARGB_PRE);
+    private final BufferedImage layer=new BufferedImage(600,680,BufferedImage.TYPE_INT_ARGB_PRE);
 
     private final java.util.LinkedHashMap<Integer,BufferedImage> trees=new java.util.LinkedHashMap<>(64,.75f,true) {
         protected boolean removeEldestEntry(java.util.Map.Entry<Integer,BufferedImage> e) {return size()>192;}
     };
 
-    static int foot(GameEntity e) {
-        if(e.mobile()) return View.y(e)+(e.origin.air ? 10000:0);
-        return (e.y+e.height())*60-6;
-    }
-
-    void object(Graphics2D g,Mission m,GameEntity e,List<GameEntity> visible) {
-        int x=e.centerX()*30,y=e.centerY()*30,base=foot(e);
+    void object(Graphics2D world,Mission m,GameEntity e,List<GameEntity> visible,Camera camera) {
+        int x=e.centerX()*30,y=e.centerY()*30,base=camera.foot(e);
+        Point center=camera.local(x,y);
+        int treeY=y+camera.height(e)/2-6;
+        int half=camera.width(e)/2;
+        Graphics2D floor=(Graphics2D)world.create();
+        if(e.origin==Lamp) Kingdom.clipLight(floor,e,4);
+        Graphics2D g=camera.upright(floor,x,y);
+        floor.dispose();
         int height=e.origin==Pine ? 160:e.origin==Field ? 190:e.origin==Lamp ? 65:320;
         // Cut a local translucent window only where a foreground object covers a unit.
         // Composite the finished object once, so overlapping shingles don't build opacity.
-        BufferedImage tree=e.origin==Pine ? trees.computeIfAbsent(x*16384+base,key->{
+        BufferedImage tree=e.origin==Pine ? trees.computeIfAbsent(x*16384+treeY,key->{
             var im=new BufferedImage(136,208,BufferedImage.TYPE_INT_ARGB_PRE);
             var brush=im.createGraphics();
-            brush.translate(68-x,180-base);
-            contact(brush,x,base,24);
-            Kingdom.tree(brush,x,base);
+            brush.translate(68-x,180-treeY);
+            contact(brush,x,treeY,24);
+            Kingdom.tree(brush,x,treeY);
             brush.dispose();
             return im;
         }):null;
         boolean overlap=false;
-        for(var unit:visible)
-            if(unit.mobile() && foot(unit)<base && View.y(unit)>=base-height &&
-                    Math.abs(x-View.x(unit))<=e.width()*30+67) {overlap=true;break;}
+        for(var unit:visible) {
+            if(!unit.mobile() || camera.foot(unit)>=base) continue;
+            Point feet=camera.local(View.x(unit),View.groundY(unit));
+            if(feet.y+19-View.rise(unit)>=base-height && Math.abs(center.x-feet.x)<=half+67) {
+                overlap=true;
+                break;
+            }
+        }
         if(!overlap) {
-            if(tree!=null) g.drawImage(tree,x-68,base-180,null);
-            else Workshop.structure(g,e,m.tick);
+            if(tree!=null) g.drawImage(tree,x-68,treeY-180,null);
+            else Workshop.structure(g,e,m.tick,camera);
+            g.dispose();
             return;
         }
         Graphics2D f=layer.createGraphics();
         f.setComposite(AlphaComposite.Clear);
-        f.fillRect(0,0,480,520);
+        f.fillRect(0,0,layer.getWidth(),layer.getHeight());
         f.setComposite(AlphaComposite.SrcOver);
-        f.translate(240-x,330-y);
-        if(tree!=null) f.drawImage(tree,x-68,base-180,null);
-        else Workshop.structure(f,e,m.tick);
+        f.translate(300-x,385-y);
+        if(tree!=null) f.drawImage(tree,x-68,treeY-180,null);
+        else Workshop.structure(f,e,m.tick,camera);
         for(var unit:visible) {
-            if(!unit.mobile() || foot(unit)>=base) continue;
-            int u=View.x(unit),v=View.y(unit);
-            if(Math.abs(x-u)>e.width()*30+67 || v<base-height) continue;
+            if(!unit.mobile() || camera.foot(unit)>=base) continue;
+            Point feet=camera.local(View.x(unit),View.groundY(unit));
+            int u=x+feet.x-center.x,v=y+feet.y-center.y+19-View.rise(unit);
+            if(Math.abs(x-u)>half+67 || feet.y+19-View.rise(unit)<base-height) continue;
             f.setComposite(AlphaComposite.DstOut);
             for(int i=0;i<6;i++) {
                 f.setColor(new Color(0,0,0,unit==m.active() ? 63:43));
@@ -61,7 +70,8 @@ final class Depth {
             }
         }
         f.dispose();
-        g.drawImage(layer,x-240,y-330,null);
+        g.drawImage(layer,x-300,y-385,null);
+        g.dispose();
     }
 
     static void contact(Graphics2D g,int x,int y,int radius) {
