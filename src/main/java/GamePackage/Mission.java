@@ -366,6 +366,11 @@ class Mission {
         Map field=map();
         boolean seen=field.visible(0,x,y);
         if(at!=null && (at.location!=field || at.owner!=TheHuman && !world.visible(at))) at=null;
+        if(command==Command.POWER)
+        {
+            if(active()!=null && active().owner==TheHuman && active().location==map()) battle.prepare(active(),x,y);
+            return;
+        }
         if(logistics.task(command,x,y,at,append)) return;
         if((command==null || command==Command.GATHER) && seen && sites.context(x,y,at,append)) return;
         if(command==Command.RALLY && active()==keep)
@@ -636,7 +641,7 @@ class Mission {
     void impact(GameEntity e)
     {
         GameEntity t=e.opponent;
-        if(e.motion==HEAL && (e.origin==Warden || e.origin==Priest && faction==1)) { battle.applyPower(e);return; }
+        if(e.motion==HEAL && (e.origin==Warden || e.origin==Priest && battle.side(e)==1)) { battle.applyPower(e);return; }
         if(e.motion==HEAL)
         {
             for(GameEntity ally:TheHuman.PlayerEntity)

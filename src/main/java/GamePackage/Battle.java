@@ -35,16 +35,27 @@ class Battle {
 
     boolean lamp(GameEntity e) { return e.torch || e.origin==Lamp || e.origin==Keep; }
 
+    boolean shade(Map map,int x,int y)
+    {
+        if(map.depth!=0) return true;
+        for(int d=1;d<=3;d++)
+        {
+            int u=x-d,v=y-d;
+            if(!map.inside(u,v)) break;
+            if(map.altitude[u][v]>=map.altitude[x][y]+d) return true;
+            GameEntity obstacle=map.GroundLevel[u][v];
+            if(obstacle!=null && !obstacle.mobile() && obstacle.origin!=Lamp &&
+                    obstacle.building==0 && (d==1 || obstacle.origin==Tower || obstacle.origin==Pine && d==2))
+                return true;
+        }
+        return false;
+    }
+
     Lighting light(GameEntity e)
     {
         if(e.location.depth==0 && phase()!=2)
         {
-            if(phase()!=0 || e.location.altitude[e.x][e.y]>=2) return Lighting.LIT;
-            if(e.x>0 && e.y>0)
-            {
-                GameEntity t=e.location.GroundLevel[e.x-1][e.y-1];
-                if(t!=null && !t.mobile()) return Lighting.LIT;
-            }
+            if(phase()!=0 || shade(e.location,e.x,e.y)) return Lighting.LIT;
             return Lighting.SUN;
         }
         for(Player pl:new Player[]{m.TheHuman,m.enemy})
@@ -110,47 +121,110 @@ class Battle {
         return dealt;
     }
 
+    boolean mayLight(GameEntity e)
+    {
+        if(e==null || !e.mobile() || e.owner!=m.TheHuman) return false;
+        return side(e)==0 ? e.origin==Guard || e.origin==Captain || e.origin==Archer:
+                side(e)==1 && (e.origin==Flyer || e.origin==Archer || e.origin==Scout);
+    }
+
     void torch()
     {
         GameEntity e=m.active();
-        if(e==null || !e.mobile() || e.owner!=m.TheHuman || side(e)==2) return;
+        if(!mayLight(e)) { m.say("Нужен пехотинец или разведчик велиров.",3);return; }
         if(!e.torch && e.distanceTo(m.keep)>3) {m.say("Свет можно взять у заставы.",3);return;}
         e.torch=!e.torch;
-        m.say(e.torch ? "Свет поднят. Щит стража убран.":"Свет погашен.",2);
+        m.say(!e.torch ? "Свет погашен.":side(e)==1 ? "Солнцесвет поднят.":
+                e.origin==Guard ? "Свет поднят. Щит стража убран.":"Факел зажжён.",2);
     }
+
+    record Roots(int x,int y,int depth,boolean vertical,int length,int end,int source,int owner) {
+        boolean covers(int u,int v)
+        {
+            return vertical ? u==x && Math.abs(y-v)<=length:v==y && Math.abs(x-u)<=length;
+        }
+    }
+
+    final java.util.List<Roots> roots=new java.util.ArrayList<>();
 
     void power()
     {
-        GameEntity caster=m.active();
-        if(caster==null || caster.owner!=m.TheHuman || caster.cooldown>0 || caster.origin!=Warden && !(caster.origin==Priest && m.faction==1)) return;
-        caster.cooldown=400;
-        caster.start(GameEntity.Motion.HEAL,20);
+        GameEntity e=m.active();
+        if(e!=null) prepare(e,e.x,e.y);
+    }
+
+    void prepare(GameEntity caster,int x,int y)
+    {
+        if(caster==null || caster.cooldown>0 || caster.origin!=Warden &&
+                !(caster.origin==Priest && side(caster)==1)) return;
+        int team=caster.owner==m.TheHuman ? 0:1;
+        if(!caster.location.visible(team,x,y) || caster.distanceFrom(x,y)>4 ||
+                !caster.location.line(caster.x,caster.y,x,y) || caster.location.wall(x,y))
+        { if(team==0) m.say("Выберите видимую точку в радиусе четырёх клеток.",3);return; }
+        if(caster.motion==GameEntity.Motion.WALK)
+        { if(team==0) m.say("Дождитесь окончания шага.",2);return; }
+        caster.stop();
+        caster.aimX=x;caster.aimY=y;
+        caster.cooldown=GameEntity.HEAL_TIME;
+        caster.start(GameEntity.Motion.HEAL,side(caster)==2 ? 60:32);
+    }
+
+    // Only the longest remaining duration of a given strength survives.
+    // A weak repeat cannot overwrite a stronger source.
+    void affect(GameEntity e,int kind,int until,int id,int strength)
+    {
+        int now=switch(kind) {case 0 -> e.protectedUntil; case 1 -> e.rootUntil;default -> e.slowUntil;};
+        if(now>m.tick && (e.strength[kind]>strength || e.strength[kind]==strength && now>=until)) return;
+        e.strength[kind]=strength;
+        e.sourceIds[kind]=id;
+        switch(kind) { case 0 -> e.protectedUntil=until; case 1 -> e.rootUntil=until; default -> e.slowUntil=until; }
     }
 
     void applyPower(GameEntity caster)
     {
-        for(GameEntity e:(m.faction==0 ? caster.owner:m.enemy).PlayerEntity)
-            if(e.mobile() && e.distanceTo(caster)<=4 && caster.location.line(caster.x,caster.y,e.x,e.y) &&
-                    (e.owner==caster.owner || caster.location.visible(0,e.x,e.y)))
+        int faction=side(caster),team=caster.owner==m.TheHuman ? 0:1;
+        int x=caster.aimX<0 ? caster.x:caster.aimX,y=caster.aimY<0 ? caster.y:caster.aimY;
+        caster.aimX=caster.aimY=-1;
+        if(faction==1)
+        {
+            boolean elite=caster.origin==Warden;
+            roots.add(new Roots(x,y,caster.location.depth,Math.abs(caster.x-x)>=Math.abs(caster.y-y),
+                    elite ? 3:1,m.tick+(elite ? 100:50),caster.id,team));
+            bind();
+            return;
+        }
+        Player affected=faction==0 ? caster.owner:team==0 ? m.enemy:m.TheHuman;
+        for(GameEntity e:affected.PlayerEntity)
+            if(e.mobile() && e.location==caster.location && e.distanceFrom(x,y)<=(faction==2 ? 3:4) &&
+                    caster.location.line(x,y,e.x,e.y) && caster.location.line(caster.x,caster.y,e.x,e.y) &&
+                    (e.owner==caster.owner || caster.location.visible(team,e.x,e.y)))
             {
-                if(m.faction==0) e.protectedUntil=Math.max(e.protectedUntil,m.tick+110);
-                if(m.faction==1) e.rootUntil=Math.max(e.rootUntil,m.tick+(caster.origin==Priest ? 30:60));
-                if(m.faction==2)
-                {
-                    e.slowUntil=Math.max(e.slowUntil,m.tick+110);
-                    int direction=(-GameEntity.direction(e.x-caster.x,e.y-caster.y)+1 & 15)/2;
-                    if(e.motion!=GameEntity.Motion.WALK && e.location.canStep(e,e.x,e.y,direction))
+                if(faction==0) affect(e,0,m.tick+110,caster.id,1);
+                else {
+                    affect(e,2,m.tick+110,caster.id,1);
+                    int direction=(-GameEntity.direction(e.x-x,e.y-y)+1 & 15)/2;
+                    if(e.motion!=GameEntity.Motion.WALK && e.rootUntil<=m.tick && e.location.canStep(e,e.x,e.y,direction))
                     {
                         e.path=null;
                         e.step(direction);
                     }
                 }
-                e.effectSource=caster.id;
             }
+    }
+
+    private void bind()
+    {
+        roots.removeIf(r->r.end<=m.tick);
+        for(Roots r:roots)
+            for(GameEntity e:(r.owner==0 ? m.enemy:m.TheHuman).PlayerEntity)
+                if(e.mobile() && !e.origin.air && e.location.depth==r.depth && r.covers(e.x,e.y)
+                        && e.location.line(r.x,r.y,e.x,e.y))
+                    affect(e,1,r.end,r.source,r.length);
     }
 
     void step()
     {
+        if(!roots.isEmpty()) bind();
         if(m.tick%Mission.SECOND==0 && left()==15 && (phase()==1 || phase()==2))
             m.say(phase()==1 ? "До ночи 15 секунд":"До рассвета 15 секунд",3);
         for(Player player:new Player[]{m.TheHuman,m.enemy})

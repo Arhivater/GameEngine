@@ -289,7 +289,7 @@ public class Game extends JFrame {
         switch(command) {
             case HEAL -> mission.heal();
             case TORCH -> mission.battle.torch();
-            case POWER -> mission.battle.power();
+            case POWER -> { if(mission.faction==0) mission.battle.power(); else targeting=command; }
             case EQUIP -> mission.logistics.equip(mission.sites.worker());
             case LEARN -> mission.logistics.learn();
             case AUTO -> { GameEntity e=mission.sites.worker(); if(e!=null) e.auto=!e.auto; }

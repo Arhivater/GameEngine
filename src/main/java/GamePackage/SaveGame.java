@@ -106,7 +106,9 @@ class SaveGame {
                 out.writeInt(e.x); out.writeInt(e.y); out.writeInt(e.HitPoints);
                 if(!e.mobile()) continue;
                 out.writeBoolean(e.torch);out.writeInt(e.transport);
-                out.writeInt(e.protectedUntil);out.writeInt(e.rootUntil);out.writeInt(e.slowUntil);out.writeInt(e.effectSource);
+                out.writeInt(e.protectedUntil);out.writeInt(e.rootUntil);out.writeInt(e.slowUntil);out.writeInt(e.aimX);out.writeInt(e.aimY);
+                for(int n:e.sourceIds) out.writeInt(n);
+                for(int n:e.strength) out.writeInt(n);
                 Picker cargo=e.cargo();
                 for(int n:new int[]{e.shownFacing,e.patrolX,e.patrolY,
                         e.tx,e.ty,e.cadre,e.movedir,e.facing,e.motion.ordinal(),e.duration,
@@ -143,6 +145,12 @@ class SaveGame {
                 if(group==null) { out.writeInt(-1);continue; }
                 out.writeInt((int)group.stream().filter(GameEntity::alive).count());
                 for(GameEntity e:group) if(e.alive()) out.writeInt(ids.get(e));
+            }
+            out.writeInt(m.battle.roots.size());
+            for(var r:m.battle.roots)
+            {
+                out.writeInt(r.x());out.writeInt(r.y());out.writeInt(r.depth());out.writeBoolean(r.vertical());
+                out.writeInt(r.length());out.writeInt(r.end());out.writeInt(r.source());out.writeInt(r.owner());
             }
             m.rules.write(out);
             for(Map map:new Map[]{m.GameMap,f.cave}) for(short cell:map.silhouettes) out.writeShort(cell);
@@ -258,7 +266,14 @@ class SaveGame {
                 e.HitPoints=read(in,1,type.HitPointsMax);
                 if(!e.mobile()) continue;
                 e.torch=in.readBoolean();e.transport=read(in,0,e.worker() ? 3:0);
-                e.protectedUntil=in.readInt();e.rootUntil=in.readInt();e.slowUntil=in.readInt();e.effectSource=in.readInt();
+                e.protectedUntil=in.readInt();e.rootUntil=in.readInt();e.slowUntil=in.readInt();
+                if(version>=5)
+                {
+                    e.aimX=read(in,-1,width-1);e.aimY=read(in,-1,height-1);
+                    for(int j=0;j<3;j++) e.sourceIds[j]=read(in,0,nextId-1);
+                    for(int j=0;j<3;j++) e.strength[j]=read(in,0,100);
+                }
+                else java.util.Arrays.fill(e.sourceIds,in.readInt());
                 e.shownFacing=read(in,0,15);
                 e.patrolX=read(in,0,width-1);
                 e.patrolY=read(in,0,height-1);
@@ -343,6 +358,9 @@ class SaveGame {
             }
             if(version>=5)
             {
+                for(int j=read(in,0,256);j>0;j--)
+                    m.battle.roots.add(new Battle.Roots(read(in,0,width-1),read(in,0,height-1),read(in,0,1),
+                            in.readBoolean(),read(in,1,3),in.readInt(),read(in,1,nextId-1),read(in,0,1)));
                 m.rules.read(in);
                 for(Map map:new Map[]{m.GameMap,f.cave})
                     for(int i=0;i<map.silhouettes.length;i++) map.silhouettes[i]=in.readShort();

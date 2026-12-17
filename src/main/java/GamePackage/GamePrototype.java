@@ -119,7 +119,9 @@ class GameEntity {
     Map location;
     int id,HitPoints,transport,rotation,building,workTime,mineId;
     boolean plinth,auto,torch;
-    int protectedUntil,rootUntil,slowUntil,effectSource;
+    int protectedUntil,rootUntil,slowUntil;
+    int aimX=-1,aimY=-1;
+    final int[] sourceIds=new int[3],strength=new int[3];
     int width() { return rotation%2==0 ? origin.width:origin.height; }
     int height() { return rotation%2==0 ? origin.height:origin.width; }
     int doorX() { return Sites.doorX(x,width(),rotation); }
@@ -185,6 +187,13 @@ class GameEntity {
     public boolean inflictDamage(int amount)
     {
         if(!alive()) return false;
+        if(amount>0 && aimX>=0 && motion==Motion.HEAL && cadre>duration/2)
+        {
+            aimX=aimY=-1;
+            start(Motion.IDLE,0);
+            cooldown=Mission.SECOND*3;
+            if(location.world!=null) location.world.m.effect(this,"Прервано",Art.RED);
+        }
         HitPoints-=amount;
         if(!alive())
         {
@@ -258,6 +267,7 @@ class GameEntity {
     void clearAction()
     {
         order=null;
+        aimX=aimY=-1;
         blockedGates.clear();
         workTime=0;
         tx=ty=-1;

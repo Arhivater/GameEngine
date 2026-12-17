@@ -334,8 +334,86 @@ class AcceptanceTest {
         System.out.println("OK • both battles, rotated construction, hire, digging, prospecting and loaded convoy, one save");
     }
 
+    static void spells() throws Exception
+    {
+        Mission a=site();
+        var fighter=find(a.TheHuman,Worker);
+        var guard=a.add(Guard,26,39);
+        var bow=a.add(Archer,27,39);
+        a.select(guard);
+        assert a.battle.armor(bow)==1;
+        a.battle.torch();
+        assert guard.torch && a.battle.armor(guard)==0 && a.battle.armor(bow)==0;
+        a.select(fighter);a.battle.torch();
+        assert !fighter.torch;
+        a.battle.affect(guard,0,45,bow.id,1);
+        a.battle.affect(guard,1,80,fighter.id,3);
+        a.battle.affect(guard,2,65,bow.id,1);
+        a.battle.affect(guard,1,120,bow.id,1);
+        a.battle.affect(guard,2,70,fighter.id,1);
+        assert guard.rootUntil==80 && guard.sourceIds[1]==fighter.id;
+        assert guard.slowUntil==70 && guard.sourceIds[2]==fighter.id;
+        assert StatusPanel.badges(a,guard).size()==5;
+        a.world.survey();a=resume(a);guard=find(a.TheHuman,Guard);
+        assert guard.sourceIds[0]==bow.id && guard.sourceIds[1]==fighter.id && guard.strength[1]==3;
+        run(a,46);assert StatusPanel.badges(a,guard).size()==4;
+        run(a,25);assert StatusPanel.badges(a,guard).size()==3;
+        run(a,10);assert StatusPanel.badges(a,guard).size()==2;
+        Mission b=site();b.faction=1;
+        var caster=b.add(Warden,24,40);
+        var caught=b.add(Grunt,25,40);caught.start(GameEntity.Motion.ATTACK,18);
+        var outside=b.add(Grunt,27,42); outside.order=new Mission.Order(Mission.Command.HOLD,27,42,null,0);
+        b.world.survey();
+        b.battle.prepare(caster,25,40);
+        run(b,17);
+        assert !b.battle.roots.isEmpty() && caught.rootUntil>b.tick;
+        assert outside.rootUntil==0;
+        int hp=caster.HitPoints;
+        b=resume(b);
+        var late=b.add(Grunt,25,43);
+        run(b,20);
+        assert late.rootUntil>b.tick && find(b.TheHuman,Warden).HitPoints<hp;
+        run(b,85);assert b.battle.roots.isEmpty();
+        Mission c=site();c.faction=2;
+        var storm=c.add(Warden,23,42);
+        c.world.survey();c.battle.prepare(storm,25,42);
+        run(c,12);storm.inflictDamage(3);
+        assert storm.aimX==-1 && storm.cooldown==60;
+        run(c,62);c.battle.prepare(storm,25,42);
+        c=resume(c);run(c,29);
+        var rival=c.add(Grunt,26,42);
+        var protectedOne=c.add(Grunt,26,40);
+        c.GameMap.floor[25][41]=Map.BEDROCK;
+        c.world.survey();run(c,1);
+        assert rival.slowUntil>c.tick && protectedOne.slowUntil==0;
+        System.out.println("OK • independent sources, stacking and expiry, attacks in roots, late arrivals, storm interruption and cover");
+    }
+
+    static void sunlight()
+    {
+        Mission m=site();
+        var t=m.add(Grunt,24,40);
+        assert m.battle.accuracy(t)==75;
+        var shade=m.add(Pine,23,38);
+        assert m.battle.accuracy(t)==90;
+        shade.inflictDamage(999);
+        assert m.battle.accuracy(t)==75;
+        m.tick=3800;m.nextWave=m.tick+800;
+        assert m.battle.accuracy(t)==90;
+        m.faction=1;
+        m.spawn(Lamp,m.GameMap,m.TheHuman,23,40,0);
+        assert m.battle.light(t)==Battle.Lighting.LIT && m.battle.accuracy(t)==90;
+        var cave=m.world.cave;
+        var lamp=m.spawn(Lamp,cave,m.TheHuman,34,37,0);
+        m.world.survey();assert !cave.known(0,lamp.x,lamp.y);
+        m.world.tunnel(34,35,34,35);
+        var u=m.spawn(Guard,cave,m.enemy,34,35,0);
+        assert m.battle.light(u)==Battle.Lighting.DARK;
+        System.out.println("OK • sun, tree shade, darkness, shared golden light, no cave scout or wall transmission");
+    }
+
     static void check() throws Exception
     {
-        rules();knowledge();traffic();construction();ownership();expansion();growth();escort();excavation();integrated();
+        rules();knowledge();traffic();construction();ownership();expansion();growth();escort();excavation();integrated();spells();sunlight();
     }
 }

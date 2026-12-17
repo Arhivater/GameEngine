@@ -103,9 +103,9 @@ class Hud {
             boolean cargo=m.selected.stream().anyMatch(u -> u.cargo()!=null);
             slots.add(new Slot(7,'R',"Сдать груз","На заставу",cargo ? "":"Нет груза",RETURN,null));
         }
-        if(fighters && !workers && m.battle.side(e)!=2)
+        if(!workers && m.battle.mayLight(e))
             slots.add(new Slot(5,'O',e.torch ? "Погасить":"Взять свет","У заставы",!e.torch && e.distanceTo(m.keep)>3 ? "Далеко от заставы":"",TORCH,null));
-        if(e.origin==Warden || e.origin==Priest && m.faction==1) slots.add(new Slot(8,'Y',"Сила тесирита","Радиус 4",e.cooldown>0 ? "Откат "+Mission.seconds(e.cooldown)+" с":"",POWER,null));
+        if(e.origin==Warden || e.origin==Priest && m.faction==1) slots.add(new Slot(8,'Y',m.faction==0 ? "Защита":m.faction==1 ? "Корни":"Буря",m.faction==0 ? "Радиус 4":"Указать цель",e.cooldown>0 ? "Откат "+Mission.seconds(e.cooldown)+" с":"",POWER,null));
         int cd=m.selected.stream().filter(u -> u.origin.canHeal()).mapToInt(u -> u.cooldown).min().orElse(-1);
         if(cd>=0 && !(e.origin==Priest && m.faction==1))
         {
@@ -289,10 +289,10 @@ class Hud {
         }
         if(view.game.placing!=null) hint=view.game.placing.name+"   •   "+keys.key("rotate")+" / "+keys.key("reverse")+"  Поворот     ЛКМ  Стройка     Esc  Отмена";
         GameEntity current=m.active();
-        if(current!=null && current.mobile() && view.mouse.x<400 && view.mouse.y>BOTTOM)
-            hint="Урон "+current.origin.minDamage()+"–"+current.origin.maxDamage()+"   Броня "+m.battle.armor(current)+
-                    "   Точность "+m.battle.accuracy(current)+"% из 90%   •   "+m.battle.reason(current)+
-                    "   •   Интервал "+current.origin.interval()/20.0+" с    Обзор "+m.battle.vision(current,7);
+        String detail=StatusPanel.draw(g,m,current,view.mouse);
+        if(!detail.isEmpty()) hint=detail;
+        if(view.mouse.x>=1060 && view.mouse.x<=1250 && view.mouse.y>=0 && view.mouse.y<TOP)
+            hint="Далее  •  "+Rules.phaseName[(m.battle.phase()+1)%4]+" через "+m.battle.left()+" с";
         if(!hint.isEmpty())
         {
             g.setFont(SANS.deriveFont(20f));
@@ -337,7 +337,7 @@ class Hud {
         }
         else label(g,e.origin==Rock ? "Преграда":"Источник",198,963,20,PAPER);
         String status=e.order==null ? e.motion==GameEntity.Motion.ATTACK ? "В бою":"На месте":e.order.command().name;
-        if(e.orders.size()>0) status+="    +"+e.orders.size()+" в очереди";
+        if(e.orders.size()>0) status+="   +"+e.orders.size();
         if(e.mobile())
         {
             String state=e.protectedUntil>m.tick ? "Защита "+Mission.seconds(e.protectedUntil-m.tick)+" с":
@@ -346,6 +346,9 @@ class Hud {
             label(g,state,198,1008,16,GOLD);
             label(g,e.location.depth==0 ? "Поверхность":"Штрек",268,1048,15,MUTE);
         }
+        if(e.mobile() && m.selected.size()>1)
+            label(g,e.worker() ? StatusPanel.cargo(m,e):"Урон "+e.origin.minDamage()+"–"+e.origin.maxDamage()+
+                    "    Броня "+m.battle.armor(e)+"    Точность "+m.battle.accuracy(e)+"%",22,1070,15,GOLD);
         label(g,e.mobile() ? status:e==m.keep ? "Застава  •  Найм и точка сбора":"Осмотр объекта",22,1048,19,PAPER);
     }
 

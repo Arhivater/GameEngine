@@ -388,6 +388,7 @@ class View extends JPanel {
         Survey.clipSight(map,m);
         if(m.world.layer==0) ground.firelight(map,m);
         Workshop.draw(map,m);
+        StatusPanel.warning(map,m);
         map.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_OFF);
 
         for(GameEntity e:new GameEntity[]{m.keep,m.camp})
