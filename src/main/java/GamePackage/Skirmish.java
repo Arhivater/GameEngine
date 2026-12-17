@@ -18,8 +18,56 @@ final class Skirmish {
     final int[][] ridges;
     final int[] approach=new int[2];
 
+    // The twin terraces and the southern causeway are authored independently
+    // of the procedural graph. The original campaign is never resized.
+    final boolean authored;
+    Skirmish()
+    {
+        authored=true;
+        size=112; seed=0; mid=56; row=57; west=37; east=75;
+        left=44;right=68;landing=53;hall=46;ruins=39;turn=49;
+        southX=62;southY=76;ford=50;
+        bridges=new int[]{34,57,79};
+        deposits=new int[][]{{32,54},{79,54},{8,7},{102,7},{9,98},{101,98},{61,29}};
+        caches=new int[][]{{51,34},{61,79},{13,57},{99,57},{50,9},{62,103}};
+        clear=new boolean[size][size];
+        road(2,57,37,57,48,57,56,57,64,57,75,57,109,57);
+        road(37,57,44,53,49,42,52,34,61,34,66,43,68,53,75,57);
+        road(37,57,40,67,48,75,51,79,61,79,68,76,71,66,75,57);
+        road(44,53,51,50,59,50,68,53);
+        road(51,79,46,89,52,103); road(62,76,62,103,101,98);
+        road(8,7,30,11,50,9,47,24,52,34);
+        road(102,7,83,10,62,10,61,29,61,34);
+        road(9,98,27,90,46,89);road(101,98,84,92,68,76);
+        for(int[] p:new int[][]{{37,57,9},{75,57,9},{62,76,5},{72,46,3}}) reserve(p[0],p[1],p[2]);
+        for(int[] p:deposits) reserve(p[0],p[1],4);
+        for(int[] p:caches) reserve(p[0],p[1],2);
+        for(int sign:new int[]{-1,1})
+        {
+            int home=mid+sign*19,edge=mid+sign*47;
+            road(edge,7,edge,33,mid+sign*27,39,home,57,mid+sign*32,71,edge,98);
+            road(edge,7,mid+sign*22,23,mid+sign*27,39,mid+sign*4,34);
+            road(edge,7,edge,98);
+        }
+        ridges=new int[][]{{20,22,10},{92,22,10},{30,31,9},{82,31,9},
+                {35,45,7},{77,45,7},{24,59,9},{88,59,9},{46,67,8},{66,67,8},
+                {29,81,10},{83,81,10},{39,99,10},{73,99,10},{43,21,6},{69,21,6}};
+    }
+
+    static Mission terraces(int side,int opponent)
+    {
+        Skirmish layout=new Skirmish();
+        var m=new Mission(layout);
+        layout.populate(m,side,opponent);
+        if(!layout.routes(m)) return Trials.start(side,opponent);
+        m.world.survey();m.sites.step();
+        m.say("Две террасы  •  Ступени у заставы. У южного моста есть запасной выход.",8);
+        return m;
+    }
+
     Skirmish(int size,int seed)
     {
+        authored=false;
         if(size!=112 && size!=128) throw new IllegalArgumentException("Размер стычки");
         this.size=size;
         this.seed=seed;
@@ -228,12 +276,17 @@ final class Skirmish {
 
     static Mission start(int size,int seed,int side,int opponent)
     {
+        return start(size,seed,side,opponent,m->true);
+    }
+
+    static Mission start(int size,int seed,int side,int opponent,java.util.function.Predicate<Mission> extra)
+    {
         for(int i=0;i<ATTEMPTS;i++)
         {
             Skirmish layout=new Skirmish(size,seed+i);
             Mission m=new Mission(layout);
             layout.populate(m,side,opponent);
-            if(layout.routes(m))
+            if(layout.routes(m) && extra.test(m))
             {
                 m.world.survey();m.sites.step();
                 m.say("Стычка "+size+"×"+size+"  •  Код "+layout.seed+"    Спуск к северо-востоку от заставы.",8);

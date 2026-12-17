@@ -76,7 +76,7 @@ class SaveGame {
         try(DataOutputStream out=new DataOutputStream(data))
         {
             for(int n:new int[]{MAGIC,VERSION,Rules.GEOMETRY,
-                    m.layout==null ? 0:Skirmish.GENERATION,m.layout==null ? 0:m.layout.seed,m.nextId,m.GameMap.width,m.GameMap.height,
+                    m.layout==null ? 0:m.layout.authored ? 2:Skirmish.GENERATION,m.layout==null ? 0:m.layout.seed,m.nextId,m.GameMap.width,m.GameMap.height,
                     m.rallyX,m.rallyY,m.supplies,m.tick,m.wave,m.nextWave,m.training,m.delivered,
                     m.recruited,m.stage,m.cameraX,m.cameraY,m.TheHuman.Gold,m.TheHuman.Wood})
                 out.writeInt(n);
@@ -199,11 +199,11 @@ class SaveGame {
                     || in.readInt()!=MAGIC) throw new IOException();
             int version=read(in,3,VERSION);
             if(in.readInt()!=(version==3 ? 3:Rules.GEOMETRY)) throw new IOException();
-            int generator=version==3 ? 0:read(in,0,Skirmish.GENERATION);
+            int generator=version==3 ? 0:read(in,0,version>=5 ? 2:Skirmish.GENERATION);
             int seed=version==3 ? 0:in.readInt();
             int nextId=in.readInt(),width=in.readInt(),height=in.readInt();
-            if(width!=height || generator==0 && width!=Crossing.WIDTH) throw new IOException();
-            Mission m=generator==0 ? new Mission(false):new Mission(new Skirmish(width,seed));
+            if(width!=height || generator==2 && width!=112 || generator==0 && width!=Crossing.WIDTH) throw new IOException();
+            Mission m=generator==0 ? new Mission(false):new Mission(generator==2 ? new Skirmish():new Skirmish(width,seed));
             m.rallyX=read(in,0,width-1);
             m.rallyY=read(in,0,height-1);
             m.supplies=read(in,0,(1<<m.caches().length)-1);

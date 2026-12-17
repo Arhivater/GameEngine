@@ -20,6 +20,7 @@ class Mission {
     int vaultY() { return layout==null ? 30:layout.ruins; }
     Mission restart()
     {
+        if(layout!=null && layout.authored) return Skirmish.terraces(faction,rival);
         if(layout!=null) return Skirmish.start(layout.size,layout.seed,faction,rival);
         return trial ? Trials.start(faction,rival):new Mission();
     }

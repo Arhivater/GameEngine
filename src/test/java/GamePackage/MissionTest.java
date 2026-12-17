@@ -194,7 +194,7 @@ public class MissionTest {
     public static void main(String[] args) throws Exception
     {
         paths();building();economy();fog();campaign();
-        RouteTest.check();ExpeditionTest.check();SkirmishTest.check();AcceptanceTest.check();
+        RouteTest.check();ExpeditionTest.check();SkirmishTest.check();AcceptanceTest.check();RouteMetricsTest.check();
         System.out.println("OK • paths, construction, vision, logistics, phase cycle, campaign, profiles and replay");
     }
 }

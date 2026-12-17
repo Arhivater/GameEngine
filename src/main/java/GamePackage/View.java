@@ -40,14 +40,16 @@ class View extends JPanel {
         panel(g,145,35,990,650);
         title(g,"Испытания фракций",640,101,39,PAPER);
         ornament(g,640,122,141);
-        int[] sizes={80,112,128};
-        for(int i=0;i<3;i++)
+        int[] sizes={80,-112,112,128};
+        for(int i=0;i<sizes.length;i++)
         {
             int size=sizes[i];
-            String caption=switch(size) { case 80 -> "Авторская   80×80"; case 112 -> "Стычка   112×112";default -> "Стычка   128×128";};
-            button(g,caption,189+i*306,148,290,48,size==matchSize,()->{matchSize=size;game.notice="";});
+            String caption=switch(size) { case 80 -> "Переправа 80";case -112 -> "Две террасы 112"; case 112 -> "Карта 112";default -> "Карта 128";};
+            button(g,caption,180+i*233,148,224,48,size==matchSize,()->{matchSize=size;game.notice="";});
         }
-        if(matchSize==80)
+        if(matchSize<0)
+            text(g,"Две террасы  •  Северная жила, южный тракт и три выхода из галереи",640,248,17,MUTE,true,false);
+        else if(matchSize==80)
             text(g,"Знакомые мосты и руины «Переправы»  •  Старт с дополнительными припасами",640,248,17,MUTE,true,false);
         else {
             label(g,"Код карты",195,246,18,GOLD);
@@ -74,7 +76,7 @@ class View extends JPanel {
                 int rival=(side+j)%3;
                 button(g,"против  "+Rules.factions[rival],525+290*(j-1),y+3,273,54,false,
                         ()->game.startMission(matchSize==80 ? Trials.start(player,rival):
-                                Skirmish.start(matchSize,matchSeed,player,rival)));
+                                matchSize<0 ? Skirmish.terraces(player,rival):Skirmish.start(matchSize,matchSeed,player,rival)));
             }
         }
         text(g,game.notice.isEmpty() ? "Сохраните свою заставу и разрушьте лагерь за рекой. Тесирит даст доступ к элите.":game.notice,
