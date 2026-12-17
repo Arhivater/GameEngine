@@ -10,6 +10,7 @@ import static GamePackage.GameEntity.Motion.*;
 public final class GaitTest {
     public static void main(String[] args) throws Exception {
         contact();
+        kneeProjection();
         check(new Mission());
         check(Skirmish.start(128,1627,0,2));
         System.out.println("Gait OK: planted feet on flats and slopes; all directions, interpolated travel, idle variety, and save/load");
@@ -42,6 +43,16 @@ public final class GaitTest {
                         if(foot.planted() && raster.planted()) assert Math.abs(raster.along()-foot.along())<1.0;
                     }
                 }
+    }
+
+    private static void kneeProjection() {
+        var front = Gait.knee(0,-20,0,-4,0,0);
+        var quarter = Gait.knee(0,-20,0,-4,.35,0);
+        var right = Gait.knee(0,-20,0,-4,1,0);
+        var left = Gait.knee(0,-20,0,-4,-1,0);
+        assert front.x()==0 : "front knee bends sideways";
+        assert quarter.x()>0 && quarter.x()<right.x() : "quarter knee should be foreshortened";
+        assert left.x()==-right.x() : "knee projection is not symmetric";
     }
 
     private static int hash(BufferedImage image) {

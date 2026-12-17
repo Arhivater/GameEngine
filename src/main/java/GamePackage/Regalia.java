@@ -24,14 +24,55 @@ final class Regalia {
     }
 
     static void priestCollar(Graphics2D g) {
-        poly(g,INK,-23,19,-16,11,-7,8,7,8,16,11,23,19);
-        poly(g,0x773969,-21,19,-15,12,-7,9,7,9,15,12,21,19);
-        poly(g,0xe2c7af,-12,11,-7,9,-4,12,0,15,4,12,7,9,12,11,8,18,-8,18);
-        poly(g,0xd69475,-5,7,5,7,4,11,0,14,-4,11);
-        line(g,0xf2bd84,.9,-10,12,0,16);
-        line(g,0xf2bd84,.9,0,16,10,12);
-        diamond(g,0xf4deae,0,16,2.2);
-        diamond(g,0xca7d65,0,16,1.2);
+        poly(g,INK,-24,24,-19,14,-13,10,-7,9,7,9,13,10,19,14,24,24);
+        poly(g,0x55274f,-24,24,-18,14,-12,11,-7,10,7,10,12,11,18,14,24,24);
+        for(int side:new int[]{-1,1}) {
+            poly(g,0xead8c7,side*7,9,side*14,10,side*20,13,side*17,16,side*12,15);
+            line(g,0xf2bd84,1,side*8,10,side*13,14);
+            line(g,0xf2bd84,1,side*13,14,side*18,14);
+        }
+        var front=(Graphics2D)g.create();
+        front.translate(0,17.2);
+        front.scale(1.43,1.07);
+        priestBodice(front,.94);
+        front.dispose();
+    }
+
+    static void priestBodice(Graphics2D g,double front) {
+        if(front<0) {
+            poly(g,0x6a365d,-7,-5,7,-5,6,6,-6,6);
+            line(g,0xd18caa,1,-5,-4,0,-1);
+            line(g,0xd18caa,1,0,-1,5,-4);
+            return;
+        }
+        poly(g,0xd89b7e,-5.7,-5.3,-2.5,-6.8,2.5,-6.8,5.7,-5.3,6.1,-1.7,0,2.1,-6.1,-1.7);
+        var cut=new java.awt.geom.Path2D.Double();
+        cut.moveTo(-7.3,2.4);
+        cut.quadTo(-8,-3.3,-4.4,-3.9);
+        cut.quadTo(-1.6,-4.3,0,-.8);
+        cut.quadTo(1.6,-4.3,4.4,-3.9);
+        cut.quadTo(8,-3.3,7.3,2.4);
+        cut.lineTo(5.2,6.8);
+        cut.lineTo(0,8.5);
+        cut.lineTo(-5.2,6.8);
+        cut.closePath();
+        g.setColor(color(0x632851));
+        g.fill(cut);
+        g.setColor(color(0xe4ae78));
+        g.setStroke(new BasicStroke(.78f));
+        g.draw(cut);
+        g.setColor(color(0xb46791));
+        var highlight=new java.awt.geom.Path2D.Double();
+        for(int side:new int[]{-1,1}) {
+            highlight.reset();
+            highlight.moveTo(side*.9,.4);
+            highlight.quadTo(side*4.4,-3.7,side*6.1,-.8);
+            highlight.quadTo(side*7.6,1.8,side*5,2.4);
+            highlight.quadTo(side*2.7,2.1,side*.9,.4);
+            g.fill(highlight);
+        }
+        line(g,0xab638d,.8,0,2,0,7);
+        diamond(g,0xffd69a,0,2.3,1.5);
     }
 
     static BufferedImage face(GameEntity e,int tick)
@@ -48,8 +89,9 @@ final class Regalia {
         grad(g,0x3e3348,0x101329,0,0,160,160);
         light(g,0xdafb8c34,14,55,108);
         light(g,0x993574c3,151,72,81);
-        g.translate(80,78);
-        g.scale(4.35,4.35);
+        g.translate(80,e.origin==Priest ? 61:78);
+        double size=e.origin==Priest ? 3.62:4.35;
+        g.scale(size,size);
         var shoulders=(Graphics2D)g.create();
         shoulders.translate(-turn*.8,Math.sin(cycle-.85)*.45);
         if(e.origin==Priest) priestCollar(shoulders);

@@ -49,9 +49,10 @@ final class Gait {
         double reach=Math.max(1,Math.hypot(dx,dy));
         double length=Math.max(12,reach*.515+.7);
         double bend=Math.min(8.5,Math.sqrt(length*length-reach*reach*.25));
-        double sign=direction>=0 ? 1:-1;
-        return new Knee((hx+ankleX)*.5-dy/reach*bend*sign,
-                (hy+ankleY)*.5+dx/reach*bend*sign-lift*.12);
+        double sign=Math.clamp(direction,-1,1);
+        // The knee points forward; screen Y increases towards the soles.
+        return new Knee((hx+ankleX)*.5+dy/reach*bend*sign,
+                (hy+ankleY)*.5-dx/reach*bend*sign-lift*.12);
     }
 
     static double ankleRoll(double phase) {

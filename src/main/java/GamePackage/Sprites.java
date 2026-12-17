@@ -162,9 +162,11 @@ class Sprites {
         double sway=walking ? Math.sin(cycle-.35)*2.1:gesture*Math.sin(p.stage*Math.PI/6)*1.2;
         double lean=walking ? (p.burdened ? 4.5:2)*fx:gesture*fx;
         double distance=Gait.distance(p.dir);
-        for(int side:new int[]{fx<0 ? 1:-1,fx<0 ? -1:1})
+        int farLeg=fx<0 ? -1:1;
+        for(int side:new int[]{farLeg,-farLeg})
         {
-            Gait.Foot foot=walking ? Gait.foot(gait+(side==1 ? .5:0),distance,Gait.clearance(t.gesture,p.burdened))
+            double footPhase=gait+(side==1 ? .5:0);
+            Gait.Foot foot=walking ? Gait.foot(footPhase,distance,Gait.clearance(t.gesture,p.burdened))
                     :new Gait.Foot(0,0,true);
             if(t.gesture==GamePrototype.Gesture.RIDER) {
                 line(g,INK,6,side*fy*4,-20,side*fy*7,-9-side*fx*2);
@@ -174,8 +176,8 @@ class Sprites {
             double x=side*fy*6+fx*foot.along()/widthScale;
             double y=-side*fx*3+(Game.PITCH*(fy-p.grade/distance)*foot.along()-foot.lift())/heightScale;
             double hipX=side*fy*4+lean+fy*sway,hipY=-20-lift+breath-sway*.32;
-            double roll=walking ? Gait.ankleRoll(gait+(side==1 ? .5:0)):0;
-            leg(g,hipX,hipY,x,y,fx,fy,roll,foot.lift(),side);
+            double roll=walking ? Gait.ankleRoll(footPhase):0;
+            leg(g,hipX,hipY,x,y,fx,fy,roll,foot.lift(),side,guard,side==farLeg);
         }
         g.translate(lean+fy*sway+fx*swing*3,-lift+breath+sway*.34+swing*(p.motion==WORK ? 6:2));
         if(human)
@@ -194,13 +196,13 @@ class Sprites {
                 g.translate(0,14);
             }
             g.translate(p.look/20%2==0 ? -fx*4:0,0);
-            if(fy>=0 && !workBody && t!=Priest) Regalia.cape(g,fx,fy,capeSway,coat);
+            if(fy>=0 && !workBody && t!=Priest) cape(g,p,fx,fy,capeSway,coat);
         }
         if(!human && fy>=0 && !workBody)
             poly(g,INK,-7,-34,8,-33,12-fx*10,-8+stride*2,-fx*12,-12,-12-fx*9,-7-stride*2);
         if(!human && fy>=0 && !workBody)
             poly(g,coat,-6,-33,7,-32,10-fx*10,-10+stride*2,-fx*11,-14,-10-fx*9,-9-stride*2);
-        int far=fx>=0 ? 1:-1;
+        int far=fy<-.82 && hasShield(p) ? 1:fx>=0 ? 1:-1;
         arm(g,p,far,fx,fy,stride,swing,cast);
         if(t==Priest) priestGown(g,fx,fy,stride);
         else {
@@ -239,7 +241,7 @@ class Sprites {
             }
             if(human)
             {
-                if(fy<0 && !workBody && t!=Priest) Regalia.cape(g,fx,fy,Math.sin(cycle-.9),coat);
+                if(fy<0 && !workBody && t!=Priest) cape(g,p,fx,fy,Math.sin(cycle-.9),coat);
                 else {
                     poly(g,coat,-6,-26,6,-26,6,-10,0,-6,-6,-10);
                     line(g,GOLD,2,-5,-11,0,-8);line(g,GOLD,2,0,-8,5,-11);
@@ -255,22 +257,14 @@ class Sprites {
             for(int i=0;i<3;i++)
                 line(g,0xffdc9e,1.7,-fx*8+3+i,-34,-fx*8+4+i*2,-42);
         }
-        if(t==Priest || t==Warden)
+        if(t==Warden)
         {
             double px=fy>=0 ? -16:16;
             double tip=px+fx*6+gesture*(p.gesture==1 ? -5:4);
             double top=-47-6*cast-gesture*(p.gesture==1 ? 3:8);
             line(g,0x523029,4,px,-4,tip,top+1);
-            if(t==Priest) {
-                g.setColor(color(GOLD));
-                g.setStroke(new BasicStroke(2.4f));
-                g.drawArc((int)tip-8,(int)top-8,16,16,30,292);
-                diamond(g,0xffcf9a,tip,top,5);
-                diamond(g,PAPER,tip,top,2);
-            } else {
-                diamond(g,GOLD,tip,top,6);
-                diamond(g,0x769fff,tip,top,4);
-            }
+            diamond(g,GOLD,tip,top,6);
+            diamond(g,0x769fff,tip,top,4);
         }
         if(t==Worker || t==Sapper)
         {
@@ -305,13 +299,32 @@ class Sprites {
         return PixelArt.finish(image,2);
     }
 
+    private static void cape(Graphics2D g,Pose p,double fx,double fy,double wave,int coat) {
+        if(p.type!=Guard) {
+            Regalia.cape(g,fx,fy,wave,coat);
+            return;
+        }
+        // The guard's short marching mantle leaves the knees and boots visible.
+        double hem=-fx*6+wave*1.6;
+        poly(g,INK,-10,-34,10,-34,hem+11,-18+wave,hem,-15,hem-11,-18-wave);
+        poly(g,coat,-9,-32,9,-32,hem+9,-19+wave,hem,-17,hem-9,-19-wave);
+        line(g,0x577fbb,1.4,-5,-31,hem-4,-20);
+        line(g,0x18386a,1.7,4,-31,hem+4,-19);
+        if(fy<0) diamond(g,GOLD,hem*.35,-24,2.4);
+    }
+
     private static void priestGown(Graphics2D g,double fx,double fy,double stride) {
         double tail=-fx*6+stride*3;
         poly(g,INK,-12,-32,-6,-37,6,-37,12,-32,7,-24,5,-18,11+tail,-7,7+tail,0,
                 2,-11,-4,-12,-9+tail,-2,-12+tail,-7,-5,-19,-7,-24);
         poly(g,0x55274f,-10,-31,-4,-35,7,-34,10,-31,6,-24,4,-18,9+tail,-8,6+tail,-2,0,-12,-5,-12,-10+tail,-6,-4,-19);
-        poly(g,0xb46a9c,-8,-32,-4,-34,4,-34,7,-31,3,-24,-4,-23,-7,-27);
-        poly(g,0xead8c7,-7,-32,-4,-34,0,-30,4,-34,8,-31,3,-24,-3,-23);
+        poly(g,0xead8c7,-9,-32,-5,-34,-2,-30,-5,-25,-10,-28);
+        poly(g,0xead8c7,9,-32,5,-34,2,-30,5,-25,10,-28);
+        var bodice=(Graphics2D)g.create();
+        bodice.translate(fx*2.7,-25);
+        bodice.scale(.66+.26*Math.abs(fy),.78);
+        Regalia.priestBodice(bodice,fy);
+        bodice.dispose();
         poly(g,0x8d5083,-4,-20,4,-20,5+tail,-8,2+tail,-6,0,-14,-5+tail,-6,-6+tail,-9);
         line(g,GOLD,1.3,-5,-20,5,-20);
         line(g,0xfad3a0,1.2,0,-19,tail+3,-8);
@@ -319,20 +332,27 @@ class Sprites {
     }
 
     private static void leg(Graphics2D g,double hx,double hy,double x,double y,double fx,double fy,
-                            double roll,double lift,int side) {
-        double sign=Math.abs(fx)<.2 ? side:fx;
+                            double roll,double lift,int side,boolean armored,boolean far) {
+        double sign=Math.abs(fx)<.2 ? side*.35:fx;
         double heel=Math.max(0,roll);
         double toe=Math.max(0,-roll);
-        var knee=Gait.knee(hx,hy,x,y-4-heel,sign,lift);
-        int leather=side<0 ? 0x7d614d:0x5d493f;
-        line(g,INK,7,hx,hy,knee.x(),knee.y());
-        line(g,leather,4,hx,hy,knee.x(),knee.y());
-        oval(g,side<0 ? 0x9b8169:0x6e5a4f,knee.x(),knee.y(),3.4,3);
-        line(g,INK,6,knee.x(),knee.y(),x,y-3-heel);
-        line(g,0xa18262,3,knee.x(),knee.y(),x,y-3-heel);
-        double tx=4.5*fx,ty=2*fy-toe;
-        poly(g,INK,x-3,y-4-heel,x+tx-2,y+ty-5,x+tx+3,y+ty-2,x+tx+3,y+ty-.2,x-3,y-.3-heel);
-        line(g,0xb59670,1.3,x-1,y-2-heel,x+tx+1,y+ty-2);
+        double ankleY=y-4-heel*.65;
+        var knee=Gait.knee(hx,hy,x,ankleY,sign,lift);
+        int leather=far ? 0x645454:0x967965;
+        int greave=armored ? (far ? 0x70849a:0xb6b8bf):leather;
+        line(g,INK,8,hx,hy,knee.x(),knee.y());
+        line(g,leather,5,hx,hy,knee.x(),knee.y());
+        line(g,INK,7,knee.x(),knee.y(),x,ankleY);
+        line(g,greave,4,knee.x(),knee.y(),x,ankleY);
+        if(armored) {
+            oval(g,INK,knee.x(),knee.y(),3.7,3.3);
+            oval(g,greave,knee.x(),knee.y()-.4,2.4,2.2);
+        }
+        double tx=5.5*fx,ty=2.4*fy-toe;
+        poly(g,INK,x-3,y-4-heel,x+tx-2,y+ty-5,x+tx+3,y+ty-3,x+tx+3,y+ty,
+                x-3,y-Math.min(heel,3));
+        poly(g,far ? 0x5d6576:0x9b8270,x-2,y-3-heel,x+tx+2,y+ty-3,
+                x+tx+2,y+ty-1,x-2,y-1-Math.min(heel,3));
     }
 
     private static void mount(Graphics2D g,Pose p,double fx,double fy,double gait,boolean walking) {
@@ -438,11 +458,15 @@ class Sprites {
             }
         }
         double sx=side*fy*9, sy=-30-side*fx*4;
-        boolean shield=!main && p.look<140 && (t==Captain || t==Guard);
+        boolean shield=!main && hasShield(p);
         double ex=(sx+x)*.5+fy*side*3.4-fx*3,ey=(sy+y)*.5+6;
         if(shield) {
-            x+=fx*2;
-            y-=3;
+            // Carry the weight at the left hip; shield attacks still bring the arm forward.
+            double carry=3.5+stride*1.1+swing*(p.finish==4 ? 12:4);
+            ex=fy*13-fx*2;
+            ey=sy+11;
+            x=fy*15+fx*carry;
+            y=sy+8+fy*carry*Game.PITCH-inspect*2;
             line(g,INK,8,sx,sy,ex,ey);
             line(g,cloth(t,p.look),5,sx,sy,ex,ey);
             line(g,INK,7,ex,ey,x,y);
@@ -472,6 +496,17 @@ class Sprites {
             line(tool,PAPER,2,-7,-24,1,-26);
             if(t==Sapper) box(tool,0x9ca5b0,-11,-30,18,11);
             tool.dispose();
+        }
+        else if(main && t==Priest) {
+            double tip=x+fx*(2+3*inspect)+inspect*2;
+            double top=y-24+inspect*(p.gesture==1 ? 2:-4);
+            line(g,INK,4.4,x-fx*1.5,y+18,tip,top);
+            line(g,0x956647,2.2,x-fx*1.5,y+18,tip,top);
+            g.setColor(color(GOLD));
+            g.setStroke(new BasicStroke(2.4f));
+            g.drawArc((int)tip-6,(int)top-6,12,12,38,280);
+            diamond(g,0xffcf9a,tip,top,3.8);
+            diamond(g,PAPER,tip,top,1.5);
         }
         else if(main && !bow && (inspect==0 ||
                 t.gesture!=GamePrototype.Gesture.STAFF && t.gesture!=GamePrototype.Gesture.RIDER))
@@ -536,24 +571,28 @@ class Sprites {
         oval(g,tagr ? 0x996445:0xeaac72,x,y,2.7,2.7);
     }
 
+    private static boolean hasShield(Pose p) {
+        return p.look<140 && (p.type==Captain || p.type==Guard);
+    }
+
     private static void shield(Graphics2D g,double elbowX,double elbowY,double wristX,double wristY,
                                double fx,double fy,double inspect) {
-        double x=elbowX*.48+wristX*.52+fx*2.7,y=elbowY*.48+wristY*.52-1.6;
-        double w=4.6+Math.abs(fy)*5.7;
+        double x=elbowX*.38+wristX*.62+fy*3, y=elbowY*.38+wristY*.62+1.5;
+        double w=2.3+Math.abs(fy)*5.5;
         Graphics2D plate=(Graphics2D)g.create();
         plate.translate(x,y);
-        plate.rotate(-fx*.22+inspect*.14);
-        boolean front=fy>=-.14;
-        poly(plate,INK,-w-2,-10,0,-13,w+2,-10,w+1,5,0,14,-w-1,5);
-        poly(plate,front ? BRASS:0x776259,-w,-9,0,-11,w,-9,w,5,0,12,-w,5);
-        poly(plate,front ? 0x264574:0x45323a,-w+1.6,-7.7,0,-9.6,w-1.6,-7.7,w-1.6,4.2,0,10.1,-w+1.6,4.2);
-        if(front && w>6) {
-            line(plate,0xffda73,1.4,0,-7,0,7);
-            line(plate,0xffca73,1.4,-3.3,-1.7,3.3,-1.7);
-            diamond(plate,GOLD,0,-.8,2.4);
-        } else {
-            line(plate,0x9e795c,1.6,-w+.8,-4.6,w-.8,-2.1);
-            line(plate,0x9e795c,1.6,-w+.8,1.4,w-.8,4.2);
+        plate.rotate(-fx*.17+inspect*.10);
+        boolean front=fy>=0;
+        poly(plate,INK,-w-1.6,-7.5,0,-10,w+1.6,-7.5,w+1,4,0,11,-w-1,4);
+        poly(plate,front ? BRASS:0x776259,-w,-7,0,-8.5,w,-7,w,4,0,9,-w,4);
+        poly(plate,front ? 0x264574:0x45323a,-w+1.3,-5.7,0,-7,w-1.3,-5.7,w-1.3,3.5,0,7.2,-w+1.3,3.5);
+        if(front && w>4.5) {
+            line(plate,0xffda73,1.3,0,-5,0,5);
+            line(plate,0xffca73,1.3,-2.8,-1.7,2.8,-1.7);
+            diamond(plate,GOLD,0,-.8,1.8);
+        } else if(!front && w>4.5) {
+            line(plate,0x9e795c,1.4,-w+.8,-3.6,w-.8,-2.1);
+            line(plate,0x9e795c,1.4,-w+.8,1.4,w-.8,3.2);
         }
         plate.dispose();
     }
@@ -562,15 +601,19 @@ class Sprites {
         double a=fx*3.2;
         int hair=new int[]{0x7d3e2e,0x8a4329,0xb46841,0x5e3531,0x86503b}[Math.floorMod(look,5)];
         int silk=PixelArt.shade(hair,32);
-        poly(g,INK,-10,-8,-4,-13,4,-13,10,-9,11,0,11-fx*3,8,13-fx*4,17,7,20,3,16,
-                -4,18,-10,18,-8,13,-12,9,-10,1);
-        poly(g,hair,-9,-7,-4,-12,4,-12,9,-8,10,0,10-fx*2,8,11-fx*4,16,7,18,3,14,
-                -4,17,-9,16,-7,13,-11,8,-9,1);
         if(fy<-.52) {
+            poly(g,INK,-10,-8,-4,-13,4,-13,10,-9,11,0,11-fx*3,8,13-fx*4,17,7,20,
+                    3,16,-4,18,-10,18,-8,13,-12,9,-10,1);
+            poly(g,hair,-9,-7,-4,-12,4,-12,9,-8,10,0,10-fx*2,8,11-fx*4,16,7,18,
+                    3,14,-4,17,-9,16,-7,13,-11,8,-9,1);
             for(int i=-2;i<=2;i++)
                 line(g,i<0 ? silk:0x4c2639,.9,i*2.4,-8,i*3-fx*2,12-Math.abs(i));
             return;
         }
+        poly(g,INK,-10,-8,-4,-13,4,-13,10,-9,11,0,13-fx*3,15,9-fx*2,18,
+                6-fx*2,11,4,6,-4,6,-7,12,-9,17,-13,16,-10,7);
+        poly(g,hair,-9,-7,-4,-12,4,-12,9,-8,10,0,12-fx*3,15,9-fx*2,17,
+                7-fx*2,11,4,5,-4,5,-8,12,-9,16,-12,15,-9,7);
         double w=6.6-Math.abs(fx)*1.45;
         poly(g,0x9b5750,a-3.1,6.1,a+3.1,6.1,a+2.6,11.3,a+1.6,13.4,a-2.4,12.7,a-3,10.6);
         poly(g,0xe3aa87,a-2.6,7.3,a+2.1,7.5,a+1.9,11.8,a+.3,12.8,a-2.1,11.8);
@@ -583,8 +626,8 @@ class Sprites {
             line(g,0x512d40,.66,x-1.6,-1.35,x+1.6,-1.7);
             if(blink<.6) {
                 line(g,0x442d46,1.05,x-1.7,.1,x+1.67,-.38);
-                line(g,0xe0c2ba,.54,x-1.2,.72,x+1.22,.55);
-                box(g,0x625e48,x-.25,.35,.72,.68);
+                poly(g,0xf0cdac,x-1.8,.72,x-.5,.2,x+1.42,.51,x+.9,1.32,x-.8,1.5);
+                box(g,0x625e48,x-.2,.47,.86,1.04);
             } else line(g,0x542a3c,.7,x-1.56,.81,x+1.61,.62);
         }
         line(g,0xb76f58,.57,a+fx*.8,1.5,a+fx*1.6,3.5);
@@ -911,8 +954,9 @@ class Sprites {
         light(g,0xe3e46b23,15,54,102);
         light(g,0x696978a5,130,100,78);
         double nod=Math.sin(frame*Math.PI/42);
-        g.translate(72,73+nod*1.45);
-        g.scale(4.05,4.05);
+        g.translate(72,(type==Priest ? 55:73)+nod*1.45);
+        double size=type==Priest ? 3.42:4.05;
+        g.scale(size,size);
         int coat=cloth(type,look);
         if(type==Priest) {
             Regalia.priestCollar(g);
