@@ -254,6 +254,7 @@ public class Game extends JFrame {
         else if(controls.is("workers",stroke)) chooseArmy(true);
         else if(controls.is("base",stroke)) chooseKeep();
         else if(controls.is("type",stroke)) mission.cycleType();
+        else if(controls.is("typeBack",stroke)) mission.cycleType(true);
         else if(controls.is("home",stroke)) center(mission.keep);
         else if(controls.is("layer",stroke)) layer();
         else if(controls.is("end",stroke)) { mission.world.switchTo(0); center(mission.objectiveX()*TILE,mission.objectiveY()*TILE); }

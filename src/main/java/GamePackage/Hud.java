@@ -13,8 +13,11 @@ import static GamePackage.Landscape.TILE;
 class Hud {
     static final Rectangle mini=new Rectangle(1680,845,218,218);
     private final View view;
-    private static final int GRID=983,ROW=846,STEP=167;
+    private static final int GRID=1354,ROW=846,STEP=74,CELL=66,ROW_STEP=73;
+    private static final int CARD_COLUMNS=13,CARDS_PER_PAGE=CARD_COLUMNS*2;
     private static final int CARDS=435;
+    private GameEntity pageLeader;
+    private int page;
     private record Slot(int cell, char key, String title, String detail, String disabled,
                         Mission.Command command, GamePrototype hire) {}
 
@@ -56,7 +59,7 @@ class Hud {
                                 m.technology.blocked(m.TheHuman,e,tech);
                         slots.add(new Slot(4,'J',"Методика",detail,reason,LEARN,null));
                     }
-                    slots.add(new Slot(3,'T',"Точка сбора","ПКМ по земле","",RALLY,null));
+                    slots.add(new Slot(3,'T',"Точка сбора","ПКМ по земле или мини-карте","",RALLY,null));
                 }
                 case SHRINE -> {
                     slots.add(new Slot(0,'Z',m.name(Priest),"50 зол. 25 дер.","",null,Priest));
@@ -68,7 +71,7 @@ class Hud {
             }
             return slots;
         }
-        boolean workers=m.selected.stream().anyMatch(GameEntity::worker);
+        boolean workers=e.worker();
         if(workers && m.world.layer==1 && e.worker())
         {
             slots.add(new Slot(0,'M',"Идти","По штреку","",MOVE,null));
@@ -82,7 +85,7 @@ class Hud {
             slots.add(new Slot(8,'F',"Погрузить","Тесирит",e.transport==0 ? "Нужен транспорт":"",CARRY,null));
             return slots;
         }
-        if(workers && e.worker() && !view.game.buildingMenu && m.selected.stream().allMatch(GameEntity::worker)) slots.add(new Slot(1,'E',Rules.transport[m.faction+1],e.transport!=0 ? "Снять":m.rules.get(Scenario.Key.EQUIP)+" дер.","",EQUIP,null));
+        if(workers && !view.game.buildingMenu) slots.add(new Slot(1,'E',Rules.transport[m.faction+1],e.transport!=0 ? "Снять":m.rules.get(Scenario.Key.EQUIP)+" дер.","",EQUIP,null));
         if(workers && view.game.buildingMenu)
         {
             GamePrototype[] types=m.faction==0 ? new GamePrototype[]{Shaft,Field,Tower,Shop,Shrine,Barracks}:new GamePrototype[]{Shaft,Field,Tower,Shop,Shrine};
@@ -93,7 +96,7 @@ class Hud {
             }
             return slots;
         }
-        if(e.origin==Worker && m.faction==1 && m.selected.stream().allMatch(t->t.origin==Worker))
+        if(workers && m.faction==1)
             slots.add(new Slot(5,'O',"Светильник",m.rules.get(Scenario.Key.LAMP_COST)+" дер.","",LAMP,null));
         if(workers) slots.add(new Slot(8,'K',"Строить","Здания","",BUILD,null));
         boolean fighters=m.selected.stream().anyMatch(t -> t.origin.weapon!=GamePrototype.Weapon.NONE);
@@ -115,11 +118,11 @@ class Hud {
         if(!workers && m.battle.mayLight(e))
             slots.add(new Slot(5,'O',e.torch ? "Погасить":"Взять свет","У заставы",!e.torch && e.distanceTo(m.keep)>3 ? "Далеко от заставы":"",TORCH,null));
         if(e.origin==Warden || e.origin==Priest && m.faction==1) slots.add(new Slot(8,'Y',m.faction==0 ? "Защита":m.faction==1 ? "Корни":"Буря",m.faction==0 ? "Радиус 4":"Указать цель",e.cooldown>0 ? "Откат "+Mission.seconds(e.cooldown)+" с":"",POWER,null));
-        int cd=m.selected.stream().filter(u -> u.origin.canHeal()).mapToInt(u -> u.cooldown).min().orElse(-1);
+        int cd=m.selected.stream().filter(u -> u.origin==e.origin && u.origin.canHeal()).mapToInt(u -> u.cooldown).min().orElse(-1);
         if(cd>=0 && !(e.origin==Priest && m.faction==1))
         {
             String reason=cd>0 ? "Откат "+Mission.seconds(cd)+" с":
-                    m.selected.stream().anyMatch(t -> t.origin.canHeal() && t.cooldown==0 &&
+                    m.selected.stream().anyMatch(t -> t.origin==e.origin && t.origin.canHeal() && t.cooldown==0 &&
                             t.motion!=GameEntity.Motion.WALK && t.motion!=GameEntity.Motion.HEAL) ? "":"Остановитесь";
             slots.add(new Slot(6,'Q',"Перевязка","+65  •  3 клетки",reason,HEAL,null));
         }
@@ -163,8 +166,15 @@ class Hud {
 
     private Rectangle area(String id)
     {
-        int i=view.game.controls.actions.get(id).slot();
-        return new Rectangle(GRID+i%4*STEP,ROW+i/4*75,157,65);
+        return commandCell(view.game.controls.actions.get(id).slot());
+    }
+
+    static Rectangle commandCell(int i) {
+        return new Rectangle(GRID+i%4*STEP,ROW+i/4*ROW_STEP,CELL,CELL);
+    }
+
+    static Rectangle cardCell(int i) {
+        return new Rectangle(CARDS+i%CARD_COLUMNS*64,905+i/CARD_COLUMNS*66,55,58);
     }
 
     private void invoke(Slot slot)
@@ -185,25 +195,31 @@ class Hud {
         else view.game.command(slot.command);
     }
 
+    String commandHint(Point point) {
+        for(Slot slot:slots(view.game.mission))
+        {
+            String id=id(slot);
+            if(!area(id).contains(point)) continue;
+            String detail=slot.detail;
+            if(!slot.disabled.isEmpty()) detail+=" • "+slot.disabled;
+            else if(slot.command==MOVE || slot.command==ATTACK || slot.command==PATROL
+                    || slot.command==ADVANCE || slot.command==GATHER)
+                detail+=" • Shift: добавить в очередь";
+            return slot.title+" ["+view.game.controls.key(id)+"]"+(detail.isEmpty() ? "":"  •  "+detail);
+        }
+        return "";
+    }
+
     private void commandGrid(Graphics2D g, Mission m)
     {
         GameEntity e=m.active();
-        if(e==null || e.owner!=m.TheHuman)
+        if(e==null || e.owner!=m.TheHuman) return;
+        for(int i=0;i<12;i++)
         {
-            label(g,e==null ? "Выберите союзника":"Осмотр",GRID+25,919,26,GOLD);
-            label(g,e==null ? "ЛКМ по бойцу или рамка вокруг отряда.":
-                    e.owner==m.enemy ? "Выберите бойцов, затем ПКМ по врагу.":
-                    e.origin==Rock ? "Скала закрывает проход.":"Выберите рабочих, затем ПКМ по источнику.",
-                    GRID+25,965,20,PAPER);
-            return;
+            Rectangle cell=commandCell(i);
+            box(g,0x640c0912,cell.x,cell.y,cell.width,cell.height);
+            frame(g,0x503839,cell.x,cell.y,cell.width,cell.height);
         }
-        if(e.mobile())
-            for(int i=0;i<12;i++)
-            {
-                int x=GRID+i%4*STEP,y=ROW+i/4*75;
-                box(g,0x640c0912,x,y,157,65);
-                frame(g,0x503839,x,y,157,65);
-            }
         for(Slot slot:slots(m))
         {
             String id=id(slot);
@@ -213,22 +229,31 @@ class Hud {
             boolean hot=enabled && (over || slot.command!=null && view.game.targeting==slot.command ||
                     slot.command==SEARCH && e.auto || e.order!=null && slot.command==e.order.command());
             int trim=!enabled ? 0x594440:hot ? GOLD:0x9a7046;
-            grad(g,hot ? 0x98502a:enabled ? 0x48322a:0x2a2022,0x160f19,x,y,157,65);
-            bevel(g,x,y,157,65,trim);
+            grad(g,hot ? 0x98502a:enabled ? 0x48322a:0x2a2022,0x160f19,x,y,CELL,CELL);
+            if(slot.hire!=null && slot.command==null)
+            {
+                g.drawImage(view.sprites.portrait(slot.hire,0),x+3,y+3,CELL-6,CELL-6,null);
+                if(!enabled) box(g,0x94161018,x+3,y+3,CELL-6,CELL-6);
+            }
+            else HudGlyph.draw(g,id,x+CELL/2,y+CELL/2-3,enabled);
+            if(!enabled)
+            {
+                g.setColor(color(MUTE));
+                g.drawArc(x+7,y+44,10,12,0,180);
+                box(g,MUTE,x+6,y+50,12,8);
+                box(g,INK,x+11,y+52,2,4);
+            }
+            if(hot && !over)
+            {
+                frame(g,GOLD,x+3,y+3,CELL-6,CELL-6);
+                diamond(g,GOLD,x+8,y+9,3);
+            }
             String key=view.game.controls.key(id);
-            String line=key+"   "+slot.title;
-            int size=17;
-            while(size>11 && g.getFontMetrics(SANS.deriveFont((float)size)).stringWidth(line)>148) size--;
-            text(g,line,x+78,y+26,size,enabled ? GOLD:MUTE,true,false);
-            String detail=enabled || slot.hire!=null && !over ? slot.detail:slot.disabled;
-            int c=enabled ? slot.command==HEAL ? GREEN:MUTE:0xf39678;
-            text(g,detail,x+78,y+51,detail.length()>15 ? 13:15,c,true,false);
+            int keyWidth=Math.min(CELL-7,10+g.getFontMetrics(SANS.deriveFont(11f)).stringWidth(key));
+            box(g,0xd018141e,x+CELL-keyWidth-3,y+CELL-17,keyWidth,14);
+            text(g,key,x+CELL-keyWidth/2-3,y+CELL-5,11,enabled ? PAPER:MUTE,true,false);
+            bevel(g,x,y,CELL,CELL,trim);
             view.buttons.add(new View.Button(area,()->click(id)));
-        }
-        if(e==m.keep)
-        {
-
-            label(g,"Новобранцы идут к зелёному флагу. Точку можно задать на мини-карте.",GRID,1036,16,MUTE);
         }
     }
 
@@ -279,7 +304,7 @@ class Hud {
 
         g.drawImage(view.belt,0,BOTTOM,null);
         bevel(g,0,BOTTOM,Game.WIDTH-1,Game.HEIGHT-BOTTOM-1,0xa07043);
-        for(int x:new int[]{410,965,1660}) line(g,0x75513b,2,x,848,x,1060);
+        for(int x:new int[]{410,1335,1660}) line(g,0x75513b,2,x,848,x,1060);
         portrait(g,m);
         group(g,m);
         commandGrid(g,m);
@@ -300,6 +325,8 @@ class Hud {
         GameEntity current=m.active();
         String detail=StatusPanel.draw(g,m,current,view.mouse);
         if(!detail.isEmpty()) hint=detail;
+        String tooltip=commandHint(view.mouse);
+        if(!tooltip.isEmpty()) hint=tooltip;
         if(view.mouse.x>=1060 && view.mouse.x<=1250 && view.mouse.y>=0 && view.mouse.y<TOP)
             hint="Далее  •  "+Rules.phaseName[(m.battle.phase()+1)%4]+" через "+m.battle.left()+" с";
         if(!hint.isEmpty())
@@ -359,7 +386,7 @@ class Hud {
         if(e.mobile() && m.selected.size()>1)
             label(g,e.worker() ? StatusPanel.cargo(m,e):"Урон "+e.origin.minDamage()+"–"+e.origin.maxDamage()+
                     "    Броня "+m.battle.armor(e)+"    Точность "+m.battle.accuracy(e)+"%",22,1070,15,GOLD);
-        label(g,e.mobile() ? status:e==m.keep ? "Застава  •  Найм и точка сбора":"Осмотр объекта",22,1048,19,PAPER);
+        label(g,e.mobile() ? status:e.building>0 ? "Строится":"",22,1048,19,PAPER);
     }
 
     private String composition(List<GameEntity> units)
@@ -391,28 +418,32 @@ class Hud {
         if(e==m.keep || e!=null && e.owner==m.TheHuman && (e.origin==Shrine || e.origin.building==Building.BARRACKS))
         {
             label(g,"Найм   "+m.queue.size()+" / 4",CARDS,877,24,GOLD);
-            label(g,"ЛКМ  Отменить",760,876,18,GREEN);
-            for(int j=0;j<4;j++) frame(g,0x98633e,CARDS+j*83,897,69,69);
+            if(!m.queue.isEmpty()) label(g,"ЛКМ  Отменить",938,876,18,GREEN);
+            if(!m.queue.isEmpty())
+                for(int j=0;j<4;j++) frame(g,0x98633e,CARDS+j*92,897,72,72);
             int i=0;
             for(GamePrototype type:m.queue)
             {
-                int x=CARDS+83*i++;
-                g.drawImage(view.sprites.portrait(type,0),x,897,69,69,null);
+                int x=CARDS+92*i++;
+                g.drawImage(view.sprites.portrait(type,0),x,897,72,72,null);
                 int index=i-1;
-                view.buttons.add(new View.Button(new Rectangle(x,897,69,69),()->m.sites.cancel(index)));
-                bevel(g,x,897,69,69,i==1 ? GOLD:BRASS);
+                view.buttons.add(new View.Button(new Rectangle(x,897,72,72),()->m.sites.cancel(index)));
+                bevel(g,x,897,72,72,i==1 ? GOLD:BRASS);
             }
             if(m.queue.isEmpty()) label(g,"Очередь пуста",CARDS,945,21,MUTE);
-            else label(g,Mission.seconds(m.training)+" с",820,946,23,PAPER);
-            box(g,INK,CARDS,990,492,11);
-            if(!m.queue.isEmpty()) box(g,GREEN,CARDS,990,492*(Mission.TRAIN-m.training)/Mission.TRAIN,10);
+            else
+            {
+                label(g,Mission.seconds(m.training)+" с",835,946,23,PAPER);
+                box(g,INK,CARDS,990,348,11);
+                box(g,GREEN,CARDS,990,348*(Mission.TRAIN-m.training)/Mission.TRAIN,10);
+            }
             label(g,"Рабочих  "+m.workers()+" / 2      Мест  "+m.sites.used()+" + "+m.sites.reserved()+" / "+m.sites.cap(),
                     CARDS,1044,18,PAPER);
             return;
         }
         if(m.selected.size()<2)
         {
-            label(g,e==null ? "Управление":e.mobile() ? "Выбрано: 1":"Сведения",CARDS,878,24,GOLD);
+            label(g,e==null ? "Управление":e.mobile() ? e.worker() ? "Груз и передвижение":"Боевые характеристики":"Сведения",CARDS,878,24,GOLD);
             String first="Зажмите ЛКМ и обведите союзников.",second="Shift+клик меняет состав группы.";
             if(e!=null && e.worker())
             {
@@ -434,7 +465,7 @@ class Hud {
                     first=e.building>0 ? "Стройка  "+(100-e.building*100/Sites.TIME)+"%":
                             e.origin==Shaft ? "Рудник • рабочему ПКМ по входу":
                             e.origin==Field ? "+8 мест":e.origin==Lamp ? "Освещает штрек":"Транспорт • 25 дерева";
-                    second=e.plinth ? "Цоколь на склоне":"Состояние • "+e.HitPoints+" / "+e.origin.HitPointsMax;
+                    second=e.plinth ? "Цоколь на склоне":"";
                 }
                 else {
                 first=e==m.camp ? "Лагерь Торна":e.origin==Rock ? "Не пройти по земле":"Запасы не иссякают";
@@ -457,38 +488,45 @@ class Hud {
             label(g,"Камера   "+view.game.controls.key("up")+"      Лагерь   "+view.game.controls.key("end")+"      Справка   "+view.game.controls.key("help"),CARDS,1044,16,GOLD);
             return;
         }
-        label(g,"Выбрано: "+m.selected.size(),CARDS,865,23,GOLD);
+        var cards=m.selectedByType();
+        label(g,"Выбрано: "+cards.size(),CARDS,865,23,GOLD);
         label(g,view.game.controls.key("type")+"   Сменить тип",747,864,17,PAPER);
-        String description=composition(m.selected);
+        String description=composition(cards);
         int size=18;
-        while(size>13 && g.getFontMetrics(SANS.deriveFont((float)size)).stringWidth(description)>510) --size;
+        while(size>13 && g.getFontMetrics(SANS.deriveFont((float)size)).stringWidth(description)>875) --size;
         label(g,description,CARDS,892,size,PAPER);
-        int page=Math.max(0,m.selected.indexOf(e))/16;
-        if(m.selected.size()>16)
+        if(pageLeader!=e)
         {
-            int next=((page+1)*16)%m.selected.size();
-            view.button(g,"Стр. "+(page+1)+"  ›",628,840,103,30,false,()->{
-                if(!m.selected.isEmpty()) m.leader=m.selected.get(next<m.selected.size() && next%16==0 ? next:0);
-            });
+            pageLeader=e;
+            page=Math.max(0,cards.indexOf(e))/CARDS_PER_PAGE;
         }
-        for(int i=0;i<16 && page*16+i<m.selected.size();i++)
+        int count=Math.max(1,(cards.size()+CARDS_PER_PAGE-1)/CARDS_PER_PAGE);
+        page=Math.min(page,count-1);
+        if(count>1)
+            view.button(g,"Стр. "+(page+1)+"/"+count+"  ›",1105,840,185,30,false,()->{
+                page=(page+1)%count;
+            });
+        for(int i=0;i<CARDS_PER_PAGE && page*CARDS_PER_PAGE+i<cards.size();i++)
         {
-            GameEntity unit=m.selected.get(page*16+i);
-            int x=CARDS+i%8*64,y=905+i/8*66;
-            Rectangle area=new Rectangle(x,y,55,58);
+            GameEntity unit=cards.get(page*CARDS_PER_PAGE+i);
+            Rectangle area=cardCell(i);
+            int x=area.x,y=area.y;
             g.drawImage(view.sprites.portrait(unit,0),x,y,55,52,null);
             view.bar(g,x,y+52,55,unit);
             if(unit.location.depth==1) { box(g,INK,x,y,20,20);label(g,"↓",x+3,y+16,16,GOLD); }
-            bevel(g,x-1,y-1,57,60,unit==e ? GOLD:area.contains(view.mouse) ? PAPER:0x785337);
+            bevel(g,x-1,y-1,57,60,unit==e ? GOLD:unit.origin==e.origin ? 0x6da6bd:
+                    area.contains(view.mouse) ? PAPER:0x785337);
             if(unit==e) { frame(g,GOLD,x-2,y-2,59,62); diamond(g,GOLD,x+27,y-1,5); }
             view.buttons.add(new View.Button(area,()->{
-                if(!m.selected.contains(unit)) return;
+                if(!m.selected.contains(unit) || !unit.alive()) return;
                 view.game.targeting=null;
-                if(view.shift) m.remove(unit);
+                if(view.ctrl) m.focusType(unit,view.shift);
+                else if(view.shift) m.remove(unit);
                 else m.leader=unit;
             }));
         }
-        label(g,"ЛКМ  Активный     •     Shift+клик  Убрать из группы",CARDS,1057,16,MUTE);
+        label(g,"ЛКМ: активный  •  Shift: убрать бойца  •  Ctrl: оставить тип  •  Ctrl+Shift: убрать тип",
+                CARDS,1057,15,MUTE);
     }
 
     void navigate(Point point, boolean context, boolean shift)

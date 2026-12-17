@@ -336,23 +336,51 @@ class Mission {
         else inspected=e;
     }
 
-    void remove(GameEntity e)
-    {
-        int i=selected.indexOf(e);
-        if(i<0) return;
-        selected.remove(i);
-        if(leader==e) leader=selected.isEmpty() ? null:selected.get(i%selected.size());
+    List<GameEntity> selectedByType() {
+        var ordered=new ArrayList<>(selected);
+        ordered.removeIf(e -> !e.alive());
+        ordered.sort(java.util.Comparator.comparing((GameEntity e) -> e.origin.id()).thenComparingInt(e -> e.id));
+        return ordered;
     }
 
-    void cycleType()
+    void remove(GameEntity e)
     {
+        if(!selected.remove(e)) return;
+        if(leader==e)
+        {
+            var ordered=selectedByType();
+            leader=ordered.stream().filter(next -> next.origin==e.origin).findFirst()
+                    .orElse(ordered.isEmpty() ? null:ordered.get(0));
+        }
+    }
+
+    void cycleType() {
+        cycleType(false);
+    }
+
+    void cycleType(boolean reverse) {
         GameEntity e=active();
         if(e==null || selected.size()<2) return;
-        int n=selected.size(),i=selected.indexOf(e);
-        for(int j=1;j<=n;j++)
+        var ordered=selectedByType();
+        var types=new java.util.LinkedHashMap<GamePrototype,GameEntity>();
+        for(GameEntity next:ordered) types.putIfAbsent(next.origin,next);
+        var leaders=new ArrayList<>(types.values());
+        int index=leaders.indexOf(types.get(e.origin));
+        if(index>=0 && leaders.size()>1)
+            leader=leaders.get(Math.floorMod(index+(reverse ? -1:1),leaders.size()));
+    }
+
+    void focusType(GameEntity card,boolean remove) {
+        if(!selected.contains(card)) return;
+        if(remove)
         {
-            GameEntity next=selected.get((i+j)%n);
-            if(next.origin!=e.origin) { leader=next; return; }
+            selected.removeIf(e -> e.origin==card.origin);
+            leader=selected.contains(leader) ? leader:active();
+        }
+        else
+        {
+            selected.removeIf(e -> e.origin!=card.origin);
+            leader=card;
         }
     }
 
@@ -659,9 +687,10 @@ class Mission {
     void heal()
     {
         List<GameEntity> healers=new ArrayList<>(selected);
-        if(healers.remove(active())) healers.add(0,active());
+        GameEntity primary=active();
+        if(healers.remove(primary)) healers.add(0,primary);
         for(GameEntity e:healers)
-            if(e.origin.canHeal() && !(e.origin==Priest && battle.side(e)==1) && e.cooldown==0 && e.motion!=WALK && e.motion!=HEAL)
+            if(primary!=null && e.origin==primary.origin && e.origin.canHeal() && !(e.origin==Priest && battle.side(e)==1) && e.cooldown==0 && e.motion!=WALK && e.motion!=HEAL)
             {
                 GameEntity patient=e;
                 for(GameEntity t:TheHuman.PlayerEntity)

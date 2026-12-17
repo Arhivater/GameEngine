@@ -121,7 +121,7 @@ class View extends JPanel {
         button(g,"Назад",499,616,282,45,false,game::menu);
     }
     Point drag,mouse=new Point(-1,-1);
-    boolean shift,scrolling;
+    boolean shift,ctrl,scrolling;
     record Button(Rectangle bounds, Runnable action) {}
     List<Button> buttons=new ArrayList<>();
 
@@ -146,16 +146,17 @@ class View extends JPanel {
             {
                 mouse=point(e);
                 shift=e.isShiftDown();
+                ctrl=e.isControlDown();
                 boolean left=SwingUtilities.isLeftMouseButton(e),right=SwingUtilities.isRightMouseButton(e);
                 if(left)
                     for(Button b:buttons) if(b.bounds.contains(mouse))
                     {
                         b.action.run();
-                        shift=false;
+                        shift=ctrl=false;
                         repaint();
                         return;
                     }
-                shift=false;
+                shift=ctrl=false;
                 if(game.screen!=PLAY || !left && !right) return;
                 int x=mouse.x,y=mouse.y;
                 if(right && hud.auto(mouse)) return;

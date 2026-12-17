@@ -34,6 +34,7 @@ class Controls {
         add("workers","Все рабочие",2,ALL,-1,VK_F4);
         add("idle","Свободный рабочий",2,ALL,-1,VK_F5);
         add("type","Следующая подгруппа",2,ALL,-1,VK_TAB);
+        add("typeBack","Предыдущая подгруппа",2,ALL,-1,SHIFT|VK_TAB);
         add("base","Выбрать заставу",2,ALL,-1,'B');
         for(int i=0;i<10;i++)
         {

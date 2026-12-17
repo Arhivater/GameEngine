@@ -136,7 +136,8 @@ class InputProbe {
  for(int j=0;j<Technology.Tech.PROSPECTING.duration;j++) g.tick();
  assert m.technology.allows(m.TheHuman,Mission.Command.SEARCH);
  m.select(m.GameMap.GroundLevel[27][40]);m.order(33,38,null);for(int j=0;j<110;j++)g.tick();g.key('L');paint(g);
- assert g.view.hud.auto(new Point(1500,875)) && m.active().auto;
+ var search=Hud.commandCell(g.controls.actions.get("SEARCH").slot());
+ assert g.view.hud.auto(new Point((int)search.getCenterX(),(int)search.getCenterY())) && m.active().auto;
  g.key(KeyEvent.VK_ESCAPE);assert g.screen==Game.Screen.PAUSE;
  var order=m.active().order;
  boolean[] ok={false};
