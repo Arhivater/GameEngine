@@ -9,8 +9,14 @@ import static GamePackage.Landscape.TILE;
 /** World stays north-up; only view coordinates and appearance change. */
 final class Camera {
     private final int turn, centerX, centerY;
+    private final double fraction;
 
     Camera(Mission m) {
+        this(m,0);
+    }
+
+    Camera(Mission m, double fraction) {
+        this.fraction = fraction;
         turn = m.cameraTurn;
         centerX = m.cameraX + WORLD_W / 2;
         centerY = m.cameraY + WORLD_H / 2;
@@ -81,9 +87,34 @@ final class Camera {
         return g;
     }
 
+    double walkProgress(GameEntity e) {
+        return Gait.progress(e,fraction);
+    }
+
+    int unitX(GameEntity e) {
+        double offset = Gait.moving(e) ? (walkProgress(e)-1)*Map.dx[e.movedir] : 0;
+        return (int)Math.round(e.centerX()*30+TILE*offset);
+    }
+
+    int unitY(GameEntity e) {
+        double offset = Gait.moving(e) ? (walkProgress(e)-1)*Map.dy[e.movedir] : 0;
+        return (int)Math.round(e.centerY()*30+TILE*offset);
+    }
+
+    int unitRise(GameEntity e) {
+        if(e.origin.air || e.location.elevation==null || !e.location.elevation.levelGround(e.x,e.y)) return 0;
+        return (int)Math.round(8*e.location.altitude[e.x][e.y]+(walkProgress(e)-1)*Gait.riseDelta(e));
+    }
+
+    int unitFacing(GameEntity e) {
+        if (!e.origin.air && Gait.moving(e))
+            return facing(GameEntity.direction(Map.dx[e.movedir],Map.dy[e.movedir]));
+        return facing(e.shownFacing);
+    }
+
     int foot(GameEntity e) {
         if (!e.mobile()) return local(e.centerX() * 30, e.centerY() * 30).y + height(e) / 2 - 6;
-        return local(View.x(e), View.groundY(e)).y + 19 - View.rise(e) + (e.origin.air ? 9946 : 0);
+        return local(unitX(e), unitY(e)).y + 19 - unitRise(e) + (e.origin.air ? 9946 : 0);
     }
 
     static Rectangle clip(Graphics2D g, Map map) {

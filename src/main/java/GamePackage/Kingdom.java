@@ -144,11 +144,12 @@ final class Kingdom {
         haze.dispose();
     }
 
-    static void cart(Graphics2D g,GameEntity e,int x,int y,int facing)
+    static void cart(Graphics2D g,GameEntity e,int x,int y,int facing,double progress)
     {
         double angle=facing*Math.PI/8;
-        int cx=x-(int)(Math.cos(angle)*37),cy=y-(int)(Math.sin(angle)*21);
-        if(Math.abs(cx-x)<27) cx=x+(Math.cos(angle)<0 ? 34:-34);
+        double dx=Math.cos(angle),dy=Math.sin(angle);
+        int cx=x-(int)Math.round(dx*37+dy*15),cy=y-(int)Math.round(dy*28);
+        int spread=(int)Math.round(9+Math.abs(dy)*5);
         Depth.contact(g,cx,cy+3,18);
         for(int s:new int[]{-1,1}) line(g,0xa2653e,4,cx+s*7,cy-7,x+s*6,y-16);
         poly(g,INK,cx-19,cy-25,cx-9,cy-37,cx+26,cy-37,cx+19,cy-25);
@@ -158,11 +159,15 @@ final class Kingdom {
         for(int i=0;i<3;i++) box(g,shade(0xbc7843,-i*14),cx-16,cy-24+6*i,32,5);
         if(e.cargo()!=null) for(int i=-2;i<=2;i++)
             diamond(g,e.cargo() instanceof GoldPicker ? GOLD:0x9dab76,cx+6*i,cy-26+Math.abs(i)*2-4,6);
-        for(int i:new int[]{-13,13}) {
+        for(int i:new int[]{-spread,spread}) {
             oval(g,SHADE,cx+i,cy-6,9,12);
             oval(g,0x9c5e38,cx+i,cy-6,7,9);
-            double f=e.walkFrame*.32;
-            line(g,INK,2,cx+i+6*Math.cos(f),cy-6+8*Math.sin(f),cx+i-6*Math.cos(f),cy-6-8*Math.sin(f));
+            double fraction=Gait.moving(e) ? progress-Gait.progress(e,0):0;
+            double f=(e.wheelDistance+fraction*Gait.distance(facing))/10;
+            for(int spoke=0;spoke<4;spoke++) {
+                double a=f+spoke*Math.PI/2;
+                line(g,INK,1.4,cx+i,cy-6,cx+i+6*Math.cos(a),cy-6+8*Math.sin(a));
+            }
             diamond(g,GOLD,cx+i,cy-6,3);
         }
         if(e==e.location.world.m.logistics.carrier && e.workTime==0) Workshop.crystal(g,cx,cy-32);

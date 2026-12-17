@@ -312,6 +312,8 @@ public class Game extends JFrame {
             case TORCH -> mission.battle.torch();
             case POWER -> { if(mission.faction==0) mission.battle.power(); else targeting=command; }
             case EQUIP -> mission.logistics.equip(mission.sites.worker());
+            case MUSTER -> mission.mobilization.call(mission.active());
+            case BACK_TO_WORK -> mission.mobilization.recall(mission.active());
             case LEARN -> mission.technology.start(mission.TheHuman,mission.active(),Technology.Tech.PROSPECTING);
             case AUTO -> {
                 GameEntity e=mission.sites.worker();
@@ -345,6 +347,10 @@ public class Game extends JFrame {
             if(controls.is(name,stroke)) return 1;
         }
         return 0;
+    }
+
+    double frameFraction() {
+        return screen==PLAY ? Math.clamp(elapsed/(double)(1000000000L/Mission.SECOND),0,.999):0;
     }
 
     private void updateClock()
@@ -414,18 +420,18 @@ public class Game extends JFrame {
 
     GameEntity hit(int x, int y)
     {
-        Camera camera=new Camera(mission);
+        Camera camera=new Camera(mission,frameFraction());
         Point cursor=camera.local(x,y);
         GameEntity best=null;
         for(Player player:new Player[]{mission.TheHuman,mission.enemy})
             for(GameEntity e:player.PlayerEntity)
             {
                 if(!e.mobile() || !mission.world.visible(e)) continue;
-                Point feet=camera.local(View.x(e),View.groundY(e));
-                int height=19-View.rise(e)-(e.origin.air ? 54:0);
+                Point feet=camera.local(camera.unitX(e),camera.unitY(e));
+                int height=19-camera.unitRise(e)-(e.origin.air ? 54:0);
                 int u=cursor.x-feet.x+Sprites.FOOT_X, offset=cursor.y-feet.y-height;
                 int v=(int)Math.round(offset*PITCH)+Sprites.FOOT_Y;
-                java.awt.image.BufferedImage image=view.sprites.sprite(e,finishing,camera.facing(e.shownFacing));
+                java.awt.image.BufferedImage image=view.sprites.sprite(e,finishing,camera);
                 if(u<0 || v<0 || u>=image.getWidth() || v>=image.getHeight()) continue;
                 if((image.getRGB(u,v)>>>24)<100 && (e.origin.air || Math.abs(u-Sprites.FOOT_X)>14 ||
                         offset<-45/PITCH || offset>0)) continue;
@@ -440,7 +446,7 @@ public class Game extends JFrame {
 
     void select(Point a, Point b, boolean shift)
     {
-        Camera camera=new Camera(mission);
+        Camera camera=new Camera(mission,frameFraction());
         Point start=camera.local(a.x,a.y),end=camera.local(b.x,b.y);
         Rectangle rect=new Rectangle(start);
         rect.add(Math.clamp(end.x,0,WORLD_W-1),Math.clamp(end.y,0,WORLD_H-1));
@@ -459,8 +465,8 @@ public class Game extends JFrame {
         for(GameEntity e:mission.TheHuman.PlayerEntity)
         {
             if(e.location!=mission.map() || !e.mobile() || mission.selected.contains(e)) continue;
-            Point feet=camera.local(View.x(e),View.groundY(e));
-            int y=feet.y+19-View.rise(e)-(e.origin.air ? 54:0);
+            Point feet=camera.local(camera.unitX(e),camera.unitY(e));
+            int y=feet.y+19-camera.unitRise(e)-(e.origin.air ? 54:0);
             if(!rect.intersects(feet.x-12,y-42/PITCH,24,40/PITCH)) continue;
             mission.inspected=null;
             mission.selected.add(e);

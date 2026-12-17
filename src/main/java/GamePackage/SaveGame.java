@@ -9,8 +9,8 @@ import java.util.zip.CRC32;
 import static GamePackage.GamePrototype.*;
 
 class SaveGame {
-    static final int MAGIC=0x54455349, VERSION=10;
-    final Path directory,slot,legacy,previous,v3,v5,v6,v7,v8;
+    static final int MAGIC=0x54455349, VERSION=11;
+    final Path directory,slot,legacy,previous,v3,v5,v6,v7,v8,v9,v10;
 
     SaveGame(Path directory)
     {
@@ -21,7 +21,9 @@ class SaveGame {
         v6=directory.resolve("crossing-v6.sav");
         v7=directory.resolve("crossing-v7.sav");
         v8=directory.resolve("crossing-v8.sav");
-        slot=directory.resolve("crossing-v9.sav");
+        v9=directory.resolve("crossing-v9.sav");
+        v10=directory.resolve("crossing-v10.sav");
+        slot=directory.resolve("crossing-v11.sav");
         legacy=directory.resolve("mission.sav");
     }
 
@@ -44,7 +46,7 @@ class SaveGame {
 
     boolean legacyOnly()
     {
-        return !Files.exists(slot) && !Files.exists(v8) && !Files.exists(v7) && !Files.exists(v6) && !Files.exists(v5) && !Files.exists(previous) && !Files.exists(v3) && (Files.exists(legacy) || Files.exists(directory.resolve("crossing-v2.sav")));
+        return !Files.exists(slot) && !Files.exists(v10) && !Files.exists(v9) && !Files.exists(v8) && !Files.exists(v7) && !Files.exists(v6) && !Files.exists(v5) && !Files.exists(previous) && !Files.exists(v3) && (Files.exists(legacy) || Files.exists(directory.resolve("crossing-v2.sav")));
     }
 
     boolean fullScreen()
@@ -111,6 +113,7 @@ class SaveGame {
                 out.writeInt(e.location.depth);out.writeInt(e.rotation);out.writeInt(e.building);
                 out.writeBoolean(e.plinth);out.writeBoolean(e.auto);
                 out.writeInt(e.x); out.writeInt(e.y); out.writeInt(e.HitPoints);
+                out.writeInt(e.militiaUntil);out.writeInt(e.musterReady);
                 if(!e.mobile()) continue;
                 out.writeInt(e.hurtUntil);out.writeInt(e.poisonUntil);
                 out.writeBoolean(e.torch);out.writeInt(e.transport);
@@ -198,9 +201,10 @@ class SaveGame {
 
     Mission load() throws IOException
     {
-        Path source=Files.exists(slot) ? slot:Files.exists(v8) ? v8:Files.exists(v7) ? v7:Files.exists(v6) ? v6:Files.exists(v5) ? v5:Files.exists(previous) ? previous:v3;
+        Path source=Files.exists(slot) ? slot:Files.exists(v10) ? v10:Files.exists(v9) ? v9:Files.exists(v8) ? v8:Files.exists(v7) ? v7:Files.exists(v6) ? v6:Files.exists(v5) ? v5:Files.exists(previous) ? previous:v3;
         if(Files.size(source)>2000000) throw new IOException();
-        return decode(Files.readAllBytes(source));
+        byte[] bytes=Files.readAllBytes(source);
+        return decode(bytes,source.equals(v10));
     }
 
     private static int read(DataInputStream in, int min, int max) throws IOException
@@ -210,13 +214,29 @@ class SaveGame {
         return value;
     }
 
-    static Mission decode(byte[] bytes) throws IOException
+    static Mission decode(byte[] bytes) throws IOException {
+        return decode(bytes,false);
+    }
+
+    private static Mission decode(byte[] bytes,boolean preferMilitia) throws IOException {
+        try {
+            return decodeFormat(bytes,preferMilitia);
+        } catch(IOException first) {
+            // The two feature branches each used a different development v10.
+            if(bytes.length<16 || java.nio.ByteBuffer.wrap(bytes).getInt(4)!=10) throw first;
+            return decodeFormat(bytes,!preferMilitia);
+        }
+    }
+
+    private static Mission decodeFormat(byte[] bytes,boolean militiaV10) throws IOException
     {
         try(DataInputStream in=new DataInputStream(new ByteArrayInputStream(bytes)))
         {
             if(bytes.length<16 || java.nio.ByteBuffer.wrap(bytes).getLong(bytes.length-8)!=checksum(bytes,bytes.length-8)
                     || in.readInt()!=MAGIC) throw new IOException();
             int version=read(in,3,VERSION);
+            boolean camera=version>=11 || version==10 && !militiaV10;
+            boolean muster=version>=11 || version==10 && militiaV10;
             if(in.readInt()!=(version==3 ? 3:Rules.GEOMETRY)) throw new IOException();
             int generator=version==3 ? 0:read(in,0,version>=8 ? 3:version>=5 ? 2:Skirmish.GENERATION);
             int seed=version==3 ? 0:in.readInt();
@@ -236,11 +256,11 @@ class SaveGame {
             m.delivered=read(in,0,3);
             m.recruited=read(in,0,m.tick);
             m.stage=read(in,0,3);
-            m.cameraX=read(in,version>=10 ? -Game.WORLD_W:0,width*Landscape.TILE);
-            m.cameraY=read(in,version>=10 ? -Game.WORLD_H:0,height*Landscape.TILE);
+            m.cameraX=read(in,camera ? -Game.WORLD_W:0,width*Landscape.TILE);
+            m.cameraY=read(in,camera ? -Game.WORLD_H:0,height*Landscape.TILE);
             m.TheHuman.Gold=read(in,0,Integer.MAX_VALUE);
             m.TheHuman.Wood=read(in,0,Integer.MAX_VALUE);
-            m.cameraTurn=version>=10 ? read(in,0,3):0;
+            m.cameraTurn=camera ? read(in,0,3):0;
             Frontier f=m.world;
             m.battle.rng=in.readInt();m.battle.rolls=in.readInt();m.battle.speed=read(in,1,2);
             if(version>=4) m.enemy.Gold=read(in,0,Integer.MAX_VALUE);
@@ -248,8 +268,8 @@ class SaveGame {
             f.layer=read(in,0,1);
             for(Map map:new Map[]{m.GameMap,f.cave})
             {
-                f.cameraX[map.depth]=read(in,version>=10 ? -Game.WORLD_W:0,width*60);
-                f.cameraY[map.depth]=read(in,version>=10 ? -Game.WORLD_H:0,height*60);
+                f.cameraX[map.depth]=read(in,camera ? -Game.WORLD_W:0,width*60);
+                f.cameraY[map.depth]=read(in,camera ? -Game.WORLD_H:0,height*60);
                 for(byte[] row:map.floor) in.readFully(row);
                 for(int side=0;side<2;side++) { in.readFully(map.memory[side]);in.readFully(map.objects[side]); }
             }
@@ -280,6 +300,12 @@ class SaveGame {
                 if(type==Keep) m.keep=e;
                 if(type==Camp) m.camp=e;
                 e.HitPoints=read(in,1,type.HitPointsMax);
+                if(muster)
+                {
+                    e.militiaUntil=read(in,type==Militia ? m.tick+1:0,type==Militia ? m.tick+Mobilization.DURATION:0);
+                    e.musterReady=read(in,0,type==Keep || type==Camp ? m.tick+Mobilization.COOLDOWN:0);
+                }
+                else if(type==Militia) throw new IOException();
                 if(!e.mobile()) continue;
                 if(version>=6) { e.hurtUntil=in.readInt();e.poisonUntil=in.readInt(); }
                 e.torch=in.readBoolean();e.transport=read(in,0,e.worker() ? 3:0);

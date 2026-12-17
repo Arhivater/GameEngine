@@ -39,6 +39,7 @@ class Mission {
     final Sites sites;
     final Logistics logistics;
     final Technology technology=new Technology(this);
+    final Mobilization mobilization=new Mobilization(this);
     int faction,rival=2;
     boolean trial;
     String name(GamePrototype t) { return Trials.name(t,faction); }
@@ -151,7 +152,11 @@ class Mission {
         List<GameEntity> active=new ArrayList<>(TheHuman.PlayerEntity);
         active.addAll(enemy.PlayerEntity);
         for(GameEntity e:active)
-            if(e.alive() && e.mobile()) e.action(this);
+            if(e.alive() && e.mobile())
+            {
+                mobilization.expire(e);
+                e.action(this);
+            }
 
         for(int i=selected.size()-1;i>=0;i--)
             if(!selected.get(i).alive()) remove(selected.get(i));
@@ -217,7 +222,7 @@ class Mission {
 
     int workers()
     {
-        return (int)(TheHuman.PlayerEntity.stream().filter(e -> e.origin==Worker).count()
+        return (int)(TheHuman.PlayerEntity.stream().filter(e -> e.origin==Worker || e.origin==Militia).count()
                 +queue.stream().filter(t -> t==Worker).count());
     }
 
@@ -312,6 +317,7 @@ class Mission {
         STOP("Стоп"), HOLD("Держать позицию"), GATHER("Сбор"), RETURN("Доставка"),
         HEAL("Перевязка"), RALLY("Точка сбора"), BUILD("Стройка"), DIG("Рыть"),
         SEARCH("Искать золото"), LAMP("Светильник"), SHORE("Укрепить"), EXIT("Выход"),
+        MUSTER("Мобилизация"), BACK_TO_WORK("К работе"),
         CARRY("Тесирит"), INSTALL("Установка"), EQUIP("Транспорт"), LEARN("Методика"), AUTO("Автопоиск"),
         TORCH("Факел"), POWER("Умение");
         final String name;
@@ -534,7 +540,7 @@ class Mission {
     {
         if(e.target!=null && !e.target.alive()) e.clearAction();
         if(layout!=null && trial && e.origin==Warden && Expedition.cast(this,e)) return;
-        if(logistics.act(e) || sites.act(e)) return;
+        if(mobilization.act(e) || logistics.act(e) || sites.act(e)) return;
         if(e.wave>0 && keep.alive())
         {
             if(layout!=null && trial && world.seen(1,keep) && e.order!=null && e.order.command==Command.ADVANCE)
@@ -560,7 +566,7 @@ class Mission {
         {
             Order order=e.orders.remove();
             if(order.target==null || order.target.alive()) begin(e,order);
-            if(logistics.act(e) || sites.act(e)) return;
+            if(mobilization.act(e) || logistics.act(e) || sites.act(e)) return;
         }
         Command command=e.order==null ? null:e.order.command;
         if(e.order!=null && e.order.layer!=e.location.depth)

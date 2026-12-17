@@ -53,6 +53,14 @@ public class WindowTest {
 
     private static void left(int x, int y) { click(x,y,1); }
     private static void right(int x, int y) { click(x,y,3); }
+    private static void left(Rectangle area) {
+        left((int)area.getCenterX(),(int)area.getCenterY());
+    }
+
+    private static void command(String id) {
+        left(Hud.commandCell(game.controls.actions.get(id).slot()));
+    }
+
     private static void advance(int count) { for(int i=0;i<count;i++) game.tick(); }
 
     private static void write() throws IOException
@@ -72,9 +80,12 @@ public class WindowTest {
         {
             game.view.setSize(size[0],size[1]);
             left(1300,34);assert m.selected.size()==3;
-            left(518,925);assert m.active()==m.selected.get(1);
-            shift=true;left(518,925);shift=false;assert m.selected.size()==2;
-            game.key(KeyEvent.VK_TAB);assert m.active()==m.selected.get(0);
+            GameEntity second=m.selectedByType().get(1);
+            left(Hud.cardCell(1));assert m.active()==second;
+            shift=true;left(Hud.cardCell(1));shift=false;
+            assert m.selected.size()==2 && !m.selected.contains(second);
+            var active=m.active().origin;
+            game.key(KeyEvent.VK_TAB);assert m.active().origin!=active;
             left(1490,34);assert m.selected.size()==2 && m.active().worker();
             mouse(MouseEvent.MOUSE_PRESSED,440,185,1);
             mouse(MouseEvent.MOUSE_RELEASED,1030,590,1);
@@ -92,8 +103,8 @@ public class WindowTest {
         pick(m.GameMap.GroundLevel[27][42]);
         world(25*60+30,43*60+34,3);
         advance(280);assert m.delivered==3 : m.hint;
-        game.key('B');left(1190,881);assert m.queue.size()==1;
-        left(1020,942);assert game.targeting==Mission.Command.RALLY;
+        game.key('B');command("hire1");assert m.queue.size()==1;
+        command("RALLY");assert game.targeting==Mission.Command.RALLY;
         world(34*60+30,41*60+30,1);
         assert m.rallyX==34 && m.rallyY==41;
         advance(320);
