@@ -39,7 +39,27 @@ final class Gait {
         if (p < .5) return new Foot(distance * (.25 - p), 0, true);
         double t = (p - .5) * 2;
         double swing = t * t * (3 - 2 * t);
-        return new Foot(distance * (.25 + swing - p), clearance * 4 * t * (1 - t), false);
+        return new Foot(distance * (.25 + swing - p), clearance * Math.pow(Math.sin(Math.PI * t),.8), false);
+    }
+
+    record Knee(double x,double y) {}
+
+    static Knee knee(double hx,double hy,double ankleX,double ankleY,double direction,double lift) {
+        double dx=ankleX-hx,dy=ankleY-hy;
+        double reach=Math.max(1,Math.hypot(dx,dy));
+        double length=Math.max(12,reach*.515+.7);
+        double bend=Math.min(8.5,Math.sqrt(length*length-reach*reach*.25));
+        double sign=direction>=0 ? 1:-1;
+        return new Knee((hx+ankleX)*.5-dy/reach*bend*sign,
+                (hy+ankleY)*.5+dx/reach*bend*sign-lift*.12);
+    }
+
+    static double ankleRoll(double phase) {
+        double p=phase-Math.floor(phase);
+        if(p<.10) return -2*(1-p/.10);
+        if(p<.38) return 0;
+        if(p<.50) return 4.5*(p-.38)/.12;
+        return 4.5-6.5*((p-.50)*2);
     }
 
     static int riseDelta(GameEntity e) {

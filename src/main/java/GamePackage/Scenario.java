@@ -36,7 +36,7 @@ final class Scenario {
     }
     int cost(GamePrototype type)
     {
-        if(type==Worker) return get(Key.WORKER);
+        if(type==Worker || type==Militia) return get(Key.WORKER);
         if(type==Warden) return get(Key.ELITE);
         if(type.air) return get(Key.AIR);
         return get(type==Rider || type==Sapper || type==Priest ? Key.HEAVY:Key.LIGHT);

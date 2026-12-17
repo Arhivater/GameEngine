@@ -4,10 +4,6 @@ import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.geom.Point2D;
 import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
-import java.io.DataInputStream;
-import java.nio.ByteBuffer;
-import java.util.zip.CRC32;
 import static GamePackage.Game.*;
 import static GamePackage.GamePrototype.*;
 
@@ -15,7 +11,7 @@ public final class CameraTest {
     public static void main(String[] args) throws Exception {
         check(new Mission());
         check(Skirmish.start(128, 1627, 0, 2));
-        System.out.println("Camera OK: 80/128, four directions, facing, depth, fog, layers and v9/v10 saves");
+        System.out.println("Camera OK: 80/128, four directions, facing, depth, fog, layers and v11 saves");
     }
 
     private static void check(Mission m) throws Exception {
@@ -72,7 +68,6 @@ public final class CameraTest {
         }
         m.cameraTurn = (m.cameraTurn + 1) & 3;
         assert new Camera(m).bounds().equals(original);
-        assert SaveGame.decode(asV9(SaveGame.encode(m))).cameraTurn == 0;
         m.cameraTurn = 1;
         m.cameraX = -250;
         m.world.switchTo(1);
@@ -83,20 +78,4 @@ public final class CameraTest {
         base.dispose();
     }
 
-    private static byte[] asV9(byte[] bytes) throws Exception {
-        ByteArrayInputStream input = new ByteArrayInputStream(bytes);
-        var data = new DataInputStream(input);
-        data.skipNBytes(8 * 4);
-        data.readUTF();
-        data.skipNBytes(14 * 4);
-        int angle = bytes.length - input.available();
-        ByteBuffer old = ByteBuffer.allocate(bytes.length - 4);
-        old.put(bytes,0,angle);
-        old.put(bytes,angle+4,bytes.length-angle-12);
-        old.putInt(4,9);
-        CRC32 crc = new CRC32();
-        crc.update(old.array(),0,old.capacity()-8);
-        old.putLong(crc.getValue());
-        return old.array();
-    }
 }

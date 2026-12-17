@@ -92,7 +92,7 @@ class Battle {
 
     int armor(GameEntity e)
     {
-        int value=e.origin==Captain ? 3:e.origin==Guard && !e.torch ? 2:0;
+        int value=e.origin==Captain ? 3:e.origin==Guard && !e.torch ? 2:e.origin==Militia ? 1:0;
         if(e.mobile())
             for(GameEntity t:e.owner.PlayerEntity)
                 if(t!=e && t.origin==Guard && !t.torch && e.distanceTo(t)==1) { ++value;break; }

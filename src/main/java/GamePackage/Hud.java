@@ -59,6 +59,14 @@ class Hud {
                                 m.technology.blocked(m.TheHuman,e,tech);
                         slots.add(new Slot(4,'J',"Методика",detail,reason,LEARN,null));
                     }
+                    if(m.mobilization.availableAt(e))
+                    {
+                        int nearby=m.mobilization.count(e,false), recalled=m.mobilization.count(e,true);
+                        String blocked=e.musterReady>m.tick ? "Откат "+Mission.seconds(e.musterReady-m.tick)+" с":
+                                nearby==0 ? "Нет рабочих без груза и транспорта":"";
+                        slots.add(new Slot(6,'M',"Мобилизация","Рабочих рядом: "+nearby,blocked,MUSTER,null));
+                        slots.add(new Slot(7,'U',"К работе","Отозвать ополчение",recalled==0 ? "Нет ополчения":"",BACK_TO_WORK,null));
+                    }
                     slots.add(new Slot(3,'T',"Точка сбора","ПКМ по земле или мини-карте","",RALLY,null));
                 }
                 case SHRINE -> {
@@ -378,6 +386,7 @@ class Hud {
         }
         else label(g,e.origin==Rock ? "Преграда":"Источник",198,963,20,PAPER);
         String status=e.order==null ? e.motion==GameEntity.Motion.ATTACK ? "В бою":"На месте":e.order.command().name;
+        if(e.origin==Militia) status="Ополчение • "+Mission.seconds(e.militiaUntil-m.tick)+" с";
         if(e.orders.size()>0) status+="   +"+e.orders.size();
         if(e.mobile())
         {

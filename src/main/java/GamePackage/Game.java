@@ -312,6 +312,8 @@ public class Game extends JFrame {
             case TORCH -> mission.battle.torch();
             case POWER -> { if(mission.faction==0) mission.battle.power(); else targeting=command; }
             case EQUIP -> mission.logistics.equip(mission.sites.worker());
+            case MUSTER -> mission.mobilization.call(mission.active());
+            case BACK_TO_WORK -> mission.mobilization.recall(mission.active());
             case LEARN -> mission.technology.start(mission.TheHuman,mission.active(),Technology.Tech.PROSPECTING);
             case AUTO -> {
                 GameEntity e=mission.sites.worker();

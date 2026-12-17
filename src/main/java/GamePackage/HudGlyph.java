@@ -80,6 +80,17 @@ final class HudGlyph {
                 line(g,INK,1,-11,-5,-4,-4);
                 line(g,INK,1,4,0,11,-1);
             }
+            case "MUSTER" -> {
+                poly(g,metal,-11,3,-7,-9,0,-13,7,-9,11,3,5,8,5,12,-5,12,-5,8);
+                line(g,blue,3,-7,3,7,3);
+                line(g,brass,2,0,-9,0,-2);
+                line(g,INK,2,-5,6,5,6);
+            }
+            case "BACK_TO_WORK" -> {
+                line(g,brass,4,-10,12,8,-9);
+                poly(g,metal,-10,-8,-3,-12,6,-13,12,-8,3,-9,-3,-5);
+                arrow(g,-5,2,-16,3,blue);
+            }
             case "EXIT" -> {
                 poly(g,blue,-13,12,-13,-6,-7,-13,3,-13,8,-6,8,12);
                 arrow(g,-4,4,13,4,metal);

@@ -3,6 +3,7 @@ package GamePackage;
 import java.awt.*;
 import java.awt.image.BufferedImage;
 import static GamePackage.Art.*;
+import static GamePackage.GamePrototype.*;
 
 final class Regalia {
     static void cape(Graphics2D g,double fx,double fy,double wave,int coat)
@@ -22,9 +23,23 @@ final class Regalia {
         return Math.clamp(4-(4*e.HitPoints+e.origin.HitPointsMax-1)/e.origin.HitPointsMax,0,3);
     }
 
+    static void priestCollar(Graphics2D g) {
+        poly(g,INK,-23,19,-16,11,-7,8,7,8,16,11,23,19);
+        poly(g,0x773969,-21,19,-15,12,-7,9,7,9,15,12,21,19);
+        poly(g,0xe2c7af,-12,11,-7,9,-4,12,0,15,4,12,7,9,12,11,8,18,-8,18);
+        poly(g,0xd69475,-5,7,5,7,4,11,0,14,-4,11);
+        line(g,0xf2bd84,.9,-10,12,0,16);
+        line(g,0xf2bd84,.9,0,16,10,12);
+        diamond(g,0xf4deae,0,16,2.2);
+        diamond(g,0xca7d65,0,16,1.2);
+    }
+
     static BufferedImage face(GameEntity e,int tick)
     {
-        int stage=health(e),look=100+Sprites.look(e);
+        // Unequipped health determines visible wounds, so switching gear
+        // alone cannot add or remove scars or change the breathing cycle.
+        int max=Sprites.faceType(e.origin).HitPointsMax;
+        int stage=Math.clamp(4-(4*e.HitPoints+max-1)/max,0,3),look=100+Sprites.look(e);
         double cycle=(tick+e.id*5)*(.075+.02*stage);
         double breath=Math.sin(cycle),turn=Math.sin(tick*.039+e.id);
         int hit=Math.clamp(e.hurtUntil-tick,0,8);
@@ -37,25 +52,39 @@ final class Regalia {
         g.scale(4.35,4.35);
         var shoulders=(Graphics2D)g.create();
         shoulders.translate(-turn*.8,Math.sin(cycle-.85)*.45);
-        poly(shoulders,INK,-22,19,-18,12,-8,8,7,8,18,12,22,19);
-        poly(shoulders,0x28569f,-22,19,-17,13,-8,9,7,9,17,13,22,19);
-        for(int s:new int[]{-1,1})
-        {
-            poly(shoulders,s<0 ? 0x959bad:0x435078,s*5,12,s*12,9,s*18,13,s*12,17);
-            line(shoulders,s<0 ? 0xffdb93:0xbe8248,.8,s*6,12,s*12,10);
-            line(shoulders,0xe9a250,.8,s*12,10,s*17,13);
-            diamond(shoulders,GOLD,s*10,13,1.3);
+        if(e.origin==Priest) priestCollar(shoulders);
+        else {
+            poly(shoulders,INK,-22,19,-18,12,-8,8,7,8,18,12,22,19);
+            poly(shoulders,0x28569f,-22,19,-17,13,-8,9,7,9,17,13,22,19);
+            for(int s:new int[]{-1,1})
+            {
+                if(e.origin==Worker) {
+                    line(shoulders,0xa87345,2,s*8,9,s*13,18);
+                    line(shoulders,0xc59459,.7,s*8.6,10,s*13.4,18);
+                    continue;
+                }
+                if(e.origin==Militia) {
+                    poly(shoulders,0x534840,s*5,12,s*12,9,s*18,13,s*12,17);
+                    poly(shoulders,0x829194,s*5,12,s*12,9.5,s*17,13,s*12,15.5);
+                    line(shoulders,0xbf9a64,.8,s*6,12,s*12,10);
+                    continue;
+                }
+                poly(shoulders,s<0 ? 0x959bad:0x435078,s*5,12,s*12,9,s*18,13,s*12,17);
+                line(shoulders,s<0 ? 0xffdb93:0xbe8248,.8,s*6,12,s*12,10);
+                line(shoulders,0xe9a250,.8,s*12,10,s*17,13);
+                diamond(shoulders,GOLD,s*10,13,1.3);
+            }
+            poly(shoulders,0x391e29,-7,7,7,7,6,13,0,16,-7,12);
+            poly(shoulders,0x3474b6,-10,10,0,13,10,10,0,17);
+            diamond(shoulders,GOLD,0,15,2);
         }
-        poly(shoulders,0x391e29,-7,7,7,7,6,13,0,16,-7,12);
-        poly(shoulders,0x3474b6,-10,10,0,13,10,10,0,17);
-        diamond(shoulders,GOLD,0,15,2);
         shoulders.dispose();
         var h=(Graphics2D)g.create();
         h.translate(turn-hit*.18,breath*(.33+stage*.1)+stage*.4);
         h.rotate(turn*.035-.018*stage-hit*.015);
         double fx=.22+turn*.12;
         double blink=Math.max(0,1-Math.abs((tick+e.id)%81-66)/3.);
-        Sprites.head(h,e.origin,fx,.95,Math.min(1,blink+stage*.12+hit*.11),look);
+        Sprites.head(h,e.origin,fx,.95,Math.min(1,blink+stage*.12+hit*.11),look,Sprites.facePreset(e));
         double a=3.4*fx;
         if(stage>=1)
         {
