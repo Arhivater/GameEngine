@@ -20,17 +20,23 @@ final class Skirmish {
 
     // The twin terraces and the southern causeway are authored independently
     // of the procedural graph. The original campaign is never resized.
-    final boolean authored;
-    Skirmish()
-    {
-        authored=true;
+    final boolean authored, terraced;
+    Skirmish() {
+        this(false);
+    }
+
+    Skirmish(boolean terraced) {
+        authored = true;
+        this.terraced = terraced;
         size=112; seed=0; mid=56; row=57; west=37; east=75;
         left=44;right=68;landing=53;hall=46;ruins=39;turn=49;
         southX=62;southY=76;ford=50;
         bridges=new int[]{34,57,79};
         deposits=new int[][]{{32,54},{79,54},{8,7},{102,7},{9,98},{101,98},{61,29}};
+        if (terraced) deposits[6] = new int[]{48,65};
         caches=new int[][]{{51,34},{61,79},{13,57},{99,57},{50,9},{62,103}};
         clear=new boolean[size][size];
+        if (terraced) reserve(46,67,9);
         road(2,57,37,57,48,57,56,57,64,57,75,57,109,57);
         road(37,57,44,53,49,42,52,34,61,34,66,43,68,53,75,57);
         road(37,57,40,67,48,75,51,79,61,79,68,76,71,66,75,57);
@@ -57,18 +63,23 @@ final class Skirmish {
 
     static Mission terraces(int side,int opponent)
     {
-        Skirmish layout=new Skirmish();
+        return terraces(side,opponent,false);
+    }
+
+    static Mission terraces(int side, int opponent, boolean terraced) {
+        Skirmish layout = new Skirmish(terraced);
         var m=new Mission(layout);
         layout.populate(m,side,opponent);
         if(!layout.routes(m)) return Trials.start(side,opponent);
         m.world.survey();m.sites.step();
-        m.say("Две террасы  •  Ступени у заставы. У южного моста есть запасной выход.",8);
+        m.say(terraced ? "Террасы  •  Короткий пеший подъём к западу от уступа. Тележкам объезд с юга.":"Две террасы  •  Ступени у заставы. У южного моста есть запасной выход.",8);
         return m;
     }
 
     Skirmish(int size,int seed)
     {
         authored=false;
+        terraced=false;
         if(size!=112 && size!=128) throw new IllegalArgumentException("Размер стычки");
         this.size=size;
         this.seed=seed;
@@ -201,6 +212,7 @@ final class Skirmish {
         world.cameraX[1]=left*60+30-Game.WORLD_W/2;
         world.cameraY[1]=landing*60+30-Game.WORLD_H/2;
         world.lastX=west;world.lastY=row;
+        if(terraced) Elevation.build(s);
     }
 
     void populate(Mission m,int side,int opponent)

@@ -136,6 +136,7 @@ class Frontier {
                     {
                         if((x-cx)*(x-cx)+(y-cy)*(y-cy)>r*r || map.visible(side,x,y)) continue;
                         if(map.depth==1 && !map.line(cx,cy,x,y)) continue;
+                        if(map.elevation!=null && !map.elevation.observes(e,cx,cy,x,y)) continue;
                         map.observe(side,x,y);
                     }
             }

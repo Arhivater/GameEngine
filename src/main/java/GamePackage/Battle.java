@@ -234,7 +234,8 @@ class Battle {
                 if(tower.origin==Tower && tower.building==0 && m.tick%25==0)
                 {
                     for(GameEntity e:(player==m.TheHuman ? m.enemy:m.TheHuman).PlayerEntity)
-                        if(e.mobile() && e.distanceTo(tower)<=5 && e.location.visible(player==m.TheHuman ? 0:1,e.x,e.y))
+                        if(e.mobile() && e.distanceTo(tower)<=5 && e.location.visible(player==m.TheHuman ? 0:1,e.x,e.y) &&
+                                (tower.location.elevation==null || tower.location.canFire(tower,e)))
                         {
                             int damage=strike(tower,e);
                             m.effect(e,damage>0 ? "−"+damage:"Мимо",Art.GOLD);

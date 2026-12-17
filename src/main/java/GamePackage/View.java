@@ -41,14 +41,16 @@ class View extends JPanel {
         panel(g,145,35,990,650);
         title(g,"Испытания фракций",640,101,39,PAPER);
         ornament(g,640,122,141);
-        int[] sizes={80,-112,112,128};
+        int[] sizes={80,-112,-113,112,128};
         for(int i=0;i<sizes.length;i++)
         {
             int size=sizes[i];
-            String caption=switch(size) { case 80 -> "Переправа 80";case -112 -> "Две террасы 112"; case 112 -> "Карта 112";default -> "Карта 128";};
-            button(g,caption,180+i*233,148,224,48,size==matchSize,()->{matchSize=size;game.notice="";});
+            String caption=switch(size) { case 80 -> "Переправа 80";case -112 -> "Две террасы 112";case -113 -> "Террасы: уклоны"; case 112 -> "Карта 112";default -> "Карта 128";};
+            button(g,caption,180+i*186,148,177,48,size==matchSize,()->{matchSize=size;game.notice="";});
         }
-        if(matchSize<0)
+        if(matchSize==-113)
+            text(g,"Уступы  •  Пешая тропа и широкий подъём для тележек",640,248,17,MUTE,true,false);
+        else if(matchSize<0)
             text(g,"Две террасы  •  Северная жила, южный тракт и три выхода из галереи",640,248,17,MUTE,true,false);
         else if(matchSize==80)
             text(g,"Знакомые мосты и руины «Переправы»  •  Старт с дополнительными припасами",640,248,17,MUTE,true,false);
@@ -77,7 +79,7 @@ class View extends JPanel {
                 int rival=(side+j)%3;
                 button(g,"Против "+new String[]{"людей","лесных велиров","тагров"}[rival],525+290*(j-1),y+3,273,54,false,
                         ()->game.startMission(matchSize==80 ? Trials.start(player,rival):
-                                matchSize<0 ? Skirmish.terraces(player,rival):Skirmish.start(matchSize,matchSeed,player,rival)));
+                                matchSize<0 ? Skirmish.terraces(player,rival,matchSize==-113):Skirmish.start(matchSize,matchSeed,player,rival)));
             }
         }
         text(g,game.notice.isEmpty() ? "Сохраните свою заставу и разрушьте лагерь за рекой. Тесирит даст доступ к элите.":game.notice,
@@ -364,7 +366,10 @@ class View extends JPanel {
     }
 
     static int x(GameEntity e) { return (int)Math.round(e.centerX()*30+TILE*e.moveOffsetX()); }
-    static int y(GameEntity e) { return (int)Math.round(e.centerY()*30+TILE*e.moveOffsetY())+19-(e.origin.air ? 54:0); }
+    static int y(GameEntity e) {
+        int rise = e.location.elevation == null ? 0 : e.location.elevation.rise(e);
+        return (int)Math.round(e.centerY()*30+TILE*e.moveOffsetY())+19-(e.origin.air ? 54:0)-rise;
+    }
 
     void bar(Graphics2D g, int x, int y, int width, GameEntity e)
     {
@@ -482,6 +487,7 @@ class View extends JPanel {
             if(day>.05) box(map,((int)(day*35)<<24)|0xffcf78,m.cameraX,m.cameraY,WORLD_W,WORLD_H);
             if(day<.95) box(map,((int)((1-day)*72)<<24)|0x0b1546,m.cameraX,m.cameraY,WORLD_W,WORLD_H);
         }
+        if(m.map().elevation!=null) m.map().elevation.draw(map);
         Survey.ground(map,m);
         Shape originalClip=map.getClip();
         Survey.clipSight(map,m);

@@ -127,6 +127,8 @@ class Sites {
             for(int j=y;j<y+h && error.isEmpty();j++)
             {
                 if(!map.visible(side,i,j)) { error="Нужен обзор площадки"; break; }
+                if(map.elevation!=null && (map.elevation.slope(i,j) || map.elevation.levelGround(i,j) &&
+                        (map.altitude[i][j]!=map.altitude[x][y]))) { error="Склон или край уступа"; break; }
                 if(!map.free(i,j) || m.world.gateAt(i,j)!=null || map.floor[i][j]==Map.FORD ||
                         map.floor[i][j]==Map.STEEP || map.floor[i][j]==Map.NARROW || t!=Shaft && deposit(i,j,side)!=null) error="Площадка занята или непригодна";
                 for(GameEntity e:owner.PlayerEntity)
@@ -141,7 +143,8 @@ class Sites {
             }
         if(error.isEmpty() && high-low>1) error="Обрыв";
         if(error.isEmpty() && (map.solid(u,v) || map.solid(a,b) || m.world.gateAt(u,v)!=null ||
-                Math.abs(map.altitude[u][v]-high)>1 || Math.abs(map.altitude[u][v]-map.altitude[a][b])>1))
+                Math.abs(map.altitude[u][v]-high)>1 || !map.climb(worker==null ? 0:worker.transport,u,v,a,b) ||
+                map.elevation!=null && (map.elevation.slope(u,v) || map.elevation.slope(a,b))))
             error="Нужен свободный подъезд";
         if(error.isEmpty() && t==Shaft && (!map.allowsCargo(owner==m.TheHuman ? m.faction+1:m.rival+1,u,v) ||
                 !map.allowsCargo(owner==m.TheHuman ? m.faction+1:m.rival+1,a,b))) error="Груз не сможет проехать";

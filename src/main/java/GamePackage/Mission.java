@@ -21,7 +21,7 @@ class Mission {
     int vaultY() { return layout==null ? 30:layout.ruins; }
     Mission restart()
     {
-        if(layout!=null && layout.authored) return Skirmish.terraces(faction,rival);
+        if(layout!=null && layout.authored) return Skirmish.terraces(faction,rival,layout.terraced);
         if(layout!=null) return Skirmish.start(layout.size,layout.seed,faction,rival);
         return trial ? Trials.start(faction,rival):new Mission();
     }
@@ -476,7 +476,7 @@ class Mission {
         for(GameEntity t:other.PlayerEntity)
         {
             if(t.location!=e.location || !e.location.visible(e.owner==TheHuman ? 0:1,t.x,t.y) ||
-                    !e.location.line(e.x,e.y,t.x,t.y) || (!t.mobile() && t.origin!=Lamp) || !e.origin.canHit(t.origin) || t.worker() && e.wave>0) continue;
+                    !e.location.canFire(e,t) || (!t.mobile() && t.origin!=Lamp) || !e.origin.canHit(t.origin) || t.worker() && e.wave>0) continue;
             int d=e.distanceTo(t);
             if(d<=radius && (best==null || d<radius))
             {
@@ -588,6 +588,11 @@ class Mission {
             if(command!=Command.HOLD) advance(e,goal,range);
             return;
         }
+        if(e.location.elevation!=null && command!=null && !e.location.canFire(e,goal) && !e.worker())
+        {
+            if(command!=Command.HOLD) advance(e,goal,1);
+            return;
+        }
         e.blocked=0;
         e.face(goal);
         e.opponent=goal;
@@ -673,7 +678,8 @@ class Mission {
                 }
         }
         if(t==null || !t.alive()) return;
-        if(e.motion==ATTACK && e.location==t.location && e.location.line(e.x,e.y,t.x,t.y) && e.origin.canHit(t.origin) && e.distanceTo(t)<=e.origin.range)
+        if(e.motion==ATTACK && e.location==t.location &&
+                (e.location.elevation==null || world.seen(e.owner==TheHuman ? 0:1,t)) && e.location.canFire(e,t) && e.origin.canHit(t.origin) && e.distanceTo(t)<=e.origin.range)
         {
             if(t==keep && (t.HitPoints==Keep.HitPointsMax || t.HitPoints%100<e.origin.damage))
                 say("Застава под ударом! Вернитесь на защиту!",4);

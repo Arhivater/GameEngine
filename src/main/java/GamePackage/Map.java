@@ -19,6 +19,7 @@ class Map {
     static final byte FLOOR=0,FORD=1,STEEP=2,MUD=3,NARROW=4,LOOSE=5,SOFT=6,BEDROCK=7;
     int searches,depth,stamp=1;
     Frontier world;
+    Elevation elevation;
     final byte[][] floor,altitude;
     final int[][] sight;
     final byte[][] memory,objects;
@@ -158,12 +159,29 @@ class Map {
         return f!=FORD && f!=STEEP && f!=LOOSE && (f!=NARROW || e.transport==2);
     }
 
+    boolean climb(int transport, int x, int y, int u, int v) {
+        if (!inside(x, y) || !inside(u, v)) return false;
+        return elevation == null ? Math.abs(altitude[x][y] - altitude[u][v]) <= 1
+                : elevation.allows(transport, x, y, u, v);
+    }
+
+    boolean canFire(GameEntity e, GameEntity target) {
+        return line(e.x, e.y, target.x, target.y)
+                && (elevation == null || elevation.fireLine(e, target));
+    }
+
+    private boolean diagonal(GameEntity e, int x, int y, int u, int v) {
+        if (elevation == null) return true;
+        return climb(e.transport, x, y, u, y) && climb(e.transport, x, y, x, v)
+                && climb(e.transport, u, y, u, v) && climb(e.transport, x, v, u, v);
+    }
+
     boolean canStep(GameEntity e, int x, int y, int i)
     {
         int u=x+dx[i],v=y+dy[i];
         if(!passable(e,u,v)) return false;
-        if(!e.origin.air && Math.abs(altitude[x][y]-altitude[u][v])>1) return false;
-        return e.origin.air || i%2==0 || !solid(x+dx[i],y) && !solid(x,y+dy[i]);
+        if(!e.origin.air && !climb(e.transport,x,y,u,v)) return false;
+        return e.origin.air || i%2==0 || !solid(u,y) && !solid(x,v) && diagonal(e,x,y,u,v);
     }
 
     // Planning may read immutable geometry of explored cells and the last
@@ -182,10 +200,10 @@ class Map {
         int u=x+dx[i],v=y+dy[i];
         if(!known(side,u,v)) return false;
         if(e.origin.air) return depth==0 && (!visible(side,u,v) || AirLevel[u][v]==null);
-        if(rememberedBlock(side,u,v) || Math.abs(altitude[x][y]-altitude[u][v])>1 ||
+        if(rememberedBlock(side,u,v) || !climb(e.transport,x,y,u,v) ||
                 visible(side,u,v) && GroundLevel[u][v]!=null) return false;
         if(!allows(e,memory[side][index(u,v)]-1)) return false;
-        return i%2==0 || !rememberedBlock(side,u,y) && !rememberedBlock(side,x,v);
+        return i%2==0 || !rememberedBlock(side,u,y) && !rememberedBlock(side,x,v) && diagonal(e,x,y,u,v);
     }
 
     // Octile lower bound to the goal rectangle. The eight costs are still 10/14.

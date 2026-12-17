@@ -18,6 +18,13 @@ class InputProbe {
      paint(g);
      g.view.buttons.stream().filter(b->b.bounds().contains(x,y)).findFirst().orElseThrow().action().run();
  }
+ static void elevation(Game g) {
+     g.menu();button(g,930,640);button(g,635,167);button(g,900,352);
+     assert g.mission.layout.terraced && g.mission.GameMap.elevation!=null;
+     g.center(46*Landscape.TILE,66*Landscape.TILE);
+     paint(g);
+     System.out.println("OK • terraced skirmish launches through the faction menu and renders the ramps");
+ }
  static void match(Game g) {
      g.menu();button(g,930,640);button(g,930,167);button(g,900,352);
      Mission m=g.mission;
@@ -136,7 +143,7 @@ class InputProbe {
  new KeyEditor(g);
  assert ok[0] && g.screen==Game.Screen.PAUSE && !g.buildingMenu && m.active().order==order;
  System.out.println("OK aerial sprite, shadow, occupancy, surface lamp, auto-search context click, key search isolation");
- lighting(g);match(g);rituals(g);KingdomTest.projection(g);
+ lighting(g);match(g);elevation(g);rituals(g);KingdomTest.projection(g);
  } finally {g.dispose();}
  });
  }

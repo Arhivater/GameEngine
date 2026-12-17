@@ -68,11 +68,11 @@ class TechnologyTest {
                 Mission reloaded = saves.load();
                 assert reloaded.technology.allows(reloaded.TheHuman, SEARCH);
             } finally {
-                Files.deleteIfExists(dir.resolve("crossing-v7.sav"));
+                Files.deleteIfExists(dir.resolve("crossing-v8.sav"));
                 Files.deleteIfExists(dir.resolve("crossing-v6.sav"));
                 Files.delete(dir);
             }
-            System.out.println("OK • v6 unlearned and learned saves, v7 migration without overwriting v6");
+            System.out.println("OK • v6 unlearned and learned saves, v8 migration without overwriting v6");
         }
         System.out.println("OK • prospecting payment, eligibility, independent sides, timing, cancellation and save/load");
     }
