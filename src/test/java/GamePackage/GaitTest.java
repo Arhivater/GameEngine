@@ -11,6 +11,7 @@ public final class GaitTest {
     public static void main(String[] args) throws Exception {
         contact();
         kneeProjection();
+        guardPoses();
         check(new Mission());
         check(Skirmish.start(128,1627,0,2));
         System.out.println("Gait OK: planted feet on flats and slopes; all directions, interpolated travel, idle variety, and save/load");
@@ -57,6 +58,19 @@ public final class GaitTest {
 
     private static int hash(BufferedImage image) {
         return Arrays.hashCode(image.getRGB(0,0,image.getWidth(),image.getHeight(),null,0,image.getWidth()));
+    }
+
+    private static void guardPoses() {
+        var art=new Sprites();
+        for(int direction=0;direction<16;direction++) {
+            Set<Integer> steps=new HashSet<>(), strikes=new HashSet<>();
+            for(int frame=0;frame<8;frame++) {
+                steps.add(hash(art.sprite(Guard,direction,WALK,frame)));
+                strikes.add(hash(art.sprite(Guard,direction,ATTACK,frame)));
+            }
+            assert steps.size()>=6 : "Guard repeats walking poses at " + direction;
+            assert strikes.size()>=4 : "Guard repeats attack poses at " + direction;
+        }
     }
 
     private static void check(Mission m) throws Exception {

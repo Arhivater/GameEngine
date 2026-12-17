@@ -202,7 +202,7 @@ class Sprites {
             poly(g,INK,-7,-34,8,-33,12-fx*10,-8+stride*2,-fx*12,-12,-12-fx*9,-7-stride*2);
         if(!human && fy>=0 && !workBody)
             poly(g,coat,-6,-33,7,-32,10-fx*10,-10+stride*2,-fx*11,-14,-10-fx*9,-9-stride*2);
-        int far=fy<-.82 && hasShield(p) ? 1:fx>=0 ? 1:-1;
+        int far=(hasShield(p) ? fx-fy*.65:fx)>=0 ? 1:-1;
         arm(g,p,far,fx,fy,stride,swing,cast);
         if(t==Priest) priestGown(g,fx,fy,stride);
         else {
@@ -461,12 +461,13 @@ class Sprites {
         boolean shield=!main && hasShield(p);
         double ex=(sx+x)*.5+fy*side*3.4-fx*3,ey=(sy+y)*.5+6;
         if(shield) {
-            // Carry the weight at the left hip; shield attacks still bring the arm forward.
-            double carry=3.5+stride*1.1+swing*(p.finish==4 ? 12:4);
-            ex=fy*13-fx*2;
-            ey=sy+11;
-            x=fy*15+fx*carry;
-            y=sy+8+fy*carry*Game.PITCH-inspect*2;
+            // The elbow stays bent beside the ribs, with the shield covering
+            // the left flank and the wrist slightly ahead of the chest.
+            double carry=6+stride*.65+swing*(p.finish==4 ? 9:2.5);
+            ex=fy*9.5+fx*.5;
+            ey=sy+10;
+            x=fy*11+fx*carry;
+            y=sy+4+fy*carry*.35-inspect*1.7;
             line(g,INK,8,sx,sy,ex,ey);
             line(g,cloth(t,p.look),5,sx,sy,ex,ey);
             line(g,INK,7,ex,ey,x,y);
@@ -577,12 +578,16 @@ class Sprites {
 
     private static void shield(Graphics2D g,double elbowX,double elbowY,double wristX,double wristY,
                                double fx,double fy,double inspect) {
-        double x=elbowX*.38+wristX*.62+fy*3, y=elbowY*.38+wristY*.62+1.5;
-        double w=2.3+Math.abs(fy)*5.5;
+        double x=elbowX*.32+wristX*.68+fy*1.9+fx*.6;
+        double y=elbowY*.32+wristY*.68-.9;
+        // The shield tilts slightly outward. Turn its face with the forearm;
+        // from the side the rim remains, not a second full face on the back.
+        double facing=fy*.94-fx*.34;
+        double w=1.6+Math.abs(facing)*5.5;
         Graphics2D plate=(Graphics2D)g.create();
         plate.translate(x,y);
-        plate.rotate(-fx*.17+inspect*.10);
-        boolean front=fy>=0;
+        plate.rotate(-fx*.13+fy*.08+inspect*.08);
+        boolean front=facing>=0;
         poly(plate,INK,-w-1.6,-7.5,0,-10,w+1.6,-7.5,w+1,4,0,11,-w-1,4);
         poly(plate,front ? BRASS:0x776259,-w,-7,0,-8.5,w,-7,w,4,0,9,-w,4);
         poly(plate,front ? 0x264574:0x45323a,-w+1.3,-5.7,0,-7,w-1.3,-5.7,w-1.3,3.5,0,7.2,-w+1.3,3.5);
