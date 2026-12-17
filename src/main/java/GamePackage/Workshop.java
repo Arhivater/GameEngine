@@ -12,6 +12,11 @@ class Workshop {
         int x=e.x*TILE,y=e.y*TILE,w=e.width()*TILE,h=e.height()*TILE;
         int cx=x+w/2,cy=y+h/2;
         int phase=(tick/12+e.id)%4;
+        if(Kingdom.human(e) && e.origin!=Lamp && e.building==0)
+        {
+            Kingdom.house(g,e,tick);
+            return;
+        }
         oval(g,0x82151222,cx+10,cy+18,w*.56,h*.47);
         if(e.plinth) blocks(g,x,y+h-25,w,25,11,0x79594b);
         if(e.building>0)
@@ -21,6 +26,22 @@ class Workshop {
             {
                 line(g,0xc1894f,5,x+j,y,x+j,y+h-10);
                 line(g,0x432924,2,x+j+3,y,x+j+3,y+h-10);
+            }
+            if(Kingdom.human(e))
+            {
+                int done=4*(Sites.TIME-e.building)/Sites.TIME;
+                if(done>0) blocks(g,x+8,y+h-25-done*14,w-16,16+done*14,11,0x8b6a58);
+                for(int j=0;j<w-15;j+=32)
+                {
+                    line(g,0xe29b50,4,x+j+8,y+h-10,x+j+8,y-18-done*7);
+                    line(g,Kingdom.BEAM,6,x+j+6,y-16,x+j+32,y+h-12);
+                }
+                line(g,Kingdom.EDGE,5,x,y-15,x+w,y-15);
+                if(done>=2) {
+                    line(g,Kingdom.BEAM,7,x+7,y-14,cx,y-54);
+                    line(g,Kingdom.BEAM,7,cx,y-54,x+w-7,y-14);
+                }
+                if(done==3) Kingdom.roof(g,cx,y-13,w-8,43,0x653f33);
             }
             box(g,INK,x,y-14,w,10);
             box(g,GOLD,x+1,y-13,(w-2)*(Sites.TIME-e.building)/Sites.TIME,8);
@@ -86,7 +107,12 @@ class Workshop {
                 light(g,0xafffe065,cx,cy,85);
                 diamond(g,BRASS,cx,cy,15);diamond(g,GOLD,cx,cy,11);diamond(g,PAPER,cx,cy,6);
             }
-            else PixelArt.torch(g,cx,cy,tick,1);
+            else {
+                Shape clip=g.getClip();
+                Kingdom.clipLight(g,e,4);
+                torch(g,cx,cy,tick,1);
+                g.setClip(clip);
+            }
         }
         else {
             int height=e.origin==Tower ? 115:e.origin==Shrine ? 94:62;
@@ -144,6 +170,8 @@ class Workshop {
     static void draw(Graphics2D g,Mission m)
     {
         Logistics l=m.logistics;
+        if(m.world.layer==0 && Kingdom.human(m.keep) && m.world.visible(m.keep) && m.keep.alive())
+            structure(g,m.keep,m.tick);
         if(l.freeRelic() && m.world.layer==l.depth && m.map().visible(0,l.relicX,l.relicY))
             crystal(g,l.relicX*TILE+30,l.relicY*TILE+22);
 

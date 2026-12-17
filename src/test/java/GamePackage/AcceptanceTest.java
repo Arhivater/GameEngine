@@ -22,7 +22,7 @@ class AcceptanceTest {
         assert b.battle.phase()==3 && b.battle.left()==10 && b.battle.daylight()==.5;
         run(b,200);assert b.battle.phase()==0 && b.battle.left()==35;
         assert a.battle.left()==150;
-        System.out.println("OK • independent map presets, time, prices, capacity, queue, v5 snapshot");
+        System.out.println("OK • independent map presets, time, prices, capacity, queue, v6 snapshot");
     }
 
     static void knowledge() throws Exception

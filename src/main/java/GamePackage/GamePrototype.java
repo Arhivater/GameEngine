@@ -70,10 +70,11 @@ public class GamePrototype {
     static final GamePrototype Warden=new GamePrototype(Race.Human,"Хранитель",260,1,1,100,60,24,2,7);
     static final GamePrototype Sapper=new GamePrototype(Race.Human,"Сапёр",110,1,1,35,20,10,1,7);
     static final GamePrototype Rider=new GamePrototype(Race.Tagr,"Всадник",160,1,1,55,25,17,1,4);
-    static final GamePrototype[] Types={Keep,Camp,Mine,Pine,Rock,Worker,Guard,Archer,Captain,Scout,Grunt,Chief,Flyer,Shaft,Field,Tower,Shop,Shrine,Lamp,Priest,Warden,Sapper,Rider};
+    static final GamePrototype Barracks=new GamePrototype(Race.Human,"Казарма",420,3,2,65,55,0,0,0);
+    static final GamePrototype[] Types={Keep,Camp,Mine,Pine,Rock,Worker,Guard,Archer,Captain,Scout,Grunt,Chief,Flyer,Shaft,Field,Tower,Shop,Shrine,Lamp,Priest,Warden,Sapper,Rider,Barracks};
 
     static final String[] ids={"outpost","camp","ore","pine","rock","worker","guard","archer",
-            "rada","iva","tagr","thorn","flyer","shaft","field","tower","shop","shrine","lamp","priest","warden","sapper","rider"};
+            "rada","iva","tagr","thorn","flyer","shaft","field","tower","shop","shrine","lamp","priest","warden","sapper","rider","barracks"};
 
     String id() { return ids[java.util.Arrays.asList(Types).indexOf(this)]; }
 
@@ -91,6 +92,7 @@ public class GamePrototype {
         Shrine.building=Building.SHRINE;
         Shop.building=Building.SHOP;
         Lamp.building=Building.LIGHT;
+        Barracks.building=Building.BARRACKS;
         Keep.building=Building.OUTPOST;
         Mine.building=Building.ECONOMY;
         Priest.weapon=Archer.weapon=Scout.weapon=Weapon.BOTH;
@@ -139,6 +141,7 @@ class GameEntity {
     int cadre=0, movedir=-1, facing=2;
     GameEntity target, source, opponent;
     Motion motion=Motion.IDLE;
+    int hurtUntil,poisonUntil;
     int duration, cooldown, blocked, wave, walkFrame;
     static final int HEAL_TIME=20*Mission.SECOND, HEAL_AMOUNT=65;
 
@@ -195,12 +198,14 @@ class GameEntity {
             cooldown=Mission.SECOND*3;
             if(location.world!=null) location.world.m.effect(this,"Прервано",Art.RED);
         }
+        if(amount>0 && location.world!=null && Kingdom.human(this)) hurtUntil=location.world.m.tick+8;
         HitPoints-=amount;
         if(!alive())
         {
             for(int i=0;i<height();++i)
                 for(int j=0;j<width();++j)
                     location.level(origin.air)[x+j][y+i]=null;
+            if(location.world!=null) location.world.m.aftermath.fall(location.world.m,this);
             owner.PlayerEntity.remove(this);
             if(location.world!=null && origin==GamePrototype.Shaft)
                 location.world.gates.removeIf(g -> g.mine==this);

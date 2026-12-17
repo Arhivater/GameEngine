@@ -9,15 +9,16 @@ import java.util.zip.CRC32;
 import static GamePackage.GamePrototype.*;
 
 class SaveGame {
-    static final int MAGIC=0x54455349, VERSION=5;
-    final Path directory,slot,legacy,previous,v3;
+    static final int MAGIC=0x54455349, VERSION=6;
+    final Path directory,slot,legacy,previous,v3,v5;
 
     SaveGame(Path directory)
     {
         this.directory=directory;
         v3=directory.resolve("crossing-v3.sav");
         previous=directory.resolve("crossing-v4.sav");
-        slot=directory.resolve("crossing-v5.sav");
+        v5=directory.resolve("crossing-v5.sav");
+        slot=directory.resolve("crossing-v6.sav");
         legacy=directory.resolve("mission.sav");
     }
 
@@ -40,7 +41,7 @@ class SaveGame {
 
     boolean legacyOnly()
     {
-        return !Files.exists(slot) && !Files.exists(previous) && !Files.exists(v3) && (Files.exists(legacy) || Files.exists(directory.resolve("crossing-v2.sav")));
+        return !Files.exists(slot) && !Files.exists(v5) && !Files.exists(previous) && !Files.exists(v3) && (Files.exists(legacy) || Files.exists(directory.resolve("crossing-v2.sav")));
     }
 
     boolean fullScreen()
@@ -105,6 +106,7 @@ class SaveGame {
                 out.writeBoolean(e.plinth);out.writeBoolean(e.auto);
                 out.writeInt(e.x); out.writeInt(e.y); out.writeInt(e.HitPoints);
                 if(!e.mobile()) continue;
+                out.writeInt(e.hurtUntil);out.writeInt(e.poisonUntil);
                 out.writeBoolean(e.torch);out.writeInt(e.transport);
                 out.writeInt(e.protectedUntil);out.writeInt(e.rootUntil);out.writeInt(e.slowUntil);out.writeInt(e.aimX);out.writeInt(e.aimY);
                 for(int n:e.sourceIds) out.writeInt(n);
@@ -155,6 +157,7 @@ class SaveGame {
             m.rules.write(out);
             for(Map map:new Map[]{m.GameMap,f.cave}) for(short cell:map.silhouettes) out.writeShort(cell);
             for(Map map:new Map[]{m.GameMap,f.cave}) for(int until:map.traces) out.writeInt(until);
+            m.aftermath.write(out);
             out.writeLong(checksum(data.toByteArray(),data.size()));
         }
         return data.toByteArray();
@@ -188,7 +191,7 @@ class SaveGame {
 
     Mission load() throws IOException
     {
-        Path source=Files.exists(slot) ? slot:Files.exists(previous) ? previous:v3;
+        Path source=Files.exists(slot) ? slot:Files.exists(v5) ? v5:Files.exists(previous) ? previous:v3;
         if(Files.size(source)>2000000) throw new IOException();
         return decode(Files.readAllBytes(source));
     }
@@ -266,6 +269,7 @@ class SaveGame {
                 if(type==Camp) m.camp=e;
                 e.HitPoints=read(in,1,type.HitPointsMax);
                 if(!e.mobile()) continue;
+                if(version>=6) { e.hurtUntil=in.readInt();e.poisonUntil=in.readInt(); }
                 e.torch=in.readBoolean();e.transport=read(in,0,e.worker() ? 3:0);
                 e.protectedUntil=in.readInt();e.rootUntil=in.readInt();e.slowUntil=in.readInt();
                 if(version>=5)
@@ -369,6 +373,7 @@ class SaveGame {
                     for(int i=0;i<map.traces.length;i++) map.traces[i]=in.readInt();
             }
             else m.rules=new Scenario();
+            if(version>=6) m.aftermath.read(in,m);
             if(in.available()!=8 || in.readLong()!=checksum(bytes,bytes.length-8)) throw new IOException();
             f.survey();
             return m;

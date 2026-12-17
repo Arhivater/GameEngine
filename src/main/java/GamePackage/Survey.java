@@ -32,7 +32,7 @@ class Survey {
         Map map=m.map();
         int a=m.cameraX/TILE,b=m.cameraY/TILE;
         for(int x=a;x<Math.min(map.width,a+29);x++)
-            for(int y=b;y<Math.min(map.height,b+13);y++)
+            for(int y=b;y<Math.min(map.height,b+Game.WORLD_H/TILE+2);y++)
             {
                 int u=x*TILE,v=y*TILE,i=map.index(x,y);
                 if(!map.known(0,x,y)) { box(g,0x080810,u,v,TILE,TILE); continue; }
@@ -134,7 +134,7 @@ class Survey {
                 }
             }
         for(int i=a;i<Math.min(map.width,a+29);i++)
-            for(int j=b;j<Math.min(map.height,b+13);j++)
+            for(int j=b;j<Math.min(map.height,b+Game.WORLD_H/TILE+2);j++)
         {
             if(!map.remembersGate(0,i,j)) continue;
             int x=i*TILE,y=j*TILE;

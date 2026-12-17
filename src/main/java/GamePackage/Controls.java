@@ -71,9 +71,9 @@ class Controls {
         add("cancel","Отменить стройку",4,PROJECT,0,'X');
         int i=0;
         for(GamePrototype type:new GamePrototype[]{GamePrototype.Shaft,GamePrototype.Field,GamePrototype.Tower,
-                GamePrototype.Shop,GamePrototype.Shrine})
+                GamePrototype.Shop,GamePrototype.Shrine,GamePrototype.Barracks})
         {
-            add("build."+type.id(),"Строить • "+type.name,4,BUILD,i,"ZCVFT".charAt(i));i++;
+            add("build."+type.id(),"Строить • "+type.name,4,BUILD,i,"ZCVFTG".charAt(i));i++;
         }
         String[] names={"Рабочий","Страж","Лучник","Специалист","Служитель","Элита"};
         for(i=0;i<6;i++) add("hire"+i,"Найм • "+names[i],5,i<4 ? BASE:ALTAR,i<4 ? i:i-4,"ZCVEZC".charAt(i));

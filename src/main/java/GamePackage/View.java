@@ -165,9 +165,9 @@ class View extends JPanel {
                 (int)Math.floor((e.getY()-(getHeight()-Game.HEIGHT*s)/2)/(s*ui)));
     }
 
-    private Point world(Point p)
+    Point world(Point p)
     {
-        return new Point((int)(p.x/ZOOM)+game.mission.cameraX,(int)((p.y-TOP)/ZOOM)+game.mission.cameraY);
+        return new Point((int)(p.x/ZOOM)+game.mission.cameraX,(int)((p.y-TOP)/GROUND_Y)+game.mission.cameraY);
     }
 
     @Override protected void paintComponent(Graphics graphics)
@@ -269,7 +269,8 @@ class View extends JPanel {
                 button(g,(game.full ? "•  ":"")+"Полный экран",470,305,340,54,game.full,()->game.setting(true));
                 button(g,"Управление",470,371,340,54,false,()->new KeyEditor(game));
                 button(g,"Назад",470,446,340,54,false,game::menu);
-                text(g,game.notice,640,538,15,GOLD,true,false);
+                button(g,"Добивания • "+new String[]{"полные","краткие","выкл."}[game.finishing],470,506,340,43,false,game::changeFinish);
+                text(g,game.notice,640,566,14,GOLD,true,false);
             }
             case PAUSE -> {
                 panel(g,383,101,514,518);
@@ -383,7 +384,7 @@ class View extends JPanel {
         Graphics2D map=(Graphics2D)g.create();
         map.clipRect(0,TOP,Game.WIDTH,BOTTOM-TOP);
         map.translate(0,TOP);
-        map.scale(ZOOM,ZOOM);
+        map.scale(ZOOM,GROUND_Y);
         map.translate(-m.cameraX,-m.cameraY);
         if(m.world.layer==0) ground.draw(map,m);
         if(m.world.layer==0)
@@ -396,6 +397,8 @@ class View extends JPanel {
         Shape originalClip=map.getClip();
         Survey.clipSight(map,m);
         if(m.world.layer==0) ground.firelight(map,m);
+        Kingdom.ground(map,m);
+        m.aftermath.draw(map,m,game.finishing);
         Workshop.draw(map,m);
         StatusPanel.warning(map,m);
         map.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_OFF);
@@ -405,8 +408,11 @@ class View extends JPanel {
             if(!e.alive() || !m.world.visible(e)) continue;
             int x=e.centerX()*30,y=e.centerY()*30;
 
-            tag(map,x,y+92,e.origin.name,e==m.keep ? PAPER:0xff9f78);
-            bar(map,x-61,y+100,122,e);
+            int labelY=e==m.keep && Kingdom.human(e) ? y-206:y+92;
+            if(e!=m.keep || !Kingdom.human(e) || m.active()==e || e.HitPoints<e.origin.HitPointsMax) {
+                tag(map,x,labelY,e.origin.name,e==m.keep ? PAPER:0xff9f78);
+                bar(map,x-61,labelY+8,122,e);
+            }
         }
         if(m.world.layer==0)
         {
@@ -449,11 +455,17 @@ class View extends JPanel {
                     map.drawOval(x-180,y-180,360,360);
                 }
             }
-            map.drawImage(sprites.sprite(e),x-Sprites.FOOT_X,y-Sprites.FOOT_Y,null);
+            Graphics2D standing=(Graphics2D)map.create();
+            standing.translate(x,y);
+            standing.scale(1,1/PITCH);
+            standing.drawImage(sprites.sprite(e,game.finishing),-Sprites.FOOT_X,-Sprites.FOOT_Y,null);
+            standing.dispose();
             if(selected || e.HitPoints<e.origin.HitPointsMax || e.owner==m.enemy)
-                bar(map,x-21,y-67,42,e);
+                bar(map,x-21,y-(int)(72/PITCH),42,e);
             if(e.torch)
             {
+                Shape clip=map.getClip();
+                Kingdom.clipLight(map,e,3);
                 if(m.battle.side(e)==1)
                 {
                     light(map,0xb5ffd95a,x+19,y-38,50);
@@ -461,11 +473,13 @@ class View extends JPanel {
                     diamond(map,PAPER,x+19,y-38,5);
                 }
                 else torch(map,x+17,y-31,m.tick,.8);
+                map.setClip(clip);
             }
             if(e.slowUntil>m.tick || e.rootUntil>m.tick)
                 for(int d=-2;d<=2;d++) line(map,e.rootUntil>m.tick ? GREEN:0x97cef3,3,x+d*10,y+3,x+d*7+6,y-19);
             if(e.protectedUntil>m.tick) light(map,0x95ffe194,x,y-29,34);
-            if(e.transport!=0)
+            if(e.transport==1 && Kingdom.human(e)) Kingdom.cart(map,e,x,y);
+            else if(e.transport!=0)
             {
                 box(map,0x43241a,x-38,y-17,25,14);
                 box(map,BRASS,x-37,y-15,23,5);

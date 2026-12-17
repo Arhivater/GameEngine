@@ -11,6 +11,7 @@ class Mission {
     static final int TRAIN=5*SECOND, LIMIT=16;
     static final GamePrototype[] Recruits={Worker,Guard,Archer};
 
+    final Aftermath aftermath=new Aftermath();
     final Map GameMap;
     Scenario rules=new Scenario();
     final Skirmish layout;
@@ -121,6 +122,7 @@ class Mission {
     {
         if(won || lost) return;
         ++tick;
+        aftermath.step(this);
         battle.step();
         effects.removeIf(e -> e.end<=tick);
         if(wave>0 && tick==nextWave-15*SECOND)
@@ -205,7 +207,7 @@ class Mission {
 
     boolean hire(GamePrototype type)
     {
-        GameEntity producer=type==Priest || type==Warden ? active():keep;
+        GameEntity producer=type==Priest || type==Warden || type!=Worker && active()!=null && active().origin==Barracks ? active():keep;
         if(producer==null || producer.owner!=TheHuman || producer.building!=0) return false;
         if((type==Priest || type==Warden) && producer.origin!=Shrine) return false;
         if(type==Warden && !logistics.canRecruit(producer)) return false;
@@ -378,7 +380,7 @@ class Mission {
         }
         if(logistics.task(command,x,y,at,append)) return;
         if((command==null || command==Command.GATHER) && seen && sites.context(x,y,at,append)) return;
-        if(command==Command.RALLY && active()==keep)
+        if(command==Command.RALLY && (active()==keep || active()!=null && active().origin==Barracks))
         {
             if(field!=GameMap || !seen || GameMap.solid(x,y)) { say("Здесь нет прохода.",2); return; }
             rallyX=x; rallyY=y;
@@ -675,6 +677,7 @@ class Mission {
                 say("Застава под ударом! Вернитесь на защиту!",4);
             e.face(t);
             int damage=battle.strike(e,t);
+            if(damage>0 && !t.alive()) aftermath.finish(this,e,t);
             effects.add(new Effect(t.centerX(),t.centerY(),tick+12,damage==0 ? "Мимо":"−"+damage,0xffdb9a,
                     e.origin.bow() ? e.centerX():-1,e.centerY(),t.location.depth));
         }

@@ -16,7 +16,10 @@ public class Game extends JFrame {
     enum Screen { MENU, BRIEFING, SETTINGS, TRIAL, PLAY, PAUSE, HELP, VICTORY, DEFEAT }
     static final int WIDTH=1920, HEIGHT=1080, TOP=72, BOTTOM=828;
     static final double ZOOM=1.2;
-    static final int WORLD_W=(int)(WIDTH/ZOOM),WORLD_H=(int)((BOTTOM-TOP)/ZOOM);
+    // Orthographic ground plane. Sprites rise vertically from their contact point.
+    static final double PITCH=Math.clamp(Double.parseDouble(System.getProperty("tesil.pitch",".72")),.62,1.);
+    static final double GROUND_Y=ZOOM*PITCH;
+    static final int WORLD_W=(int)(WIDTH/ZOOM),WORLD_H=(int)((BOTTOM-TOP)/GROUND_Y);
     Mission.Command targeting;
     final java.util.List<Point> branch=new java.util.ArrayList<>();
 
@@ -50,6 +53,13 @@ public class Game extends JFrame {
     }
     boolean append,buildingMenu;
     int angle;
+    int finishing;
+    void changeFinish()
+    {
+        finishing=(finishing+1)%3;
+        try { saves.replace(saves.directory.resolve("finish.dat"),new byte[]{(byte)finishing}); }
+        catch(IOException ex) { notice="Не удалось сохранить выбор анимации"; }
+    }
     GamePrototype placing;
     final SaveGame saves=new SaveGame(Path.of(System.getProperty("user.home"),".tesiliset"));
     final Controls controls=new Controls(saves);
@@ -86,6 +96,10 @@ public class Game extends JFrame {
                 if(screen==PLAY) showScreen(PAUSE);
             }
         });
+        try {
+            byte[] mode=java.nio.file.Files.readAllBytes(saves.directory.resolve("finish.dat"));
+            if(mode.length==1 && mode[0]>=0 && mode[0]<=2) finishing=mode[0];
+        } catch(IOException ignored) { }
         display(saves.fullScreen());
         clock=System.nanoTime();
         timer=new Timer(25,event -> updateClock());
@@ -307,7 +321,7 @@ public class Game extends JFrame {
         }
         branch.clear();
         Mission.Command command=context ? null:targeting;
-        if(context && mission.active()==mission.keep) command=RALLY;
+        if(context && (mission.active()==mission.keep || mission.active()!=null && mission.active().origin==Barracks)) command=RALLY;
         mission.issue(command,x/TILE,y/TILE,at,shift || !context && append);
         targeting=null;
     }
@@ -381,11 +395,11 @@ public class Game extends JFrame {
             for(GameEntity e:player.PlayerEntity)
             {
                 if(!e.mobile() || !mission.world.visible(e)) continue;
-                int u=x-View.x(e)+Sprites.FOOT_X,v=y-View.y(e)+Sprites.FOOT_Y;
+                int u=x-View.x(e)+Sprites.FOOT_X,v=(int)Math.round((y-View.y(e))*PITCH)+Sprites.FOOT_Y;
                 java.awt.image.BufferedImage image=view.sprites.sprite(e);
                 if(u<0 || v<0 || u>=image.getWidth() || v>=image.getHeight()) continue;
                 if((image.getRGB(u,v)>>>24)<100 && (e.origin.air || Math.abs(x-View.x(e))>14 ||
-                        y<View.y(e)-45 || y>View.y(e))) continue;
+                        y<View.y(e)-45/PITCH || y>View.y(e))) continue;
                 if(best==null || e.origin.air && !best.origin.air ||
                         e.origin.air==best.origin.air && View.y(e)>=View.y(best)) best=e;
             }
@@ -413,7 +427,7 @@ public class Game extends JFrame {
         }
         if(!shift) mission.select(null);
         for(GameEntity e:mission.TheHuman.PlayerEntity)
-            if(e.location==mission.map() && e.mobile() && rect.intersects(View.x(e)-12,View.y(e)-42,24,40) && !mission.selected.contains(e))
+            if(e.location==mission.map() && e.mobile() && rect.intersects(View.x(e)-12,View.y(e)-42/PITCH,24,40/PITCH) && !mission.selected.contains(e))
             {
                 mission.inspected=null;
                 mission.selected.add(e);

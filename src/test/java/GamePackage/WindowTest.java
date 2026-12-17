@@ -35,7 +35,7 @@ public class WindowTest {
 
     private static void world(int x,int y,int button)
     {
-        click((int)((x-game.mission.cameraX)*Game.ZOOM),(int)((y-game.mission.cameraY)*Game.ZOOM)+Game.TOP,button);
+        click((int)((x-game.mission.cameraX)*Game.ZOOM),(int)((y-game.mission.cameraY)*Game.GROUND_Y)+Game.TOP,button);
     }
 
     private static void pick(GameEntity e)

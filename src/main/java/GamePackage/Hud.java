@@ -37,6 +37,7 @@ class Hud {
                     for(int i=0;i<Mission.Recruits.length;i++)
                     {
                         GamePrototype t=Mission.Recruits[i];
+                        if(e.origin==Barracks && t==Worker) continue;
                         String cost=t==Worker ? "Бесплатно  "+m.workers()+"/2":t.GoldCost+" зол.  "+t.WoodCost+" дер.";
                         String reason=t==Worker && m.workers()>=2 ? "Рабочих уже двое":
                                 m.queue.size()>=4 ? "Очередь заполнена":
@@ -46,7 +47,7 @@ class Hud {
                     }
                     GamePrototype extra=Trials.specialist(m.faction);
                     slots.add(new Slot(2+3,'E',extra.name,extra.GoldCost+" зол. "+extra.WoodCost+" дер.","",null,extra));
-                    slots.add(new Slot(4,'J',"Методика",m.rules.get(Scenario.Key.RESEARCH)+" зол.",m.logistics.research ? "Изучено":"",LEARN,null));
+                    if(e.origin!=Barracks) slots.add(new Slot(4,'J',"Методика",m.rules.get(Scenario.Key.RESEARCH)+" зол.",m.logistics.research ? "Изучено":"",LEARN,null));
                     slots.add(new Slot(3,'T',"Точка сбора","ПКМ по земле","",RALLY,null));
                 }
                 case SHRINE -> {
@@ -76,11 +77,11 @@ class Hud {
         if(workers && e.worker() && !view.game.buildingMenu && m.selected.stream().allMatch(GameEntity::worker)) slots.add(new Slot(1,'E',Rules.transport[m.faction+1],e.transport!=0 ? "Снять":m.rules.get(Scenario.Key.EQUIP)+" дер.","",EQUIP,null));
         if(workers && view.game.buildingMenu)
         {
-            GamePrototype[] types={Shaft,Field,Tower,Shop,Shrine};
+            GamePrototype[] types=m.faction==0 ? new GamePrototype[]{Shaft,Field,Tower,Shop,Shrine,Barracks}:new GamePrototype[]{Shaft,Field,Tower,Shop,Shrine};
             for(int i=0;i<types.length;i++)
             {
                 GamePrototype t=types[i];
-                slots.add(new Slot(i,"ZCVFT".charAt(i),m.name(t),t.GoldCost+" зол.  "+t.WoodCost+" дер.","",BUILD,t));
+                slots.add(new Slot(i,"ZCVFTG".charAt(i),m.name(t),t.GoldCost+" зол.  "+t.WoodCost+" дер.","",BUILD,t));
             }
             return slots;
         }
@@ -322,7 +323,7 @@ class Hud {
             icon.translate(79,e==m.keep || e==m.camp ? 102:79);
             icon.scale(scale,scale);
             icon.translate(-x,-y);
-            if(e.origin.building==Building.NONE || e.origin==Keep) Landscape.icon(icon,e);
+            if(e.origin.building==Building.NONE || e.origin==Keep && !Kingdom.human(e)) Landscape.icon(icon,e);
             else Workshop.structure(icon,e,m.tick);
             icon.dispose();
         }
@@ -340,10 +341,11 @@ class Hud {
         if(e.orders.size()>0) status+="   +"+e.orders.size();
         if(e.mobile())
         {
-            String state=e.protectedUntil>m.tick ? "Защита "+Mission.seconds(e.protectedUntil-m.tick)+" с":
-                    e.rootUntil>m.tick ? "Корни "+Mission.seconds(e.rootUntil-m.tick)+" с":
+            String state=e.rootUntil>m.tick ? "Корни "+Mission.seconds(e.rootUntil-m.tick)+" с":
+                    e.poisonUntil>m.tick ? "Яд "+Mission.seconds(e.poisonUntil-m.tick)+" с":
+                    e.protectedUntil>m.tick ? "Защита "+Mission.seconds(e.protectedUntil-m.tick)+" с":
                     e.slowUntil>m.tick ? "Замедление "+Mission.seconds(e.slowUntil-m.tick)+" с":m.battle.reason(e);
-            label(g,state,198,1008,16,GOLD);
+            label(g,state,198,1030,15,GOLD);
             label(g,e.location.depth==0 ? "Поверхность":"Штрек",268,1048,15,MUTE);
         }
         if(e.mobile() && m.selected.size()>1)

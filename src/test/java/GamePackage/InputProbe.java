@@ -64,7 +64,7 @@ class InputProbe {
                  var im=new BufferedImage(width,height,BufferedImage.TYPE_INT_RGB);
                  var out=im.createGraphics();g.view.paint(out);out.dispose();
                  double scale=Math.min(width/1920.,height/1080.);
-                 int y=(int)Math.round((Game.TOP+(Game.WORLD_H/2-181)*Game.ZOOM)*scale);
+                 int y=(int)Math.round((Game.TOP+(Game.WORLD_H/2-181)*Game.GROUND_Y)*scale);
                  int pixels=0;
                  for(int x=width/2-74;x<width/2+74;x++)
                      if((im.getRGB(x,y)&0xffffff)==Art.GOLD) pixels++;
@@ -133,7 +133,7 @@ class InputProbe {
  new KeyEditor(g);
  assert ok[0] && g.screen==Game.Screen.PAUSE && !g.buildingMenu && m.active().order==order;
  System.out.println("OK aerial sprite, shadow, occupancy, surface lamp, auto-search context click, key search isolation");
- lighting(g);match(g);rituals(g);
+ lighting(g);match(g);rituals(g);KingdomTest.projection(g);
  } finally {g.dispose();}
  });
  }

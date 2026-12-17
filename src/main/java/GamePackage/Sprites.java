@@ -10,13 +10,15 @@ import static GamePackage.GameEntity.Motion.*;
 
 class Sprites {
     static final int FOOT_X=68, FOOT_Y=84;
-    private record Pose(GamePrototype type, int dir, GameEntity.Motion motion, int frame, int look) {}
-    private final HashMap<Pose,BufferedImage> cache=new HashMap<>();
+    private record Pose(GamePrototype type, int dir, GameEntity.Motion motion, int frame, int look, int finish) {}
+    private final java.util.LinkedHashMap<Pose,BufferedImage> cache=new java.util.LinkedHashMap<>(256,.75f,true) {
+        protected boolean removeEldestEntry(java.util.Map.Entry<Pose,BufferedImage> e) { return size()>720; }
+    };
     private final HashMap<Integer,BufferedImage[]> faces=new HashMap<>();
 
     BufferedImage sprite(GamePrototype type, int direction, GameEntity.Motion motion, int frame)
     {
-        return cache.computeIfAbsent(new Pose(type,direction,motion,frame,0),Sprites::draw);
+        return cache.computeIfAbsent(new Pose(type,direction,motion,frame,0,0),Sprites::draw);
     }
 
     static int look(GameEntity e)
@@ -26,13 +28,29 @@ class Sprites {
         return (side*2+(e.location.world!=null && e.owner==e.location.world.m.enemy ? 1:0))*5+e.id%5;
     }
 
-    BufferedImage sprite(GameEntity e)
+    BufferedImage sprite(GameEntity e) {return sprite(e,0);}
+
+    BufferedImage sprite(GameEntity e,int mode)
     {
-        return cache.computeIfAbsent(new Pose(e.origin,e.shownFacing,e.motion,e.frame(),look(e)),Sprites::draw);
+        int look=look(e),frame=e.frame();
+        var motion=e.motion;
+        int finish=0;
+        if(Kingdom.human(e))
+        {
+            int now=e.location.world.m.tick;
+            look+=100;
+            finish=e.location.world.m.aftermath.pose(e,now,mode);
+            if(e.workTime>0 && e.motion==IDLE) {motion=WORK;frame=(now/3+e.id)&7;}
+            else if(motion==IDLE) frame=(now/6+e.id*3)&7;
+            if(now<e.hurtUntil) look+=20;
+            if(e.torch) look+=40;
+        }
+        return cache.computeIfAbsent(new Pose(e.origin,e.shownFacing,motion,frame,look,finish),Sprites::draw);
     }
 
     private static int cloth(GamePrototype t,int look)
     {
+        if(look>=100) return PixelArt.shade(0x285eaa,new int[]{0,-12,12,22,-6}[look%5]);
         int base=look/5%2==1 ? 0xc13e25:look/10==1 ? 0x318668:look/10==2 ? 0x7d58bc:cloth(t);
         return PixelArt.shade(base,new int[]{0,-17,13,22,-9}[look%5]);
     }
@@ -87,6 +105,7 @@ class Sprites {
             g.dispose();
             return PixelArt.finish(image,2);
         }
+        boolean human=p.look>=100;
         int coat=cloth(t,p.look), trim=captain || t==Chief ? GOLD:0xc2d5d5;
 
         if(t==Warden)
@@ -112,6 +131,7 @@ class Sprites {
                 line(g,GOLD,2,fx*20+side*4,-19+8*fy,fx*24+side*6,-23+8*fy);
             }
         }
+        if(human) g.scale(t==Guard || t==Warden ? 1.13:1.04,1.10);
         if(tagr) g.scale(1.08,1.01);
         if(t==Worker) g.scale(.96,.96);
         double lift=Math.abs(stride)*2;
@@ -125,9 +145,27 @@ class Sprites {
             line(g,0xa9744d,1.5,x-2,y-6,x+2,y-6);
         }
         g.translate(fx*swing*3,-lift+swing*(p.motion==WORK ? 6:2));
-        if(fy>=0 && t!=Worker)
+        if(human)
+        {
+            double sway=Math.sin(cycle-.9);
+            if(p.finish!=0) {
+                double lean=switch(p.finish) {
+                    case 1 -> .21;
+                    case 2 -> -.22;
+                    case 3 -> .32;
+                    case 4 -> .12;
+                    default -> -.13;
+                };
+                g.translate(0,-14);
+                g.rotate(lean*swing*(fx<0 ? -1:1));
+                g.translate(0,14);
+            }
+            g.translate(p.look/20%2==0 ? -fx*4:0,p.motion==IDLE ? sway*1.35:0);
+            if(fy>=0 && t!=Worker) Regalia.cape(g,fx,fy,sway,coat);
+        }
+        if(!human && fy>=0 && t!=Worker)
             poly(g,INK,-7,-34,8,-33,12-fx*10,-8+stride*2,-fx*12,-12,-12-fx*9,-7-stride*2);
-        if(fy>=0 && t!=Worker)
+        if(!human && fy>=0 && t!=Worker)
             poly(g,coat,-6,-33,7,-32,10-fx*10,-10+stride*2,-fx*11,-14,-10-fx*9,-9-stride*2);
         int far=fx>=0 ? 1:-1;
         arm(g,p,far,fx,fy,stride,swing,cast);
@@ -152,17 +190,28 @@ class Sprites {
             line(g,0x462e25,4,-8,-30,7,-19);
             for(int i=-2;i<=2;++i) oval(g,0xd5b88a,4*i,-31+Math.abs(i),3,3);
         }
-        if(fy<0 && t!=Worker)
+        if(!human && fy<0 && t!=Worker)
         {
             poly(g,INK,-9,-32,9,-32,12-fx*5,-8,-fx*6,-11,-11-fx*6,-7);
             poly(g,coat,-8,-32,8,-32,10-fx*5,-11,-fx*6,-13,-9-fx*6,-10);
             poly(g,0x520b1920,-3,-30,-7-fx*5,-12,0,-15,2,-30);
             diamond(g,trim,-fx*5,-24,3);
         }
-        if(fy<0 && t!=Worker)
+        if(!human && fy<0 && t!=Worker)
         {
             for(int i=-2;i<3;i++) line(g,0x64121722,2,i*2.5,-26,i*4-fx*5,-13);
             line(g,0xf7b65a,1.5,-9-fx*6,-10,-fx*6,-13);
+        }
+        if(human)
+        {
+            if(fy<0 && t!=Worker) Regalia.cape(g,fx,fy,Math.sin(cycle-.9),coat);
+            else {
+                poly(g,coat,-6,-26,6,-26,6,-10,0,-6,-6,-10);
+                line(g,GOLD,2,-5,-11,0,-8);line(g,GOLD,2,0,-8,5,-11);
+                diamond(g,0xffdb79,fx*3,-23,3);
+                if(p.look%5>=2) line(g,0x8bc4e6,2,-4,-19,-4,-13);
+            }
+            diamond(g,p.look/5%2==1 ? RED:GOLD,fx*5,-31,3);
         }
         if(t.bow())
         {
@@ -189,7 +238,8 @@ class Sprites {
         line(g,0x332332,8,0,-31,fx,-37);
         h.translate(fx*(1+3*swing),-39+fy*1.6);
         h.scale(1.07,1.04);
-        head(h,t,fx,fy,0,p.look);
+        if(human) h.rotate(Math.sin(cycle-.3)*.035+(p.look/20%2==0 ? -.16:0));
+        head(h,t,fx,fy,human && p.motion==IDLE && p.frame==6 ? .68:0,p.look);
         h.dispose();
         arm(g,p,-far,fx,fy,stride,swing,cast);
         if(cast>0)
@@ -223,13 +273,73 @@ class Sprites {
         if(bow && !main) reach=10+swing*7;
         if(bow && main) reach=4-swing*7;
         double x=side*fy*12+fx*reach, y=-21+fy*reach*.52-side*fx*5-17*cast-6*swing;
+        if(p.finish!=0)
+        {
+            // Recover from a high cut, backhand, thrust, shield bash or rising cut.
+            // Bow hand and string separate on release. Casters trace a sign instead.
+            double forward,lift;
+            if(bow)
+            {
+                forward=main ? -11:4;
+                lift=switch(p.finish) {
+                    case 1 -> -10;
+                    case 2 -> 9;
+                    case 3 -> main ? 8:-4;
+                    case 4 -> main ? -9:4;
+                    default -> 0;
+                };
+            }
+            else if(t==Priest || t==Warden)
+            {
+                double a=(p.finish-1)*Math.PI*.4+side*swing;
+                forward=10*Math.cos(a);
+                lift=12*Math.sin(a)-5;
+            }
+            else
+            {
+                forward=switch(p.finish) {
+                    case 2 -> -6;
+                    case 3 -> main ? 9:-6;
+                    case 4 -> main ? -14:14;
+                    default -> 2;
+                };
+                lift=switch(p.finish) {
+                    case 1 -> 12;
+                    case 2 -> -6;
+                    case 4 -> main ? 9:-5;
+                    case 5 -> -13;
+                    default -> 3;
+                };
+            }
+            x+=fx*forward*swing;
+            y+=(lift+fy*forward*.52)*swing;
+        }
         double sx=side*fy*9, sy=-30-side*fx*4;
         line(g,INK,8,sx,sy,x,y);
         line(g,cloth(t,p.look),5,sx,sy,x,y);
         oval(g,INK,sx,sy,5.5,4.7);
         oval(g,tagr ? 0x855338:t==Worker ? 0xf1bc6e:0x91aab3,sx,sy-1,4.4,3.4);
         line(g,tagr ? BRASS:PAPER,1.4,sx-3,sy-2,sx+2,sy-3);
-        if(main && !bow)
+        if(p.look>=100 && !main && p.look>=140) {
+            line(g,0xab683c,4,x,y,x+fy*6,y-19);
+            diamond(g,0xff9a32,x+fy*6,y-21,6);
+        }
+        else if(p.look>=100 && main && (t==Worker || t==Sapper))
+        {
+            var tool=(Graphics2D)g.create();
+            tool.translate(x,y);
+            double a=fx>=0 ? 1:-1;
+            tool.rotate(a*(switch(p.finish){case 1 -> .6;case 2 -> -1.7;case 3 -> -.9;case 4 -> 1.1;case 5 -> -2.3;default -> 0;})*swing);
+            tool.rotate(a*(.45+stride*.16+(p.motion==WORK || p.motion==ATTACK ? 2*swing-(p.frame==2 ? 1.3:0):0)));
+            line(tool,INK,5,0,6,0,-24);
+            line(tool,0xec9855,2,0,5,0,-24);
+            poly(tool,INK,-14,-18,-9,-25,0,-28,10,-25,15,-18,3,-22,-5,-22);
+            poly(tool,0x9bb7c8,-13,-19,-7,-24,0,-26,9,-24,13,-19,4,-23,-5,-23);
+            line(tool,PAPER,2,-7,-24,1,-26);
+            if(t==Sapper) box(tool,0x9ca5b0,-11,-30,18,11);
+            tool.dispose();
+        }
+        else if(main && !bow)
         {
             double angle=-1.05+stride*.18;
             if(p.motion==ATTACK || p.motion==WORK)
@@ -237,6 +347,13 @@ class Sprites {
                 double windup=p.frame<=2 ? p.frame*.5:p.frame<=4 ? (4-p.frame)*.5:0;
                 angle+=swing*(p.motion==WORK ? 1.72:1.28)-windup*(p.motion==WORK ? 1.52:1.08);
             }
+            if(p.finish!=0) angle+=swing*switch(p.finish) {
+                case 1 -> .68;
+                case 2 -> -2.6;
+                case 3 -> -.23;
+                case 4 -> 1.7;
+                default -> -1.4;
+            };
             double len=t==Worker ? 16:tagr ? 19:23;
             double u=x+fx*Math.cos(angle)*len+side*fy*6;
             u+=fx*(tagr || t==Worker ? 12:6)*(1-swing);
@@ -252,9 +369,9 @@ class Sprites {
             }
             else line(g,GOLD,2.6,x-5,y-3,x+4,y-5);
         }
-        if(!main && (t==Captain || t==Guard))
+        if(!main && p.look<140 && (t==Captain || t==Guard))
         {
-            double w=5+Math.abs(fy)*4;
+            double w=(p.look>=100 ? 7:5)+Math.abs(fy)*4;
             poly(g,INK,x-w-1,y-9,x,y-12,x+w+1,y-9,x+w,y+5,x,y+12,x-w,y+5);
             poly(g,BRASS,x-w,y-8,x,y-10,x+w,y-8,x+w-1,y+4,x,y+10,x-w+1,y+4);
             poly(g,0x264574,x-w+2,y-7,x,y-8,x+w-2,y-7,x+w-3,y+3,x,y+8,x-w+3,y+3);
@@ -281,7 +398,7 @@ class Sprites {
 
     // The small sprite and the animated close-up use the same features and
     // headgear. Angular colour planes give the torch side a warm rim.
-    private static void head(Graphics2D g, GamePrototype t, double fx, double fy, double blink,int look)
+    static void head(Graphics2D g, GamePrototype t, double fx, double fy, double blink,int look)
     {
         boolean tagr=t.Alignment==Race.Tagr || look/10==2, hood=t.bow() || t==Priest,
                 helm=t==Guard || t==Captain || t==Sapper || t==Warden;
@@ -290,6 +407,11 @@ class Sprites {
         int hair=new int[]{hair(t),0x652e1d,0xc17c37,0x38212a,0x958173}[variant], mid=tagr ? 0x915e3c:scout ? 0xb18555:0xd08b5f;
         int lit=tagr ? 0xd89051:scout ? 0xe9b86c:0xffbc7b;
         int dark=tagr ? 0x553139:0x86453a, deep=0x341e28;
+        if(look>=100)
+        {
+            mid=PixelArt.shade(mid,new int[]{0,-25,10,-9,16}[variant]);
+            lit=PixelArt.shade(lit,new int[]{0,-18,8,-10,13}[variant]);
+        }
         if(tagr) g.scale(1.13,1.04);
         double a=fx*3.4;
         if(hood || t==Captain)
@@ -337,7 +459,7 @@ class Sprites {
             double nose=a+1.9*fx;
             poly(g,dark,a,-.7,nose+1.6,3.8,nose-.4,4.3,nose-1.5,3.4);
             poly(g,lit,a-1,-1,nose,2.2,nose+.4,3.4,nose-1.3,3.3);
-            if(t==Guard || t==Worker || t==Chief)
+            if((t==Guard || t==Worker || t==Chief) && (look<100 || variant!=3))
             {
                 poly(g,hair,a-w,1,a-4,5,a,4,a+4,5,a+w,1,a+5,9,a+1,11.5,a-5,9);
                 for(int i=-4;i<2;++i)
@@ -449,7 +571,10 @@ class Sprites {
         return portrait(type,tick,0);
     }
 
-    BufferedImage portrait(GameEntity e,int tick) { return portrait(e.origin,tick,look(e)); }
+    BufferedImage portrait(GameEntity e,int tick)
+    {
+        return Kingdom.human(e) ? Regalia.face(e,tick):portrait(e.origin,tick,look(e));
+    }
 
     private BufferedImage portrait(GamePrototype type,int tick,int look)
     {

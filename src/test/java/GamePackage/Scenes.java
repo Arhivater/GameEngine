@@ -50,7 +50,7 @@ public class Scenes {
         m.select(m.GameMap.GroundLevel[27][42]);
         game.center(29*60,43*60+30);
         game.placing=Field;game.buildingMenu=true;
-        game.view.mouse=new Point((int)((28*60+15-m.cameraX)*Game.ZOOM),(int)((43*60+20-m.cameraY)*Game.ZOOM)+Game.TOP);
+        game.view.mouse=new Point((int)((28*60+15-m.cameraX)*Game.ZOOM),(int)((43*60+20-m.cameraY)*Game.GROUND_Y)+Game.TOP);
         frame("slope",1366,768);
         game.placing=null;game.buildingMenu=false;
         assert m.sites.build(Field,28,43,0);

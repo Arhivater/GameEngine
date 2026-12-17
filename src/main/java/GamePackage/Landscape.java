@@ -201,13 +201,14 @@ class Landscape {
                 rock(g,x+22,y+22,10);
                 fern(g,r,x-2,y+22);
             }
-            if(e.origin==Pine) pine(g,x,y+47,106+r.nextInt(15));
+            if(e.origin==Pine) Kingdom.tree(g,x,y+47);
         }
         for(GameEntity e:new GameEntity[]{keep,camp})
         {
             int x=e.centerX()*30,y=e.centerY()*30;
             if(x<ox-250 || y<oy-250 || x>ox+CHUNK+250 || y>oy+CHUNK+250) continue;
             light(g,0x44ed7532,x,y,244);
+            if(e==keep && Kingdom.human(e)) continue;
             building(g,e);
             if(e==keep) supplies(g,x-68,y+66);
             supplies(g,x+(e==keep ? 65:95),y+(e==keep ? 66:45));
@@ -372,7 +373,7 @@ class Landscape {
             }
         }
         for(GameEntity e:new GameEntity[]{m.keep,m.camp})
-            if(m.world.visible(e)) flag(g,e.centerX()*30,e.centerY()*30-161,e==m.keep ? BLUE:RED,m.tick);
+            if(!(e==keep && Kingdom.human(e)) && m.world.visible(e)) flag(g,e.centerX()*30,e.centerY()*30-161,e==m.keep ? BLUE:RED,m.tick);
         if(m.active()==m.keep) flag(g,m.rallyX*TILE+30,m.rallyY*TILE-12,GREEN,m.tick);
         for(int i=0;i<m.caches().length;i++)
         {

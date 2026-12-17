@@ -8,7 +8,7 @@ import static GamePackage.GamePrototype.*;
 
 // All numbers come from the active entity, including in a mixed selection.
 final class StatusPanel {
-    enum Icon { DARK,SUN,LIT,EYE,FLAME,LOAD,SHIELD,ROOT,STORM }
+    enum Icon { POISON,DARK,SUN,LIT,EYE,FLAME,LOAD,SHIELD,ROOT,STORM }
     record Badge(Icon icon,String text,int color) {}
 
     static String source(Mission m,int id)
@@ -27,6 +27,7 @@ final class StatusPanel {
             case SUN -> list.add(new Badge(Icon.SUN,"Под ярким солнцем",GOLD));
             case LIT -> list.add(new Badge(Icon.LIT,"Освещено",0xffffa7));
         }
+        if(e.poisonUntil>m.tick) list.add(new Badge(Icon.POISON,"Яд · "+Mission.seconds(e.poisonUntil-m.tick)+" с",0x9fc66a));
         if(m.battle.side(e)==2) list.add(new Badge(Icon.EYE,"Ночное зрение",GREEN));
         if(e.torch) list.add(new Badge(Icon.FLAME,m.battle.side(e)==1 ? "Несёт солнцесвет":
                 e.origin==Guard ? "Несёт факел · щит и прикрытие сняты":"Несёт факел",0xff9a47));
@@ -79,6 +80,7 @@ final class StatusPanel {
             frame(g,BRASS,x,980,26,27);
             int u=x+13,v=993,c=b.color;
             switch(b.icon) {
+                case POISON -> { diamond(g,c,u,v,8);oval(g,INK,u,v,4,4);box(g,c,u-3,v+4,6,5); }
                 case DARK -> { oval(g,c,u,v,8,8);oval(g,INK,u+4,v-4,7,7); }
                 case SUN -> {
                     oval(g,c,u,v,5,5);

@@ -11,7 +11,7 @@ final class Scenario {
         FLOOR(35), DIG_LIMIT(32), DIG_COST(5), SHORE_COST(10), LAMP_COST(10), EXIT_COST(20),
         EQUIP(25), RESEARCH(40), INSTALL(60), DIG(36), BURROW(18), SHORE(16), SAPPER(6), WORK(16),
         FOOT_LOAD(20), CART_LOAD(40), LITTER_LOAD(30), SLED_LOAD(45),
-        FOOT_TIME(100), CART_TIME(143), LITTER_TIME(115), SLED_TIME(125), MUD(4), GUARD_BONUS(6);
+        FOOT_TIME(100), CART_TIME(143), LITTER_TIME(115), SLED_TIME(125), MUD(4), GUARD_BONUS(6), BODY(25), BONES(15);
         final int value;
         Key(int value) { this.value=value; }
     }
