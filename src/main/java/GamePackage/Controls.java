@@ -68,6 +68,8 @@ class Controls {
         unit("CARRY",8,'F',MINE);
         unit("RALLY",4,'T',BASE);
         unit("LEARN",5,'J',BASE);
+        unit("MUSTER",6,'M',BASE);
+        unit("BACK_TO_WORK",7,'U',BASE);
         add("cancel","Отменить стройку",4,PROJECT,0,'X');
         int i=0;
         for(GamePrototype type:new GamePrototype[]{GamePrototype.Shaft,GamePrototype.Field,GamePrototype.Tower,

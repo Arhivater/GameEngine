@@ -71,10 +71,11 @@ public class GamePrototype {
     static final GamePrototype Sapper=new GamePrototype(Race.Human,"Сапёр",110,1,1,35,20,10,1,7);
     static final GamePrototype Rider=new GamePrototype(Race.Tagr,"Всадник",160,1,1,55,25,17,1,4);
     static final GamePrototype Barracks=new GamePrototype(Race.Human,"Казарма",420,3,2,65,55,0,0,0);
-    static final GamePrototype[] Types={Keep,Camp,Mine,Pine,Rock,Worker,Guard,Archer,Captain,Scout,Grunt,Chief,Flyer,Shaft,Field,Tower,Shop,Shrine,Lamp,Priest,Warden,Sapper,Rider,Barracks};
+    static final GamePrototype Militia = new GamePrototype(Race.Human, "Ополченец", 65, 1, 1, 0, 0, 11, 1, 7);
+    static final GamePrototype[] Types={Keep,Camp,Mine,Pine,Rock,Worker,Guard,Archer,Captain,Scout,Grunt,Chief,Flyer,Shaft,Field,Tower,Shop,Shrine,Lamp,Priest,Warden,Sapper,Rider,Barracks,Militia};
 
     static final String[] ids={"outpost","camp","ore","pine","rock","worker","guard","archer",
-            "rada","iva","tagr","thorn","flyer","shaft","field","tower","shop","shrine","lamp","priest","warden","sapper","rider","barracks"};
+            "rada","iva","tagr","thorn","flyer","shaft","field","tower","shop","shrine","lamp","priest","warden","sapper","rider","barracks","militia"};
 
     String id() { return ids[java.util.Arrays.asList(Types).indexOf(this)]; }
 
@@ -142,6 +143,7 @@ class GameEntity {
     GameEntity target, source, opponent;
     Motion motion=Motion.IDLE;
     int hurtUntil,poisonUntil;
+    int militiaUntil,musterReady;
     int duration, cooldown, blocked, wave, walkFrame;
     static final int HEAL_TIME=20*Mission.SECOND, HEAL_AMOUNT=65;
 
@@ -172,7 +174,7 @@ class GameEntity {
             }
         HitPoints=origin.HitPointsMax;
         abilities.addAll(origin.abilities);
-        if(origin==GamePrototype.Worker || origin==GamePrototype.Sapper)
+        if(origin==GamePrototype.Worker || origin==GamePrototype.Sapper || origin==GamePrototype.Militia)
         {
             abilities.add(new GoldPicker());
             abilities.add(new WoodPicker());

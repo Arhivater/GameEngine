@@ -58,6 +58,7 @@ class Sprites {
     static int cloth(GamePrototype t)
     {
         if(t==Worker) return 0xc07d3b;
+        if(t==Militia) return 0x9d7046;
         if(t==Scout) return 0x40934a;
         if(t==Archer) return 0x2a8997;
         if(t.Alignment==Race.Tagr) return 0xc5351f;
@@ -83,7 +84,7 @@ class Sprites {
         g.scale(1.13,1);
         GamePrototype t=p.type;
         boolean tagr=t.Alignment==Race.Tagr || p.look/10==2;
-        boolean captain=t==Captain, guard=t==Guard || captain;
+        boolean captain=t==Captain, guard=t==Guard || t==Militia || captain;
         double angle=p.dir*Math.PI/8, fx=Math.cos(angle), fy=Math.sin(angle);
         double cycle=p.frame*Math.PI/4;
         double stride=p.motion==WALK ? Math.sin(cycle):0;

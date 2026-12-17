@@ -9,8 +9,8 @@ import java.util.zip.CRC32;
 import static GamePackage.GamePrototype.*;
 
 class SaveGame {
-    static final int MAGIC=0x54455349, VERSION=9;
-    final Path directory,slot,legacy,previous,v3,v5,v6,v7,v8;
+    static final int MAGIC=0x54455349, VERSION=10;
+    final Path directory,slot,legacy,previous,v3,v5,v6,v7,v8,v9;
 
     SaveGame(Path directory)
     {
@@ -21,7 +21,8 @@ class SaveGame {
         v6=directory.resolve("crossing-v6.sav");
         v7=directory.resolve("crossing-v7.sav");
         v8=directory.resolve("crossing-v8.sav");
-        slot=directory.resolve("crossing-v9.sav");
+        v9=directory.resolve("crossing-v9.sav");
+        slot=directory.resolve("crossing-v10.sav");
         legacy=directory.resolve("mission.sav");
     }
 
@@ -44,7 +45,7 @@ class SaveGame {
 
     boolean legacyOnly()
     {
-        return !Files.exists(slot) && !Files.exists(v8) && !Files.exists(v7) && !Files.exists(v6) && !Files.exists(v5) && !Files.exists(previous) && !Files.exists(v3) && (Files.exists(legacy) || Files.exists(directory.resolve("crossing-v2.sav")));
+        return !Files.exists(slot) && !Files.exists(v9) && !Files.exists(v8) && !Files.exists(v7) && !Files.exists(v6) && !Files.exists(v5) && !Files.exists(previous) && !Files.exists(v3) && (Files.exists(legacy) || Files.exists(directory.resolve("crossing-v2.sav")));
     }
 
     boolean fullScreen()
@@ -110,6 +111,7 @@ class SaveGame {
                 out.writeInt(e.location.depth);out.writeInt(e.rotation);out.writeInt(e.building);
                 out.writeBoolean(e.plinth);out.writeBoolean(e.auto);
                 out.writeInt(e.x); out.writeInt(e.y); out.writeInt(e.HitPoints);
+                out.writeInt(e.militiaUntil);out.writeInt(e.musterReady);
                 if(!e.mobile()) continue;
                 out.writeInt(e.hurtUntil);out.writeInt(e.poisonUntil);
                 out.writeBoolean(e.torch);out.writeInt(e.transport);
@@ -197,7 +199,7 @@ class SaveGame {
 
     Mission load() throws IOException
     {
-        Path source=Files.exists(slot) ? slot:Files.exists(v8) ? v8:Files.exists(v7) ? v7:Files.exists(v6) ? v6:Files.exists(v5) ? v5:Files.exists(previous) ? previous:v3;
+        Path source=Files.exists(slot) ? slot:Files.exists(v9) ? v9:Files.exists(v8) ? v8:Files.exists(v7) ? v7:Files.exists(v6) ? v6:Files.exists(v5) ? v5:Files.exists(previous) ? previous:v3;
         if(Files.size(source)>2000000) throw new IOException();
         return decode(Files.readAllBytes(source));
     }
@@ -277,6 +279,12 @@ class SaveGame {
                 if(type==Keep) m.keep=e;
                 if(type==Camp) m.camp=e;
                 e.HitPoints=read(in,1,type.HitPointsMax);
+                if(version>=10)
+                {
+                    e.militiaUntil=read(in,type==Militia ? m.tick+1:0,type==Militia ? m.tick+Mobilization.DURATION:0);
+                    e.musterReady=read(in,0,type==Keep || type==Camp ? m.tick+Mobilization.COOLDOWN:0);
+                }
+                else if(type==Militia) throw new IOException();
                 if(!e.mobile()) continue;
                 if(version>=6) { e.hurtUntil=in.readInt();e.poisonUntil=in.readInt(); }
                 e.torch=in.readBoolean();e.transport=read(in,0,e.worker() ? 3:0);
