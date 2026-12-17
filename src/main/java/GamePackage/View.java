@@ -487,6 +487,13 @@ class View extends JPanel {
         {
             Point p=world(mouse);
             GameEntity hover=game.hit(p.x,p.y);
+            int tx=p.x/TILE,ty=p.y/TILE;
+            if(m.map().inside(tx,ty) && m.map().visible(0,tx,ty))
+            {
+                if(m.map().tracked(0,tx,ty)) tag(map,p.x,p.y-32,"Следы недавних работ",GOLD);
+                else if(m.map().depth==0 && m.map().floor[tx][ty]==Map.NARROW)
+                    tag(map,p.x,p.y-32,"Корневая тропа • пешие и носилки",GREEN);
+            }
             if(hover!=null && hover.origin!=Rock)
             {
                 int w=hover.width()*TILE,h=hover.height()*TILE;

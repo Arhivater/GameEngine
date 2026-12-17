@@ -154,6 +154,7 @@ class SaveGame {
             }
             m.rules.write(out);
             for(Map map:new Map[]{m.GameMap,f.cave}) for(short cell:map.silhouettes) out.writeShort(cell);
+            for(Map map:new Map[]{m.GameMap,f.cave}) for(int until:map.traces) out.writeInt(until);
             out.writeLong(checksum(data.toByteArray(),data.size()));
         }
         return data.toByteArray();
@@ -364,6 +365,8 @@ class SaveGame {
                 m.rules.read(in);
                 for(Map map:new Map[]{m.GameMap,f.cave})
                     for(int i=0;i<map.silhouettes.length;i++) map.silhouettes[i]=in.readShort();
+                for(Map map:new Map[]{m.GameMap,f.cave})
+                    for(int i=0;i<map.traces.length;i++) map.traces[i]=in.readInt();
             }
             else m.rules=new Scenario();
             if(in.available()!=8 || in.readLong()!=checksum(bytes,bytes.length-8)) throw new IOException();

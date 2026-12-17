@@ -128,7 +128,7 @@ class Sites {
             {
                 if(!map.visible(side,i,j)) { error="Нужен обзор площадки"; break; }
                 if(!map.free(i,j) || m.world.gateAt(i,j)!=null || map.floor[i][j]==Map.FORD ||
-                        map.floor[i][j]==Map.STEEP || t!=Shaft && deposit(i,j,side)!=null) error="Площадка занята или непригодна";
+                        map.floor[i][j]==Map.STEEP || map.floor[i][j]==Map.NARROW || t!=Shaft && deposit(i,j,side)!=null) error="Площадка занята или непригодна";
                 for(GameEntity e:owner.PlayerEntity)
                     if(!e.mobile() && e.origin!=Lamp)
                     {
@@ -181,6 +181,7 @@ class Sites {
         GameEntity site=m.spawn(t,m.GameMap,w.owner,p.x,p.y,rotation);
         site.plinth=p.slope;
         site.building=TIME;
+        m.GameMap.markWork(p.u,p.v);
         w.owner.Gold-=t.GoldCost;
         w.owner.Wood-=t.WoodCost;
         if(append && (w.order!=null || !w.orders.isEmpty()))
@@ -232,7 +233,7 @@ class Sites {
         m.world.tunnel(x,v,u,v);
         m.world.tunnel(u-1,v,u+1,v);
         for(int i=u-1;i<=u+1;i++)
-            if(i!=x || v-1!=y) m.world.cave.floor[i][v-1]=Map.SOFT;
+            if(m.world.cave.floor[i][v-1]==Map.BEDROCK) m.world.cave.floor[i][v-1]=Map.SOFT;
     }
 
     void clearDoor(GameEntity w,GameEntity shrine)
@@ -264,6 +265,7 @@ class Sites {
             else {
                 if(--t.building==0)
                 {
+                    m.GameMap.markWork(x,y);
                     complete(t);
                     e.clearAction();
                     if(t.origin==Shaft && e.orders.isEmpty()) assign(e,t);
@@ -307,6 +309,7 @@ class Sites {
             if(d==null) { e.stop();return true; }
             cargo.amount=Math.min(d.gold,m.rules.load(e.transport));
             d.gold-=cargo.amount;
+            e.location.markWork(e.x,e.y);
             if(cargo.amount==0) { if(e.owner==m.TheHuman) m.say("Жила иссякла",4); e.stop(); }
         }
         return true;

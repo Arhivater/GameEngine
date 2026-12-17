@@ -35,6 +35,7 @@ final class Skirmish {
         road(37,57,44,53,49,42,52,34,61,34,66,43,68,53,75,57);
         road(37,57,40,67,48,75,51,79,61,79,68,76,71,66,75,57);
         road(44,53,51,50,59,50,68,53);
+        road(49,42,63,42);
         road(51,79,46,89,52,103); road(62,76,62,103,101,98);
         road(8,7,30,11,50,9,47,24,52,34);
         road(102,7,83,10,62,10,61,29,61,34);
@@ -157,12 +158,14 @@ final class Skirmish {
         }
         for(int y=0;y<size;y++)
         {
-            boolean wet=y!=ford;
+            boolean trail=authored && y==42;
+            boolean wet=y!=ford && !trail;
             for(int b:bridges) if(Math.abs(y-b)<=1) wet=false;
             for(int x=mid-1;x<=mid;x++)
             {
                 s.water[x][y]=wet;
                 if(y==ford) s.floor[x][y]=Map.FORD;
+                if(trail) s.floor[x][y]=Map.NARROW;
             }
         }
         for(int x=mid-12;x<=mid+12;x++)

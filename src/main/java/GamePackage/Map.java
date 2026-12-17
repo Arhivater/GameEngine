@@ -27,6 +27,26 @@ class Map {
     int index(int x,int y) { return x+y*width; }
     boolean visible(int side,int x,int y) { return inside(x,y) && sight[side][index(x,y)]==stamp; }
     boolean known(int side,int x,int y) { return inside(x,y) && memory[side][index(x,y)]!=0; }
+    final int[] traces;
+    void markWork(int x,int y)
+    {
+        traces[index(x,y)]=world.m.tick+20*Mission.SECOND;
+    }
+
+    boolean tracked(int side,int x,int y)
+    {
+        if(!visible(side,x,y) || traces[index(x,y)]<=world.m.tick) return false;
+        Mission m=world.m;
+        if((side==0 ? m.faction:m.rival)!=1) return false;
+        for(var e:(side==0 ? m.TheHuman:m.enemy).PlayerEntity)
+            if(e.origin==GamePrototype.Archer && e.location==this)
+            {
+                int radius=m.battle.vision(e,depth==1 ? 5:7)+(depth==0 ? altitude[e.x][e.y]:0);
+                if(Math.hypot(x-e.x,y-e.y)<=radius && line(e.x,e.y,x,y)) return true;
+            }
+        return false;
+    }
+
     void observe(int side,int x,int y)
     {
         int i=index(x,y);
@@ -81,6 +101,7 @@ class Map {
         sight=new int[2][width*height];
         objects=new byte[2][width*height];
         silhouettes=new short[width*height];
+        traces=new int[width*height];
         memory=new byte[2][width*height];
         pathLength=new int[width][height];
         previous=new int[width][height];

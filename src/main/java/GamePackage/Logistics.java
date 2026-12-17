@@ -217,6 +217,7 @@ class Logistics {
             e.facing=GameEntity.direction(x-e.x,y-e.y);
         }
         if(--e.workTime>0) return true;
+        if(cmd==DIG || cmd==SHORE || cmd==EXIT || cmd==SEARCH) map.markWork(x,y);
         switch(cmd) {
             case DIG -> {
                 if(map.floor[x][y]==Map.SOFT && !foundation(x,y) && dug<m.rules.get(Scenario.Key.DIG_LIMIT))
@@ -231,10 +232,13 @@ class Logistics {
                 int i=map.index(x,y);
                 boolean vein=false;
                 for(Frontier.Gate gate:m.world.gates)
-                    if(gate.mine!=null && x==gate.mine.x+1 && y==gate.mine.y-1)
+                    if(gate.mine!=null && y==gate.mine.y-1 && x==gate.mine.x+
+                            (map.wall(gate.mine.x+1,y) ? 1:0))
                     {
                         Sites.Deposit d=m.sites.deposit(gate.mine.x,gate.mine.y,0);
-                        if(tested[i]==0 && d!=null) d.gold+=600;
+                        int seam=map.index(gate.mine.x+1,y);
+                        if(tested[i]==0 && tested[seam]!=3 && d!=null) d.gold+=600;
+                        tested[seam]=3;
                         vein=true;
                     }
                 tested[i]=(byte)(vein ? 3:map.floor[x][y]==Map.SOFT ? 2:1);

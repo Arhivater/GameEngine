@@ -85,12 +85,31 @@ class Survey {
                     }
                 }
                 else {
+                    if(f==Map.NARROW)
+                    {
+                        box(g,0x162638,u,v,60,60);
+                        for(int j=0;j<4;j++) for(int k=0;k<10;k++)
+                        {
+                            int tx=u+k*6,ty=v+13+10*j+(int)(5*Math.sin(k*.62+j*2));
+                            box(g,0x271724,tx,ty,7,10);
+                            box(g,j%2==0 ? 0x976441:0x669045,tx,ty,7,6);
+                            if(k==j*2) diamond(g,0xbecc68,tx,ty,4);
+                        }
+                    }
                     if(f==Map.FORD) PixelArt.blocks(g,u,v,60,60,15,0x6a7262);
                     if(map.altitude[x][y]>0) box(g,0x20dbad65,u,v,TILE,TILE);
                     if(y<map.height-1 && map.altitude[x][y]-map.altitude[x][y+1]>1)
                         PixelArt.blocks(g,u,v+32,60,28,12,0x553836);
                     if(f==Map.STEEP) for(int j=0;j<4;j++) box(g,0x956c48,u+14,v+16+j*7,32,3);
                 }
+                if(map.tracked(0,x,y))
+                    for(int j=0;j<3;j++)
+                    {
+                        int tx=u+16+j*11,ty=v+31-j*6+7*(j%2);
+                        box(g,INK,tx,ty,8,14);
+                        box(g,0xedd882,tx+1,ty+1,6,6);
+                        box(g,0xb6cb6b,tx+1,ty+9,6,4);
+                    }
                 if(!map.visible(0,x,y))
                 {
                     GamePrototype t=map.remembered(i);
