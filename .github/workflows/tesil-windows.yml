@@ -27,11 +27,46 @@ jobs:
           python3 tools/check_windows_zip.py build/Tesiliset-Windows-x64.zip --require-class GamePackage.Skirmish
           python3 -m zipfile -e build/Tesiliset-Windows-x64.zip build/portable
       - uses: actions/upload-artifact@v4
+        id: portable_zip
         with:
           name: Tesiliset-Windows-x64
           path: build/portable/
           include-hidden-files: true
           if-no-files-found: error
+
+    outputs:
+      archive: ${{ steps.portable_zip.outputs.artifact-id }}
+
+  verify-download:
+    needs: portable
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Verify the actual download and replay the map matrix in two JVMs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT: ${{ needs.portable.outputs.archive }}
+        run: |
+          path="repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT"
+          digest=$(gh api "$path" --jq .digest)
+          gh api "$path/zip" > downloaded.zip
+          python3 tools/check_windows_zip.py downloaded.zip --require-class GamePackage.Skirmish --require-class GamePackage.Expedition --sha256 "${digest#sha256:}"
+          unzip -p downloaded.zip game.jar > issued.jar
+          mkdir tests saves
+          javac -encoding UTF-8 -cp issued.jar -d tests src/test/java/GamePackage/*.java
+          for phase in write read; do
+            java -Xmx512m -ea -cp tests:issued.jar GamePackage.ReplayMatrix "$phase" saves
+          done
+          java -Xmx512m -ea -Djava.awt.headless=true -cp tests:issued.jar GamePackage.MissionTest
 
   windows:
     runs-on: windows-latest

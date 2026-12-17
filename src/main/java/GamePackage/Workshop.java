@@ -160,19 +160,78 @@ class Workshop {
                 if(!e.mobile() && e!=m.keep && e!=m.camp && m.world.visible(e) &&
                         g.hitClip(e.x*TILE-50,e.y*TILE-150,400,400))
                     structure(g,e,m.tick);
-        if(l.altar!=null && m.world.visible(l.altar)) crystal(g,l.altar.centerX()*30,l.altar.centerY()*30-143);
-        if(l.carrier!=null && m.world.visible(l.carrier) && l.carrier.workTime>0 &&
-                l.carrier.order!=null && l.carrier.order.command()==Mission.Command.INSTALL)
+        if(l.altar!=null && m.world.visible(l.altar))
+            ritual(g,l.altar,l.altar.centerX()*30,l.altar.centerY()*30,1);
+        var w=l.carrier;
+        if(w!=null && m.world.visible(w) && w.workTime>0 && w.order!=null &&
+                w.order.command()==Mission.Command.INSTALL && w.order.target()!=null && m.world.visible(w.order.target()))
         {
-            GameEntity e=l.carrier.order.target();
-            double a=1-l.carrier.workTime/60.;
-            int x=(int)(View.x(l.carrier)*(1-a)+e.centerX()*30*a);
-            int y=(int)(View.y(l.carrier)*(1-a)+(e.centerY()*30-143)*a);
-            for(int sign:new int[]{-1,1})
-                line(g,m.faction==1 ? GREEN:m.faction==2 ? RED:BRASS,5,e.centerX()*30+sign*64,
-                        e.centerY()*30-32,x+sign*10,y);
-            crystal(g,x,y);
+            double progress=1-w.workTime/(double)m.rules.get(Scenario.Key.INSTALL);
+            ritual(g,w.order.target(),View.x(w)-27,View.y(w)-28,progress);
         }
+    }
+
+    static void ritual(Graphics2D g,GameEntity altar,int startX,int startY,double progress)
+    {
+        int cx=altar.centerX()*30,cy=altar.centerY()*30;
+        int side=altar.location.world.m.battle.side(altar);
+        double lift=Math.min(1,progress/.78);
+        lift*=lift*(3-2*lift);
+        int x=(int)Math.round(startX+(cx-startX)*lift);
+        int y=(int)Math.round(startY+(cy-143-startY)*lift);
+        for(int s:new int[]{-1,1})
+        {
+            if(side==0)
+            {
+                if(progress<1)
+                {
+                    int arm=cx+s*56;
+                    line(g,INK,7,arm,cy-45,arm,cy-165);
+                    line(g,BRASS,4,arm,cy-165,x+s*10,y+6);
+                    line(g,GOLD,2,arm,cy-165,arm,cy-50);
+                    diamond(g,GOLD,arm,cy-165,6);
+                    int wheel=cy-55;
+                    for(int i=0;i<4;i++)
+                    {
+                        double a=progress*15+i*Math.PI/2;
+                        line(g,BRASS,4,arm,wheel,arm+(int)(11*Math.cos(a)),wheel+(int)(11*Math.sin(a)));
+                    }
+                }
+                if(progress>.78)
+                {
+                    int lit=(int)((progress-.78)*7*5);
+                    for(int i=0;i<Math.min(7,lit);i++)
+                        diamond(g,i==lit-1 ? PAPER:GOLD,cx+s*(10+i*11),cy-128+i*13,5);
+                }
+            }
+            else if(side==1)
+            {
+                int px=cx+s*52,py=cy+30;
+                for(int i=1;i<=12;i++)
+                {
+                    double a=i/12.;
+                    int u=(int)((1-a)*(cx+s*52)+a*(x+s*11)+s*8*Math.sin(a*10+lift*6));
+                    int v=(int)((1-a)*(cy+30)+a*(y+7));
+                    line(g,0x493423,9,px,py,u,v);
+                    line(g,0x8fad47,4,px,py,u,v);
+                    if(i%3==0) diamond(g,progress>.8 ? GOLD:GREEN,u+s*5,v,5);
+                    px=u;py=v;
+                }
+            }
+            else {
+                line(g,INK,11,cx+s*31,cy-45,cx+s*23,cy-170);
+                line(g,BRASS,5,cx+s*31,cy-45,cx+s*23,cy-170);
+                if(progress<.78) line(g,0xffac63,3,cx+s*23,cy-170,x+s*9,y);
+                else {
+                    int stretch=(int)(Math.min(1,(progress-.78)*8)*18);
+                    line(g,0xbd5f33,6,cx+s*23,cy-155,x+s*(23-stretch),y+9);
+                    for(int i=0;i<3;i++)
+                        diamond(g,progress>.86+i*.04 ? GOLD:INK,cx+s*29,cy-115+i*19,5);
+                }
+            }
+        }
+        if(progress>.78) light(g,0x70ffca60,cx,cy-143,56);
+        crystal(g,x,y);
     }
 
     static void memory(Graphics2D g,Mission m)

@@ -632,11 +632,11 @@ class Mission {
         List<GameEntity> healers=new ArrayList<>(selected);
         if(healers.remove(active())) healers.add(0,active());
         for(GameEntity e:healers)
-            if(e.origin.canHeal() && e.cooldown==0 && e.motion!=WALK && e.motion!=HEAL)
+            if(e.origin.canHeal() && !(e.origin==Priest && battle.side(e)==1) && e.cooldown==0 && e.motion!=WALK && e.motion!=HEAL)
             {
                 GameEntity patient=e;
                 for(GameEntity t:TheHuman.PlayerEntity)
-                    if(t.mobile() && e.distanceTo(t)<=3 &&
+                    if(t.mobile() && e.distanceTo(t)<=3 && e.location.line(e.x,e.y,t.x,t.y) &&
                             t.origin.HitPointsMax-t.HitPoints>patient.origin.HitPointsMax-patient.HitPoints)
                         patient=t;
                 e.face(patient);
@@ -645,7 +645,7 @@ class Mission {
                 say("Перевязка  •  +65 здоровья союзникам в радиусе 3 клеток.",3);
                 return;
             }
-        say("Выберите Раду или стража без перезарядки. Остановитесь для перевязки.",3);
+        say("Выберите лекаря, Раду или стража без перезарядки. Остановитесь для перевязки.",3);
     }
 
     void impact(GameEntity e)
@@ -655,7 +655,7 @@ class Mission {
         if(e.motion==HEAL)
         {
             for(GameEntity ally:TheHuman.PlayerEntity)
-                if(ally.mobile() && e.distanceTo(ally)<=3)
+                if(ally.mobile() && e.distanceTo(ally)<=3 && e.location.line(e.x,e.y,ally.x,ally.y))
                 {
                     int gain=Math.min(GameEntity.HEAL_AMOUNT,ally.origin.HitPointsMax-ally.HitPoints);
                     ally.HitPoints+=gain;

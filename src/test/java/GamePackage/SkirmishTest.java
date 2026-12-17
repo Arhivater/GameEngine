@@ -46,6 +46,7 @@ class SkirmishTest {
         for(int side=0;side<3;side++) intercept(side);
         clashes();
         recovery();
+        frontier();
     }
 
     // Only player orders and advancing time, including the loss of the convoy.
@@ -73,6 +74,37 @@ class SkirmishTest {
         assert worker.location==m.GameMap && !worker.alive() && m.logistics.altar!=null;
         assert m.logistics.altar.owner==m.enemy && m.logistics.carrier==null;
         System.out.println("OK • 128/1627 • "+Rules.transport[side+1]+" • AI intercept and captured installation");
+    }
+
+    static void frontier() throws Exception
+    {
+        for(int code:new int[]{1627,1632,1642})
+        {
+            Mission m=Skirmish.start(128,code,0,2);
+            var a=m.layout;
+            m.sites.deposits.get(1).gold=20;
+            run(m,450);
+            m=resume(m);
+            for(int i=0;i<1700 && m.sites.deposits.get(3).gold==4800 && m.sites.deposits.get(5).gold==4800;i++) m.step();
+            if(m.sites.deposits.get(3).gold==4800 && m.sites.deposits.get(5).gold==4800)
+            {
+                for(var w:m.enemy.PlayerEntity) if(w.origin==Worker)
+                    System.out.println(code+" worker "+w.x+","+w.y+" layer "+w.location.depth+" "+w.order+" "+w.patrolX);
+                throw new AssertionError("Eastern survey "+code+" at "+m.tick);
+            }
+            Mission b=Skirmish.start(128,code,0,2);
+            var guard=find(b.enemy,Guard);
+            var gate=b.world.gateAt(a.right,a.landing);
+            var second=b.world.gateAt(a.southX,a.southY);
+            assert !b.GameMap.remembersGate(1,second.x,second.y);
+            b.spawn(Archer,b.GameMap,b.enemy,second.x,second.y,0);
+            b.add(Tower,gate.x-2,gate.y-1);
+            b.world.survey();
+            Expedition.defend(b,guard,null);
+            assert gate.retry[1]>b.tick && gate.retry[0]==0;
+            assert guard.tx==second.x+1 && guard.ty==second.y+1 : guard.order;
+        }
+        System.out.println("OK • depleted mine, distant survey, renewed extraction, gate defence on 3 maps");
     }
 
     static void recovery() throws Exception

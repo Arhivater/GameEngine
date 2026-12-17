@@ -412,8 +412,40 @@ class AcceptanceTest {
         System.out.println("OK • sun, tree shade, darkness, shared golden light, no cave scout or wall transmission");
     }
 
+    static void ceremonies() throws Exception
+    {
+        for(int side=0;side<3;side++)
+        {
+            Mission m=site();m.faction=side;
+            var shrine=m.add(Shrine,21,41);
+            m.select(shrine);
+            assert m.hire(Priest) && !m.hire(Warden);
+            run(m,120);
+            assert find(m.TheHuman,Priest).alive();
+            var w=find(m.TheHuman,Worker);
+            w.transport=side+1;
+            m.logistics.carrier=w;
+            m.select(w);m.rules.set(Scenario.Key.INSTALL,80);
+            m.order(shrine.x,shrine.y,shrine);
+            for(int j=0;j<180 && w.workTime==0;j++) m.step();
+            assert w.workTime==79 : m.hint;
+            run(m,78);assert !m.logistics.canRecruit(shrine);
+            m=resume(m);run(m,1);
+            shrine=find(m.TheHuman,Shrine);
+            assert m.logistics.canRecruit(shrine);
+            m.select(shrine);assert m.hire(Warden);
+            run(m,140);
+            assert m.logistics.elite!=null;
+            if(m.GameMap.free(shrine.doorX(),shrine.doorY())) m.add(Guard,shrine.doorX(),shrine.doorY());
+            shrine.inflictDamage(999);
+            var l=m.logistics;
+            assert l.freeRelic() && m.GameMap.free(l.relicX,l.relicY) && l.elite.alive();
+        }
+        System.out.println("OK • ordinary hire, custom 80-tick installation, elite unlock and blocked ruin exits");
+    }
+
     static void check() throws Exception
     {
-        rules();knowledge();traffic();construction();ownership();expansion();growth();escort();excavation();integrated();spells();sunlight();
+        rules();knowledge();traffic();construction();ownership();expansion();growth();escort();excavation();integrated();spells();sunlight();ceremonies();
     }
 }

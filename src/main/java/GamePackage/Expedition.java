@@ -19,6 +19,7 @@ class Expedition {
             if(e.origin==Guard && e.wave==0) guard=e;
         }
         if(m.tick%100==0) economy(m,courier);
+        if(m.tick%20==0) defend(m,guard,courier);
         if(guard!=null && guard.order==null && guard.motion==GameEntity.Motion.IDLE && m.tick>=100)
         {
             var gate=gate(m,guard);
@@ -80,6 +81,31 @@ class Expedition {
         else explore(m,courier);
     }
 
+    // A report lasts ten seconds. Never use an unseen garrison to choose a route.
+    static void defend(Mission m,GameEntity guard,GameEntity courier)
+    {
+        for(var stair:m.world.gates)
+        {
+            if(stair.mine!=null || !m.GameMap.remembersGate(1,stair.x,stair.y)) continue;
+            int force=0;
+            for(var e:m.TheHuman.PlayerEntity)
+                if(e.location==m.GameMap && m.world.seen(1,e) && e.distanceFrom(stair.x,stair.y)<=3)
+                    force+=e.origin==Tower && e.building==0 ? 3:e.mobile() && !e.worker() ? 1:0;
+            if(force<3) continue;
+            stair.retry[1]=m.tick+200;
+            if(courier!=null && courier.order!=null && courier.order.command()==MOVE &&
+                    courier.tx==stair.x && courier.ty==stair.y) courier.stop();
+            if(guard==null || guard.order!=null && guard.tx!=stair.x+1 || guard.location!=m.GameMap || guard.distanceFrom(stair.x,stair.y)>6) continue;
+            var alternate=gate(m,guard);
+            if(alternate!=null)
+            {
+                guard.stop();
+                move(guard,alternate.x+1,alternate.y+1,0,ADVANCE);
+            }
+            else if(guard.order==null) move(guard,m.layout.east-4,m.layout.row,0,ADVANCE);
+        }
+    }
+
     private static int used(Mission m)
     {
         int n=0;
@@ -133,7 +159,11 @@ class Expedition {
                 if(e.source!=null && e.source.origin==Pine || e.cargo() instanceof WoodPicker) lumber=e;
                 else miner=e;
             }
-            if(e.origin==Shaft) shaft=e;
+            if(e.origin==Shaft)
+            {
+                var known=m.sites.deposit(e.x,e.y,1);
+                if(known!=null && known.gold>0) shaft=e;
+            }
             if(e.origin==Shrine) shrine=e;
             if(e.origin==Guard && e.wave==0) guard=e;
         }
@@ -159,12 +189,52 @@ class Expedition {
             move(miner,x+3,y-2,0,MOVE);
             return;
         }
+        if(deposit.gold<=0)
+        {
+            if(miner.location.depth==1)
+            {
+                int mineId=miner.mineId;
+                var entrance=m.world.gates.stream().filter(g->g.mine!=null && g.mine.id==mineId).findFirst().orElse(null);
+                if(entrance!=null) move(miner,entrance.x,entrance.y,0,MOVE);
+                else transit(m,miner);
+                return;
+            }
+            if(shaft!=null) { m.sites.assign(miner,shaft);return; }
+            expand(m,miner);
+            return;
+        }
         if(shaft==null && deposit.gold>0)
         {
             for(int r=0;r<4;r++) if(m.sites.build(miner,Shaft,p[0],p[1],r,false)) return;
         }
         if(shrine==null && m.sites.build(miner,Shrine,x-2,y+3,0,false)) return;
         if(shaft!=null && deposit.gold>0) m.sites.assign(miner,shaft);
+    }
+
+    // Prospect along the eastern road. The worker must discover the exact site.
+    private static void expand(Mission m,GameEntity miner)
+    {
+        var a=m.layout;
+        for(var d:m.sites.deposits)
+        {
+            if((d.known&2)==0 || d.gold==0 || d.x<=a.mid) continue;
+            if(!m.GameMap.visible(1,d.x,d.y) || miner.distanceFrom(d.x,d.y)>4)
+            {
+                move(miner,d.x+1,d.y+2,0,MOVE);
+                return;
+            }
+            if(miner.x>=d.x && miner.x<d.x+2 && miner.y>=d.y && miner.y<d.y+2)
+            { move(miner,d.x+1,d.y+2,0,MOVE);return; }
+            for(int r=0;r<4;r++) if(m.sites.build(miner,Shaft,d.x,d.y,r,false)) return;
+        }
+        // Continue a physical sweep even where another unit has already revealed terrain.
+        int last=miner.patrolX;
+        int offset=last==a.size-12 ? 10:last==a.size-10 ? 8:12;
+        int row=miner.patrolY==a.size-9 ? a.size-9:8;
+        if(last==a.size-8) row=row==8 ? a.size-9:8;
+        miner.patrolX=a.size-offset;
+        miner.patrolY=row;
+        move(miner,miner.patrolX,row,0,MOVE);
     }
 
     private static void move(GameEntity e,int x,int y,int layer,Mission.Command command)
@@ -180,7 +250,7 @@ class Expedition {
         int cost=Integer.MAX_VALUE;
         for(var g:m.world.gates)
         {
-            if(g.mine!=null || !map.remembersGate(1,g.x,g.y)) continue;
+            if(g.mine!=null || !map.remembersGate(1,g.x,g.y) || g.retry[1]>m.tick) continue;
             int steps=0;
             if(e.distanceFrom(g.x,g.y)>1)
             {
