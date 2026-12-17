@@ -5,6 +5,28 @@ import static GamePackage.Art.*;
 import static GamePackage.Landscape.TILE;
 
 class Survey {
+    // Clip every animated world pass to cells seen now. Neither terrain
+    // animation nor a glow may repaint the frozen reconnaissance snapshot.
+    static void clipSight(Graphics2D g,Mission m)
+    {
+        Map map=m.map();
+        int a=m.cameraX/TILE,b=m.cameraY/TILE;
+        var path=new java.awt.geom.Path2D.Float();
+        int end=Math.min(map.width,a+Game.WORLD_W/TILE+2);
+        for(int y=b;y<Math.min(map.height,b+Game.WORLD_H/TILE+2);y++)
+        {
+            int x=a;
+            while(x<end)
+            {
+                while(x<end && !map.visible(0,x,y)) x++;
+                int start=x;
+                while(x<end && map.visible(0,x,y)) x++;
+                if(start<x) path.append(new Rectangle(start*TILE,y*TILE,(x-start)*TILE,TILE),false);
+            }
+        }
+        g.clip(path);
+    }
+
     static void ground(Graphics2D g,Mission m)
     {
         Map map=m.map();
@@ -74,10 +96,20 @@ class Survey {
                     GamePrototype t=map.remembered(i);
                     if(t!=null && t!=GamePrototype.Keep && t!=GamePrototype.Camp)
                     {
-                        PixelArt.blocks(g,u,v,TILE,TILE,14,0x825c43);
-                        frame(g,BRASS,u+1,v+1,TILE-2,TILE-2);
-                        if((x==0 || map.remembered(i-1)!=t) && (y==0 || map.remembered(i-map.width)!=t))
-                            text(g,t.name,u+8,v+34,15,PAPER,false,false);
+                        int saved=map.silhouettes[i];
+                        if(saved!=0)
+                        {
+                            var copy=new GameEntity(t,map,(saved&256)!=0 ? m.enemy:m.TheHuman,
+                                    x-(saved&3),y-((saved>>2)&3),(saved>>4)&3,true);
+                            copy.building=(saved&64)!=0 ? Sites.TIME:0;
+                            copy.plinth=(saved&512)!=0;
+                            if((saved&128)!=0) copy.HitPoints=1;
+                            Graphics2D cell=(Graphics2D)g.create();
+                            cell.clipRect(u,v,TILE,TILE);
+                            Workshop.structure(cell,copy,0);
+                            cell.dispose();
+                        }
+                        else PixelArt.blocks(g,u,v,TILE,TILE,14,0x825c43);
                     }
                     box(g,0x97090b20,u,v,TILE,TILE);
                 }

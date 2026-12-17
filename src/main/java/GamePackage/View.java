@@ -382,6 +382,9 @@ class View extends JPanel {
             if(day<.95) box(map,((int)((1-day)*72)<<24)|0x0b1546,m.cameraX,m.cameraY,WORLD_W,WORLD_H);
         }
         Survey.ground(map,m);
+        Shape originalClip=map.getClip();
+        Survey.clipSight(map,m);
+        if(m.world.layer==0) ground.firelight(map,m);
         Workshop.draw(map,m);
         map.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_OFF);
 
@@ -475,6 +478,8 @@ class View extends JPanel {
             if(e.cargo()!=null) diamond(map,e.cargo() instanceof GoldPicker ? GOLD:0xc2ec84,x+18,y-38,6);
         }
         effects(map,m);
+        map.setClip(originalClip);
+        Workshop.memory(map,m);
         if(game.screen==PLAY && drag==null && mouse.y>=TOP && mouse.y<BOTTOM && mouse.x>=0 && mouse.x<Game.WIDTH)
         {
             Point p=world(mouse);
@@ -536,7 +541,7 @@ class View extends JPanel {
         {
             if(f.layer()!=m.world.layer || !m.map().visible(0,f.x()/2,f.y()/2)) continue;
             int x=f.x()*30,y=f.y()*30,left=f.end()-m.tick;
-            if(f.fromX()!=-1 && left>7)
+            if(f.fromX()!=-1 && left>7 && m.map().visible(0,f.fromX()/2,f.fromY()/2))
             {
                 double length=(left-7)/5.;
                 line(g,0x854a211b,4,x+(f.fromX()*30-x)*length,y-14+(f.fromY()*30-y)*length,x,y-14);

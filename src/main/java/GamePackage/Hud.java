@@ -513,7 +513,7 @@ class Hud {
             }
         if(m.world.layer==0)
         {
-            if(!m.world.visible(m.camp)) { frame(gg,GOLD,(int)((m.camp.x-2)*sx),(int)((m.camp.y-2)*sy),(int)(7*sx),(int)(7*sy)); }
+            if(!m.world.visible(m.camp)) { frame(gg,GOLD,(int)((m.objectiveX()-3)*sx),(int)((m.objectiveY()-3)*sy),(int)(7*sx),(int)(7*sy)); }
             for(Sites.Deposit d:m.sites.deposits) if((d.known&1)!=0) diamond(gg,GOLD,(d.x+1)*sx,(d.y+1)*sy,4);
         }
         if(m.active()==m.keep && m.world.layer==0) diamond(gg,GREEN,(m.rallyX+.5)*sx,(m.rallyY+.5)*sy,4);

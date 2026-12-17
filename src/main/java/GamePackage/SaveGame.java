@@ -115,6 +115,8 @@ class SaveGame {
                     out.writeInt(n);
                 if(cargo!=null) out.writeInt(cargo.amount);
                 out.writeInt(e.workTime);
+                out.writeInt(e.blockedGates.size());
+                for(int gate:new java.util.TreeSet<>(e.blockedGates)) out.writeInt(gate);
                 out.writeInt(e.pathX); out.writeInt(e.pathY); out.writeInt(e.pathRange);
                 out.writeInt(e.path==null ? 0:e.path.size());
                 if(e.path!=null) for(int step:e.path) out.writeByte(step);
@@ -129,6 +131,7 @@ class SaveGame {
             {
                 out.writeInt(gate.x);out.writeInt(gate.y);out.writeInt(gate.busy);
                 out.writeInt(ids.getOrDefault(gate.mine,-1));
+                out.writeInt(gate.retry[0]);out.writeInt(gate.retry[1]);
             }
             out.writeInt(ids.getOrDefault(m.leader,-1));
             out.writeInt(ids.getOrDefault(m.inspected,-1));
@@ -142,6 +145,7 @@ class SaveGame {
                 for(GameEntity e:group) if(e.alive()) out.writeInt(ids.get(e));
             }
             m.rules.write(out);
+            for(Map map:new Map[]{m.GameMap,f.cave}) for(short cell:map.silhouettes) out.writeShort(cell);
             out.writeLong(checksum(data.toByteArray(),data.size()));
         }
         return data.toByteArray();
@@ -278,6 +282,8 @@ class SaveGame {
                     p.amount=read(in,1,100);
                 }
                 e.workTime=read(in,0,10000);
+                if(version>=5)
+                    for(int j=read(in,0,100);j>0;j--) e.blockedGates.add(read(in,0,width*height-1));
                 e.pathX=read(in,-1,width-1);
                 e.pathY=read(in,-1,height-1);
                 e.pathRange=read(in,0,width);
@@ -317,7 +323,9 @@ class SaveGame {
             while(gates-->0)
             {
                 int x=read(in,0,width-1),y=read(in,0,height-1),busy=in.readInt(),i=read(in,-1,count-1);
-                f.gate(x,y,i<0 ? null:all.get(i)).busy=busy;
+                var gate=f.gate(x,y,i<0 ? null:all.get(i));
+                gate.busy=busy;
+                if(version>=5) { gate.retry[0]=in.readInt();gate.retry[1]=in.readInt(); }
             }
             int leader=read(in,-1,count-1),inspected=read(in,-1,count-1);
             if(leader>=0) m.leader=all.get(leader);
@@ -332,7 +340,12 @@ class SaveGame {
                 while(n-->0) group.add(all.get(read(in,0,count-1)));
                 m.groups.put(i,group);
             }
-            if(version>=5) m.rules.read(in);
+            if(version>=5)
+            {
+                m.rules.read(in);
+                for(Map map:new Map[]{m.GameMap,f.cave})
+                    for(int i=0;i<map.silhouettes.length;i++) map.silhouettes[i]=in.readShort();
+            }
             else m.rules=new Scenario();
             if(in.available()!=8 || in.readLong()!=checksum(bytes,bytes.length-8)) throw new IOException();
             f.survey();

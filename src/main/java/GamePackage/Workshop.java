@@ -175,6 +175,14 @@ class Workshop {
         }
     }
 
+    static void memory(Graphics2D g,Mission m)
+    {
+        if(m.world.layer!=0) return;
+        for(var d:m.sites.deposits)
+            if((d.known&1)!=0 && !m.map().visible(0,d.x,d.y) && m.map().remembered(m.map().index(d.x,d.y))==null)
+                diamond(g,0xb0924e,d.x*60+60,d.y*60+60,11);
+    }
+
     static void crystal(Graphics2D g,int x,int y)
     {
         light(g,0xb25591ff,x,y,65);

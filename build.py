@@ -45,6 +45,9 @@ def build(tmp):
     for name in ("MissionTest", "ContactSheet"):
         run("java", "-ea", "-Djava.awt.headless=true", "-cp", cp, "GamePackage." + name)
     if args.ui:
+        for probe in ("MinimapProbe","InputProbe"):
+            run(os.getenv("DESKTOP_JAVA", "java"), "-ea", "-Duser.home=" + str(tmp / probe),
+                "-cp", cp, "GamePackage." + probe)
         for phase in ("write", "read"):
             run(os.getenv("DESKTOP_JAVA", "java"), "-ea", "-Duser.home=" + str(tmp),
                 "-cp", cp, "GamePackage.WindowTest", phase)

@@ -14,6 +14,7 @@ class Frontier {
     final List<Gate> gates=new ArrayList<>();
     static class Gate {
         int x,y,busy;
+        final int[] retry=new int[2];
         GameEntity mine;
         Gate(int x, int y, GameEntity mine) { this.x=x; this.y=y; this.mine=mine; }
     }
@@ -162,6 +163,7 @@ class Frontier {
             e.path=null;
             e.start(GameEntity.Motion.IDLE,5);
             gate.busy=m.tick+7;
+            e.blockedGates.clear();
             return true;
         }
         return false;
@@ -172,24 +174,50 @@ class Frontier {
         if(e.location.depth==layer) return false;
         if(e.origin.air) { e.clearAction(); return true; }
         Gate chosen=null;
+        int side=e.owner==m.TheHuman ? 0:1;
+        boolean waiting=false;
+        if(required!=null && required.mine==null &&
+                (required.retry[side]>m.tick || e.blockedGates.contains(e.location.index(required.x,required.y)))) required=null;
         int best=Integer.MAX_VALUE;
         for(Gate gate:gates)
         {
             if(required!=null && gate!=required) continue;
-            if(!e.location.remembersGate(e.owner==m.TheHuman ? 0:1,gate.x,gate.y)) continue;
-            if(required==null && e.distanceFrom(gate.x,gate.y)>1 && e.path==null &&
-                    e.location.setPath(e,gate.x,gate.y,null,0)==null) continue;
+            if(!e.location.remembersGate(side,gate.x,gate.y)) continue;
+            if(gate.retry[side]>m.tick || e.blockedGates.contains(e.location.index(gate.x,gate.y)))
+            { waiting=true;continue; }
+            if(required==null && gate.mine!=null) continue;
+            if(required==null && e.distanceFrom(gate.x,gate.y)>1 && (e.path==null || e.pathX!=gate.x || e.pathY!=gate.y))
+            {
+                if(e.location.setPath(e,gate.x,gate.y,null,0)==null ||
+                        e.location.pathLength[gate.x][gate.y]<0) continue;
+            }
             int d=e.distanceFrom(gate.x,gate.y)+Math.abs(gate.x-x)+Math.abs(gate.y-y);
             if(d<best) { best=d; chosen=gate; }
         }
         if(chosen==null)
         {
-            if(e.owner==m.TheHuman) m.say("Нет разведанного перехода. Найдите лестницу на своём слое.",3);
-            e.clearAction();
+            if(waiting)
+            {
+                e.blockedGates.clear();
+                if(side==0 && m.selected.contains(e)) m.say("Проход занят. Жду освобождения выхода.",2);
+                e.start(GameEntity.Motion.IDLE,5);
+            }
+            else {
+                if(side==0) m.say("Нет доступного разведанного перехода. Проверьте лестницу.",3);
+                e.clearAction();
+            }
         }
         else if(e.distanceFrom(chosen.x,chosen.y)<=1 && e.location.line(e.x,e.y,chosen.x,chosen.y))
         {
-            if(!cross(e,chosen)) e.start(GameEntity.Motion.IDLE,5);
+            if(!cross(e,chosen))
+            {
+                if(chosen.busy<=m.tick)
+                {
+                    chosen.retry[side]=m.tick+40;
+                    e.blockedGates.add(e.location.index(chosen.x,chosen.y));
+                }
+                e.start(GameEntity.Motion.IDLE,5);
+            }
         }
         else m.advance(e,chosen.x,chosen.y,null,0);
         return true;

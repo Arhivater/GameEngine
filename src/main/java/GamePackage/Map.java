@@ -22,6 +22,7 @@ class Map {
     final byte[][] floor,altitude;
     final int[][] sight;
     final byte[][] memory,objects;
+    final short[] silhouettes;
 
     int index(int x,int y) { return x+y*width; }
     boolean visible(int side,int x,int y) { return inside(x,y) && sight[side][index(x,y)]==stamp; }
@@ -33,6 +34,10 @@ class Map {
         memory[side][i]=(byte)(floor[x][y]+1);
         GameEntity e=GroundLevel[x][y];
         objects[side][i]=(byte)(e==null || e.mobile() ? 0:1+java.util.Arrays.asList(GamePrototype.Types).indexOf(e.origin));
+        if(side==0) silhouettes[i]=(short)(e==null || e.mobile() ? 0:
+                1024 | x-e.x | (y-e.y)<<2 | e.rotation<<4 | (e.building>0 ? 64:0) |
+                (e.HitPoints<e.origin.HitPointsMax/2 ? 128:0) | (world!=null && e.owner==world.m.enemy ? 256:0) |
+                (e.plinth ? 512:0));
     }
 
     boolean remembersGate(int side,int x,int y)
@@ -75,6 +80,7 @@ class Map {
         altitude=new byte[width][height];
         sight=new int[2][width*height];
         objects=new byte[2][width*height];
+        silhouettes=new short[width*height];
         memory=new byte[2][width*height];
         pathLength=new int[width][height];
         previous=new int[width][height];
@@ -115,8 +121,12 @@ class Map {
     boolean passable(GameEntity e,int x,int y)
     {
         if(!free(x,y,e.origin.air)) return false;
+        return allows(e,floor[x][y]);
+    }
+
+    private boolean allows(GameEntity e,int f)
+    {
         if(e.transport==0) return true;
-        byte f=floor[x][y];
         return f!=FORD && f!=STEEP && f!=LOOSE && (f!=NARROW || e.transport==2);
     }
 
@@ -126,6 +136,28 @@ class Map {
         if(!passable(e,u,v)) return false;
         if(!e.origin.air && Math.abs(altitude[x][y]-altitude[u][v])>1) return false;
         return e.origin.air || i%2==0 || !solid(x+dx[i],y) && !solid(x,y+dy[i]);
+    }
+
+    // Planning may read immutable geometry of explored cells and the last
+    // observed floor and structures. Only the next real step consults live occupancy.
+    boolean validating;
+    private boolean rememberedBlock(int side,int x,int y)
+    {
+        if(!known(side,x,y)) return true;
+        if(visible(side,x,y)) return solid(x,y);
+        int k=index(x,y);
+        return water[x][y] || memory[side][k]-1>=SOFT || (objects[side][k]&63)!=0;
+    }
+
+    private boolean plannedStep(GameEntity e,int side,int x,int y,int i)
+    {
+        int u=x+dx[i],v=y+dy[i];
+        if(!known(side,u,v)) return false;
+        if(e.origin.air) return depth==0 && (!visible(side,u,v) || AirLevel[u][v]==null);
+        if(rememberedBlock(side,u,v) || Math.abs(altitude[x][y]-altitude[u][v])>1 ||
+                visible(side,u,v) && GroundLevel[u][v]!=null) return false;
+        if(!allows(e,memory[side][index(u,v)]-1)) return false;
+        return i%2==0 || !rememberedBlock(side,u,y) && !rememberedBlock(side,x,v);
     }
 
     // Octile lower bound to the goal rectangle. The eight costs are still 10/14.
@@ -147,7 +179,8 @@ class Map {
         Q.add(new PathCell(who.x,who.y,0,0));
         pathLength[who.x][who.y]=0;
         int side=world!=null && who.owner==world.m.TheHuman ? 0:1;
-        boolean explore=world!=null && world.m.keep!=null && target==null && !known(side,cx,cy);
+        boolean limited=!validating && world!=null && world.m.keep!=null;
+        boolean explore=limited && (target==null || !visible(side,cx,cy));
         int nearest=estimate(who.x,who.y,cx,cy,null,0),a=-1,b=-1;
         while(!Q.isEmpty())
         {
@@ -163,11 +196,10 @@ class Map {
                 return createPath(x,y);
             for(int i=0;i<8;++i)
             {
-                if(!canStep(who,x,y,i)) continue;
-                if((explore || depth==1) && !known(side,x+dx[i],y+dy[i])) continue;
+                if(limited ? !plannedStep(who,side,x,y,i):!canStep(who,x,y,i)) continue;
                 int nx=x+dx[i],ny=y+dy[i];
                 int cost=cur.cost+10+(i%2)*4;
-                if(who.transport==3 && (floor[nx][ny]==MUD || altitude[nx][ny]>altitude[x][y])) cost+=6;
+                if(who.transport==3 && ((limited ? memory[side][index(nx,ny)]-1:floor[nx][ny])==MUD || altitude[nx][ny]>altitude[x][y])) cost+=6;
                 if(pathLength[nx][ny]==-1 || cost<pathLength[nx][ny])
                 {
                     pathLength[nx][ny]=cost;

@@ -195,7 +195,7 @@ final class Skirmish {
         Map s=m.GameMap,c=m.world.cave;
         byte[][] rock=new byte[size][];
         for(int x=0;x<size;x++) rock[x]=c.floor[x].clone();
-        for(Map map:new Map[]{s,c}) Arrays.fill(map.memory[0],(byte)1);
+        s.validating=c.validating=true;
         try {
             for(int x=0;x<size;x++) for(int y=0;y<size;y++)
                 if(c.floor[x][y]==Map.SOFT && (s.GroundLevel[x][y]==null || s.GroundLevel[x][y].owner==m.nature)) c.floor[x][y]=Map.FLOOR;
@@ -222,7 +222,7 @@ final class Skirmish {
             return true;
         } finally {
             for(int x=0;x<size;x++) c.floor[x]=rock[x];
-            for(Map map:new Map[]{s,c}) Arrays.fill(map.memory[0],(byte)0);
+            s.validating=c.validating=false;
         }
     }
 

@@ -177,6 +177,10 @@ class Mission {
         }
     }
 
+    // A briefing reports a district. It is independent of undiscovered entities.
+    int objectiveX() { return layout==null ? 52:layout.east; }
+    int objectiveY() { return layout==null ? 33:layout.row; }
+
     String objective()
     {
         if(layout!=null) return Rules.factions[faction]+"  /  "+Rules.factions[rival]+"   •   "+seconds(nextWave-tick)+" с";
@@ -232,7 +236,7 @@ class Mission {
         for(int r=0;r<Math.max(GameMap.width,GameMap.height);++r)
             for(int j=-r;j<=r;++j)
                 for(int i=-r;i<=r;++i)
-                    if(Math.max(Math.abs(i),Math.abs(j))==r && field.free(x+i,y+j,air)
+                    if(Math.max(Math.abs(i),Math.abs(j))==r && (reserved==null || field.visible(0,x+i,y+j)) && field.free(x+i,y+j,air)
                             && (reserved==null || !reserved[x+i][y+j]))
                         return new int[]{x+i,y+j};
         return null;
@@ -493,7 +497,8 @@ class Mission {
         Command command=e.order==null ? null:e.order.command;
         if(e.order!=null && e.order.layer!=e.location.depth)
         {
-            Frontier.Gate stairs=world.gateAt(e.order.x,e.order.y);
+            Frontier.Gate stairs=e.location.remembersGate(e.owner==TheHuman ? 0:1,e.order.x,e.order.y) ?
+                    world.gateAt(e.order.x,e.order.y):null;
             int depth=e.order.layer;
             if(world.travel(e,depth,e.order.x,e.order.y,stairs))
             {
@@ -579,7 +584,7 @@ class Mission {
             e.path=GameMap.setPath(e,x,y,goal,range);
             e.pathX=x; e.pathY=y; e.pathRange=range;
         }
-        if(e.path!=null && !e.path.isEmpty())
+        if(e.path!=null && !e.path.isEmpty() && GameMap.canStep(e,e.x,e.y,e.path.peek()))
         {
             e.blocked=0;
             e.step(e.path.poll());
@@ -591,6 +596,13 @@ class Mission {
             {
                 e.blocked=0;
                 advance(e,null,0);
+                return;
+            }
+            if(e.cargo()!=null || e==logistics.carrier)
+            {
+                e.blocked=0;
+                e.start(IDLE,15);
+                if(e.owner==TheHuman && selected.contains(e)) say("Путь занят. Груз сохранён, жду прохода.",2);
                 return;
             }
             e.clearAction();

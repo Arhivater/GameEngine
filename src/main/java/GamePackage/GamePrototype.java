@@ -128,6 +128,7 @@ class GameEntity {
     Player owner;
     ArrayList<Ability> abilities=new ArrayList<>();
     Queue<Integer> path;
+    final java.util.HashSet<Integer> blockedGates=new java.util.HashSet<>();
     int pathX=-1,pathY=-1,pathRange;
     Mission.Order order;
     final ArrayDeque<Mission.Order> orders=new ArrayDeque<>();
@@ -257,6 +258,7 @@ class GameEntity {
     void clearAction()
     {
         order=null;
+        blockedGates.clear();
         workTime=0;
         tx=ty=-1;
         target=source=opponent=null;

@@ -110,7 +110,7 @@ class Landscape {
                     });
                 }
             }
-        firelight(g,m);
+
     }
 
     boolean ready() { return pending.isEmpty(); }
@@ -353,7 +353,7 @@ class Landscape {
             }
     }
 
-    private void firelight(Graphics2D g, Mission m)
+    void firelight(Graphics2D g, Mission m)
     {
         for(int[] p:sconces)
             if(m.map().visible(0,p[0]/TILE,p[1]/TILE) && g.hitClip(p[0]-100,p[1]-145,200,230))
