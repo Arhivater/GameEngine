@@ -40,13 +40,13 @@ class Hud {
                         String cost=t==Worker ? "Бесплатно  "+m.workers()+"/2":t.GoldCost+" зол.  "+t.WoodCost+" дер.";
                         String reason=t==Worker && m.workers()>=2 ? "Рабочих уже двое":
                                 m.queue.size()>=4 ? "Очередь заполнена":
-                                m.sites.used()+m.sites.reserved()+Rules.cost(t)>m.sites.cap() ? "Отряд полон":
+                                m.sites.used()+m.sites.reserved()+m.rules.cost(t)>m.sites.cap() ? "Отряд полон":
                                 m.TheHuman.Gold<t.GoldCost ? "Мало золота":m.TheHuman.Wood<t.WoodCost ? "Мало дерева":"";
                         slots.add(new Slot(i,"ZCV".charAt(i),m.name(t),cost,reason,null,t));
                     }
                     GamePrototype extra=Trials.specialist(m.faction);
                     slots.add(new Slot(2+3,'E',extra.name,extra.GoldCost+" зол. "+extra.WoodCost+" дер.","",null,extra));
-                    slots.add(new Slot(4,'J',"Методика","40 зол.",m.logistics.research ? "Изучено":"",LEARN,null));
+                    slots.add(new Slot(4,'J',"Методика",m.rules.get(Scenario.Key.RESEARCH)+" зол.",m.logistics.research ? "Изучено":"",LEARN,null));
                     slots.add(new Slot(3,'T',"Точка сбора","ПКМ по земле","",RALLY,null));
                 }
                 case SHRINE -> {
@@ -63,17 +63,17 @@ class Hud {
         if(workers && m.world.layer==1 && e.worker())
         {
             slots.add(new Slot(0,'M',"Идти","По штреку","",MOVE,null));
-            slots.add(new Slot(1,'J',"Рыть","5 дер.", "",DIG,null));
-            slots.add(new Slot(2,'I',"Укрепить","10 дер.","",SHORE,null));
+            slots.add(new Slot(1,'J',"Рыть",m.rules.get(Scenario.Key.DIG_COST)+" дер.", "",DIG,null));
+            slots.add(new Slot(2,'I',"Укрепить",m.rules.get(Scenario.Key.SHORE_COST)+" дер.","",SHORE,null));
             slots.add(new Slot(3,'X',"Стоп","Сброс очереди","",STOP,null));
             slots.add(new Slot(4,'N',"Искать золото","ПКМ • авто",m.logistics.research ? "":"Нужна методика",SEARCH,null));
-            slots.add(new Slot(5,'O',m.faction==1 ? "Солнцесвет":"Светильник","10 дер.",m.faction==2 ? "Ночное зрение":"",LAMP,null));
-            slots.add(new Slot(6,'U',"Выход","20 дер.","",EXIT,null));
+            slots.add(new Slot(5,'O',m.faction==1 ? "Солнцесвет":"Светильник",m.rules.get(Scenario.Key.LAMP_COST)+" дер.",m.faction==2 ? "Ночное зрение":"",LAMP,null));
+            slots.add(new Slot(6,'U',"Выход",m.rules.get(Scenario.Key.EXIT_COST)+" дер.","",EXIT,null));
             slots.add(new Slot(7,'Y',"Автопоиск",e.auto ? "Включён":"Выключен",m.logistics.research ? "":"Нужна методика",AUTO,null));
             slots.add(new Slot(8,'F',"Погрузить","Тесирит",e.transport==0 ? "Нужен транспорт":"",CARRY,null));
             return slots;
         }
-        if(workers && e.worker() && !view.game.buildingMenu && m.selected.stream().allMatch(GameEntity::worker)) slots.add(new Slot(1,'E',Rules.transport[m.faction+1],e.transport!=0 ? "Снять":"25 дер.","",EQUIP,null));
+        if(workers && e.worker() && !view.game.buildingMenu && m.selected.stream().allMatch(GameEntity::worker)) slots.add(new Slot(1,'E',Rules.transport[m.faction+1],e.transport!=0 ? "Снять":m.rules.get(Scenario.Key.EQUIP)+" дер.","",EQUIP,null));
         if(workers && view.game.buildingMenu)
         {
             GamePrototype[] types={Shaft,Field,Tower,Shop,Shrine};
@@ -85,7 +85,7 @@ class Hud {
             return slots;
         }
         if(e.origin==Worker && m.faction==1 && m.selected.stream().allMatch(t->t.origin==Worker))
-            slots.add(new Slot(5,'O',"Светильник","10 дер.","",LAMP,null));
+            slots.add(new Slot(5,'O',"Светильник",m.rules.get(Scenario.Key.LAMP_COST)+" дер.","",LAMP,null));
         if(workers) slots.add(new Slot(8,'K',"Строить","Здания","",BUILD,null));
         boolean fighters=m.selected.stream().anyMatch(t -> t.origin.weapon!=GamePrototype.Weapon.NONE);
         slots.add(new Slot(0,'M',"Идти","Без боя","",MOVE,null));
@@ -259,7 +259,7 @@ class Hud {
         if(night) oval(g,0x231824,1107,29,11,11);
         else for(int i=0;i<8;i++) diamond(g,GOLD,1101+20*Math.sin(i*Math.PI/4),35+20*Math.cos(i*Math.PI/4),2);
         g.setColor(color(BRASS));g.setStroke(new BasicStroke(2));
-        g.drawArc(1075,9,52,52,90,-m.tick/Mission.SECOND%360);
+        g.drawArc(1075,9,52,52,90,-360*m.rules.time(m.tick)/m.rules.cycle());
         label(g,Rules.phaseName[phase],1135,33,18,PAPER);
         label(g,m.battle.left()+" с",1135,55,16,GOLD);
         Controls keys=view.game.controls;
@@ -397,7 +397,7 @@ class Hud {
             if(e!=null && e.worker())
             {
                 first=Rules.transport[e.transport]+"  •  "+(e==m.logistics.carrier ? "Тесирит":e.cargo()==null ?
-                        "Груз 0 / "+Rules.cargo[e.transport]:e.cargo().amount+(e.cargo() instanceof GoldPicker ? " золота":" дерева"));
+                        "Груз 0 / "+m.rules.load(e.transport):e.cargo().amount+(e.cargo() instanceof GoldPicker ? " золота":" дерева"));
                 second=e==m.logistics.carrier ? "ПКМ по своему святилищу для установки.":
                         e.location.depth==1 ? "Крепите рыхлую породу для провоза груза.":"ПКМ по жиле или сосне. Доставка автоматическая.";
             }
@@ -426,7 +426,7 @@ class Hud {
             {
                 int sight=m.battle.vision(e,e.location.depth==1 ? 5:e.origin.air ? 10:7);
                 if(e.location.depth==0) sight+=e.location.altitude[e.x][e.y];
-                int ticks=(e.origin.ticksToMove*Rules.delay[e.transport]+50)/100;
+                int ticks=(e.origin.ticksToMove*m.rules.delay(e.transport)+50)/100;
                 if(e.slowUntil>m.tick) ticks+=5;
                 String speed=String.format(java.util.Locale.ROOT,"%.1f",20.0/ticks);
                 label(g,"Обзор "+sight+"    Ход "+speed+" кл/с"+(e.origin.damage==0 ? "":

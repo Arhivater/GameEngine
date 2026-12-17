@@ -69,18 +69,18 @@ class Sites {
     int used()
     {
         int n=0;
-        for(GameEntity e:m.TheHuman.PlayerEntity) if(e.mobile()) n+=Rules.cost(e.origin);
+        for(GameEntity e:m.TheHuman.PlayerEntity) if(e.mobile()) n+=m.rules.cost(e.origin);
         return n;
     }
 
-    int reserved() { return m.queue.stream().mapToInt(Rules::cost).sum(); }
+    int reserved() { return m.queue.stream().mapToInt(m.rules::cost).sum(); }
 
     int cap()
     {
-        int cap=Rules.BASE;
+        int cap=m.rules.get(Scenario.Key.BASE);
         for(GameEntity e:m.TheHuman.PlayerEntity)
-            if(e.origin.building==Building.FOOD && e.building==0) cap+=Rules.FOOD;
-        return Math.min(cap,Rules.MAX);
+            if(e.origin.building==Building.FOOD && e.building==0) cap+=m.rules.get(Scenario.Key.FOOD);
+        return Math.min(cap,m.rules.get(Scenario.Key.LIMIT));
     }
 
     void cancel(int index)
@@ -270,7 +270,7 @@ class Sites {
         else {
             Deposit d=deposit(t.x,t.y,e.owner==m.TheHuman ? 0:1);
             if(d==null) { e.stop();return true; }
-            cargo.amount=Math.min(d.gold,Rules.cargo[e.transport]);
+            cargo.amount=Math.min(d.gold,m.rules.load(e.transport));
             d.gold-=cargo.amount;
             if(cargo.amount==0) { if(e.owner==m.TheHuman) m.say("Жила иссякла",4); e.stop(); }
         }

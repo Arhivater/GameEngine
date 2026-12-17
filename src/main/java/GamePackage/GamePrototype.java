@@ -283,8 +283,8 @@ class GameEntity {
         int time=origin.ticksToMove*(dir%2==1 ? 14:10)/10;
         if(location.world!=null && slowUntil>location.world.m.tick) time+=5;
         if(transport==3 && (location.floor[x][y]==Map.MUD ||
-                location.altitude[x][y]>location.altitude[x-Map.dx[dir]][y-Map.dy[dir]])) time+=4;
-        start(Motion.WALK,(time*Rules.delay[transport]+50)/100);
+                location.altitude[x][y]>location.altitude[x-Map.dx[dir]][y-Map.dy[dir]])) time+=location.world.m.rules.get(Scenario.Key.MUD);
+        start(Motion.WALK,(time*location.world.m.rules.delay(transport)+50)/100);
     }
 
     double moveOffsetX() { return motion==Motion.WALK ? -Map.dx[movedir]*(double)cadre/duration:0; }

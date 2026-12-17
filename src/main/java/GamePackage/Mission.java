@@ -12,6 +12,7 @@ class Mission {
     static final GamePrototype[] Recruits={Worker,Guard,Archer};
 
     final Map GameMap;
+    Scenario rules=new Scenario();
     final Skirmish layout;
     int[][] caches() { return layout==null ? Crossing.caches:layout.caches; }
     int galleryX() { return layout==null ? 40:layout.mid; }
@@ -77,6 +78,7 @@ class Mission {
     Mission(Skirmish plan)
     {
         layout=plan;
+        rules=Scenario.forMap(plan.size);
         GameMap=new Map(plan.size,plan.size);
         world=new Frontier(this);
         sites=new Sites(this);
@@ -204,7 +206,7 @@ class Mission {
         if(type==Warden && !logistics.canRecruit(producer)) return false;
         if(type==Worker && workers()>=2) say("На заставе уже есть два рабочих.",3);
         else if(queue.size()>=4) say("Очередь найма заполнена.",3);
-        else if(sites.used()+sites.reserved()+Rules.cost(type)>sites.cap()) say("Нужна продовольственная постройка.",3);
+        else if(sites.used()+sites.reserved()+rules.cost(type)>sites.cap()) say("Нужна продовольственная постройка.",3);
         else if(TheHuman.Gold<type.GoldCost || TheHuman.Wood<type.WoodCost)
             say("Не хватает припасов. Рабочим — ПКМ по жиле и сосне.",4);
         else {
@@ -241,7 +243,7 @@ class Mission {
         GameEntity producer=producers.peek();
         int u=producer==keep ? keep.x+keep.width():producer.doorX();
         int v=producer==keep ? keep.y+1:producer.doorY();
-        if(sites.used()+Rules.cost(queue.peek())>sites.cap() || !GameMap.free(u,v,queue.peek().air))
+        if(sites.used()+rules.cost(queue.peek())>sites.cap() || !GameMap.free(u,v,queue.peek().air))
         {
             training=SECOND;
             return;

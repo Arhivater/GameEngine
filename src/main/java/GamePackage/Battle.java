@@ -10,21 +10,21 @@ class Battle {
 
     int phase()
     {
-        int n=m.tick/Mission.SECOND%360;
-        for(int i=0;i<4;i++) if((n-=Rules.phases[i])<0) return i;
+        int n=m.rules.time(m.tick);
+        for(int i=0;i<4;i++) if((n-=m.rules.phase(i))<0) return i;
         return 0;
     }
 
     int left()
     {
-        int n=m.tick/Mission.SECOND%360;
-        for(int i=0;i<4;i++) if((n-=Rules.phases[i])<0) return -n;
+        int n=m.rules.time(m.tick);
+        for(int i=0;i<4;i++) if((n-=m.rules.phase(i))<0) return -n;
         return 0;
     }
 
     double daylight()
     {
-        return switch(phase()) { case 0 -> 1;case 1 -> left()/30.;case 2 -> 0;default -> 1-left()/30.; };
+        return switch(phase()) { case 0 -> 1;case 1 -> left()/(double)m.rules.phase(phase());case 2 -> 0;default -> 1-left()/(double)m.rules.phase(phase()); };
     }
 
     int side(GameEntity e)
@@ -65,13 +65,15 @@ class Battle {
     int accuracy(GameEntity e)
     {
         Lighting light=light(e);
-        int penalty=side(e)==2 && light==Lighting.SUN || side(e)==0 && light==Lighting.DARK ? 15:0;
-        return Math.max(35,90-penalty);
+        int penalty=side(e)==2 && light==Lighting.SUN ? m.rules.get(Scenario.Key.SUN):
+                side(e)==0 && light==Lighting.DARK ? m.rules.get(Scenario.Key.DARK):0;
+        return Math.max(m.rules.get(Scenario.Key.FLOOR),m.rules.get(Scenario.Key.ACCURACY)-penalty);
     }
 
     String reason(GameEntity e)
     {
-        if(accuracy(e)==75) return side(e)==2 ? "Солнце −15 п. п.":"Темнота −15 п. п.";
+        int delta=m.rules.get(Scenario.Key.ACCURACY)-accuracy(e);
+        if(delta>0) return (side(e)==2 ? "Солнце":"Темнота")+" −"+delta+" п. п.";
         if(e.torch) return "Несёт свет";
         if(side(e)==2) return "Ночное зрение";
         return light(e)==Lighting.SUN ? "Яркое солнце":light(e)==Lighting.DARK ? "Темнота":"Освещено";
@@ -97,7 +99,7 @@ class Battle {
     {
         if(roll(100)>=accuracy(e)) return 0;
         int damage=e.origin.minDamage()+roll(e.origin.maxDamage()-e.origin.minDamage()+1);
-        if(side(e)==2 && e.origin==Guard && (!t.mobile() || e.location.depth==1)) damage+=6;
+        if(side(e)==2 && e.origin==Guard && (!t.mobile() || e.location.depth==1)) damage+=m.rules.get(Scenario.Key.GUARD_BONUS);
         int dealt=Math.max(1,damage-armor(t));
         if(t.protectedUntil>m.tick) dealt=Math.max(1,dealt*2/3);
         t.inflictDamage(dealt);

@@ -43,20 +43,20 @@ class Logistics {
         boolean near=false;
         for(GameEntity t:e.owner.PlayerEntity)
             if(t.building==0 && (t.origin==Keep || t.origin==Shop) && e.distanceTo(t)<=3) near=true;
-        if(!near || e.owner.Wood<25) { m.say("Нужно 25 дерева и рабочий у заставы или мастерской.",4);return; }
-        e.owner.Wood-=25;
+        if(!near || e.owner.Wood<m.rules.get(Scenario.Key.EQUIP)) { m.say("Нужно "+m.rules.get(Scenario.Key.EQUIP)+" дерева и рабочий у заставы или мастерской.",4);return; }
+        e.owner.Wood-=m.rules.get(Scenario.Key.EQUIP);
         e.transport=m.battle.side(e)+1;
     }
 
     void learn()
     {
-        if(!research && m.TheHuman.Gold>=40)
+        if(!research && m.TheHuman.Gold>=m.rules.get(Scenario.Key.RESEARCH))
         {
-            m.TheHuman.Gold-=40;
+            m.TheHuman.Gold-=m.rules.get(Scenario.Key.RESEARCH);
             research=true;
             m.say("Методика золотоискателя изучена.",3);
         }
-        else m.say(research ? "Уже изучено":"Требуется 40 золота.",2);
+        else m.say(research ? "Уже изучено":"Требуется "+m.rules.get(Scenario.Key.RESEARCH)+" золота.",2);
     }
 
     boolean task(Mission.Command cmd,int x,int y,GameEntity at,boolean append)
@@ -89,7 +89,7 @@ class Logistics {
                 reason="Ставьте рядом со стеной.";
         }
         else if(map.depth!=1) reason="Спуститесь в шахту.";
-        else if(cmd==DIG && (map.floor[x][y]!=Map.SOFT || dug>=Rules.DIG_LIMIT || foundation(x,y)))
+        else if(cmd==DIG && (map.floor[x][y]!=Map.SOFT || dug>=m.rules.get(Scenario.Key.DIG_LIMIT) || foundation(x,y)))
             reason="Здесь нельзя рыть. Выберите мягкую породу вне фундамента.";
         else if(cmd==SHORE && map.floor[x][y]!=Map.LOOSE) reason="Выберите неукреплённый проход.";
         else if(cmd==EXIT && !exit(x,y)) reason="Выход возможен на площадке к востоку от завала.";
@@ -121,7 +121,10 @@ class Logistics {
 
     private int cost(Mission.Command cmd)
     {
-        return switch(cmd) { case DIG -> 5; case LAMP,SHORE -> 10; case EXIT -> 20; default -> 0; };
+        return switch(cmd) { case DIG -> m.rules.get(Scenario.Key.DIG_COST);
+            case LAMP -> m.rules.get(Scenario.Key.LAMP_COST);
+            case SHORE -> m.rules.get(Scenario.Key.SHORE_COST);
+            case EXIT -> m.rules.get(Scenario.Key.EXIT_COST); default -> 0; };
     }
 
     private boolean busy(GameEntity w,int x,int y)
@@ -177,7 +180,7 @@ class Logistics {
         }
         if(e.workTime==0)
         {
-            if(busy(e,x,y) || e.owner.Wood<cost(cmd) || cmd==DIG && (map.floor[x][y]!=Map.SOFT || foundation(x,y) || dug>=Rules.DIG_LIMIT) ||
+            if(busy(e,x,y) || e.owner.Wood<cost(cmd) || cmd==DIG && (map.floor[x][y]!=Map.SOFT || foundation(x,y) || dug>=m.rules.get(Scenario.Key.DIG_LIMIT)) ||
                     cmd==SEARCH && tested[map.index(x,y)]!=0 || cmd==LAMP && !map.lampSite(x,y))
             {
                 e.clearAction();
@@ -185,13 +188,16 @@ class Logistics {
                 return true;
             }
             e.owner.Wood-=cost(cmd);
-            e.workTime=switch(cmd) { case INSTALL -> 60;case DIG -> m.battle.side(e)==2 ? 18:36;case SHORE -> e.origin==Sapper ? 6:16;default -> 16; };
+            e.workTime=switch(cmd) { case INSTALL -> m.rules.get(Scenario.Key.INSTALL);
+                case DIG -> m.rules.get(m.battle.side(e)==2 ? Scenario.Key.BURROW:Scenario.Key.DIG);
+                case SHORE -> m.rules.get(e.origin==Sapper ? Scenario.Key.SAPPER:Scenario.Key.SHORE);
+                default -> m.rules.get(Scenario.Key.WORK); };
             e.facing=GameEntity.direction(x-e.x,y-e.y);
         }
         if(--e.workTime>0) return true;
         switch(cmd) {
             case DIG -> {
-                if(map.floor[x][y]==Map.SOFT && !foundation(x,y) && dug<Rules.DIG_LIMIT)
+                if(map.floor[x][y]==Map.SOFT && !foundation(x,y) && dug<m.rules.get(Scenario.Key.DIG_LIMIT))
                 {
                     map.floor[x][y]=Map.LOOSE;
                     ++dug;
