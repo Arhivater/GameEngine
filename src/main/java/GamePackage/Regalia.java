@@ -3,6 +3,7 @@ package GamePackage;
 import java.awt.*;
 import java.awt.image.BufferedImage;
 import static GamePackage.Art.*;
+import static GamePackage.GamePrototype.*;
 
 final class Regalia {
     static void cape(Graphics2D g,double fx,double fy,double wave,int coat)
@@ -24,7 +25,10 @@ final class Regalia {
 
     static BufferedImage face(GameEntity e,int tick)
     {
-        int stage=health(e),look=100+Sprites.look(e);
+        // Unequipped health determines visible wounds, so switching gear
+        // alone cannot add or remove scars or change the breathing cycle.
+        int max=Sprites.faceType(e.origin).HitPointsMax;
+        int stage=Math.clamp(4-(4*e.HitPoints+max-1)/max,0,3),look=100+Sprites.look(e);
         double cycle=(tick+e.id*5)*(.075+.02*stage);
         double breath=Math.sin(cycle),turn=Math.sin(tick*.039+e.id);
         int hit=Math.clamp(e.hurtUntil-tick,0,8);
@@ -41,6 +45,17 @@ final class Regalia {
         poly(shoulders,0x28569f,-22,19,-17,13,-8,9,7,9,17,13,22,19);
         for(int s:new int[]{-1,1})
         {
+            if(e.origin==Worker) {
+                line(shoulders,0xa87345,2,s*8,9,s*13,18);
+                line(shoulders,0xc59459,.7,s*8.6,10,s*13.4,18);
+                continue;
+            }
+            if(e.origin==Militia) {
+                poly(shoulders,0x534840,s*5,12,s*12,9,s*18,13,s*12,17);
+                poly(shoulders,0x829194,s*5,12,s*12,9.5,s*17,13,s*12,15.5);
+                line(shoulders,0xbf9a64,.8,s*6,12,s*12,10);
+                continue;
+            }
             poly(shoulders,s<0 ? 0x959bad:0x435078,s*5,12,s*12,9,s*18,13,s*12,17);
             line(shoulders,s<0 ? 0xffdb93:0xbe8248,.8,s*6,12,s*12,10);
             line(shoulders,0xe9a250,.8,s*12,10,s*17,13);
@@ -55,7 +70,7 @@ final class Regalia {
         h.rotate(turn*.035-.018*stage-hit*.015);
         double fx=.22+turn*.12;
         double blink=Math.max(0,1-Math.abs((tick+e.id)%81-66)/3.);
-        Sprites.head(h,e.origin,fx,.95,Math.min(1,blink+stage*.12+hit*.11),look);
+        Sprites.head(h,e.origin,fx,.95,Math.min(1,blink+stage*.12+hit*.11),look,Sprites.facePreset(e));
         double a=3.4*fx;
         if(stage>=1)
         {
