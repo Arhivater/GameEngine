@@ -122,6 +122,9 @@ class Logistics {
     {
         boolean site=m.layout==null ? x==48 && y==32:x==m.layout.right+4 && y==m.layout.hall;
         if(!site || m.GameMap.solid(x,y) || m.world.gateAt(x,y)!=null) return false;
+        int river=m.layout==null ? Crossing.RIVER:m.layout.mid-1;
+        if(Math.abs(x-river)<=2)
+            for(int bridge:m.layout==null ? Crossing.bridges:m.layout.bridges) if(Math.abs(y-bridge)<=2) return false;
         for(Player pl:new Player[]{m.TheHuman,m.enemy})
             for(GameEntity b:pl.PlayerEntity)
                 if(!b.mobile() && b.location.depth==0 && b.distanceFrom(x,y)<=1) return false;
@@ -149,15 +152,20 @@ class Logistics {
         GameEntity mine=null;
         for(var gate:m.world.gates)
             if(gate.mine!=null && gate.mine.owner==e.owner && gate.mine.id==e.mineId) mine=gate.mine;
-        if(mine==null) return;
-        for(int i=0;i<8;i+=2)
+        if(mine==null || mine.distanceFrom(e.x,e.y)>3 || e.cargo()!=null || carrier==e) return;
+        Map map=e.location;
+        int best=Integer.MAX_VALUE;
+        for(int x=mine.x-2;x<=mine.x+3;x++) for(int y=mine.y-2;y<=mine.y+3;y++)
         {
-            int x=e.x+Map.dx[i],y=e.y+Map.dy[i];
-            if(mine.distanceFrom(x,y)>2) continue;
-            if(e.location.visible(0,x,y) && e.location.wall(x,y) && tested[e.location.index(x,y)]==0 && !busy(e,x,y))
+            if(!map.visible(0,x,y) || !map.wall(x,y) || tested[map.index(x,y)]!=0 || busy(e,x,y)) continue;
+            for(int i=0;i<8;i+=2)
             {
+                int a=x+Map.dx[i],b=y+Map.dy[i];
+                if(!map.visible(0,a,b) || map.wall(a,b)) continue;
+                int distance=Math.abs(a-e.x)+Math.abs(b-e.y);
+                if(distance>=best || distance>0 && !map.passable(e,a,b)) continue;
+                best=distance;
                 e.order=new Mission.Order(SEARCH,x,y,null,1);
-                return;
             }
         }
     }
@@ -165,7 +173,7 @@ class Logistics {
     boolean act(GameEntity e)
     {
         if(!e.worker()) return false;
-        if(e.order==null) automatic(e);
+        if(e.order==null && e.orders.isEmpty()) automatic(e);
         Mission.Order order=e.order;
         if(order==null) return false;
         Mission.Command cmd=order.command();
@@ -194,7 +202,7 @@ class Logistics {
         }
         if(e.workTime==0)
         {
-            if(busy(e,x,y) || e.owner.Wood<cost(cmd) || cmd==DIG && (map.floor[x][y]!=Map.SOFT || foundation(x,y) || dug>=m.rules.get(Scenario.Key.DIG_LIMIT)) ||
+            if(busy(e,x,y) || cmd==EXIT && !exit(x,y) || e.owner.Wood<cost(cmd) || cmd==DIG && (map.floor[x][y]!=Map.SOFT || foundation(x,y) || dug>=m.rules.get(Scenario.Key.DIG_LIMIT)) ||
                     cmd==SEARCH && tested[map.index(x,y)]!=0 || cmd==LAMP && !map.lampSite(x,y))
             {
                 e.clearAction();

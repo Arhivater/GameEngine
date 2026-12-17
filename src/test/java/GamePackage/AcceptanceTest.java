@@ -272,8 +272,70 @@ class AcceptanceTest {
         }
     }
 
+    static void excavation() throws Exception
+    {
+        Mission a=site();
+        Map cave=a.world.cave;
+        a.nextWave=Mission.INTERVAL;
+        a.world.tunnel(7,16,46,16);
+        var w=a.spawn(Worker,cave,a.TheHuman,8,16,0);
+        a.world.switchTo(1);a.select(w);
+        for(int x=8;x<=40;x++) cave.floor[x][15]=Map.SOFT;
+        int wood=a.TheHuman.Wood;
+        for(int i=0;i<32;i++)
+        {
+            a.order(8+i,16,null);run(a,10);
+            a.issue(Mission.Command.DIG,8+i,15,null,false);run(a,42);
+            assert a.logistics.dug==i+1 : i+" "+a.hint;
+        }
+        a=resume(a);a.issue(Mission.Command.DIG,40,15,null,false);
+        assert a.active().order==null && a.TheHuman.Wood==wood-160;
+        assert a.map().floor[40][15]==Map.SOFT && a.map().wall(8,14);
+        a=site();
+        a.world.tunnel(23,39,26,39);
+        a.world.cave.floor[24][38]=Map.SOFT;
+        a.spawn(Tower,a.GameMap,a.TheHuman,24,38,0);
+        a.select(a.spawn(Worker,a.world.cave,a.TheHuman,24,39,0));
+        a.world.switchTo(1);a.world.survey();
+        a.issue(Mission.Command.DIG,24,38,null,false);
+        assert a.active().order==null && a.map().wall(24,38);
+        System.out.println("OK • 32 separate digs, rejected 33rd after reload, bedrock and foundation intact");
+    }
+
+    static void integrated() throws Exception
+    {
+        Mission a=ExpeditionTest.relic(0);
+        var carrier=a.active();
+        a.order(33,38,null);
+        var digger=a.spawn(Worker,a.map(),a.TheHuman,46,34,0);
+        a.select(digger);a.world.survey();
+        a.issue(Mission.Command.DIG,46,33,null,false);
+        var search=a.spawn(Worker,a.map(),a.TheHuman,37,29,0);
+        a.logistics.learn();a.select(search);a.world.survey();
+        a.issue(Mission.Command.SEARCH,38,29,null,false);
+        a.spawn(Guard,a.map(),a.TheHuman,39,38,0);
+        a.spawn(Grunt,a.map(),a.enemy,40,38,0);
+        a.world.switchTo(0);
+        var builder=a.spawn(Worker,a.GameMap,a.TheHuman,26,41,0);
+        a.select(builder);
+        a.add(Grunt,33,42);
+        a.world.survey();
+        boolean placed=false;
+        for(int x=20;x<=35 && !placed;x++) for(int y=34;y<48 && !placed;y++) placed=a.sites.build(Field,x,y,3);
+        assert placed : a.hint;
+        assert a.hire(Archer);
+        run(a,4);
+        assert digger.workTime>0 && search.workTime>0 && carrier==a.logistics.carrier;
+        assert a.sites.reserved()==1 && find(a.TheHuman,Field).building>0;
+        var copy=resume(a);
+        run(a,185);run(copy,185);
+        assert java.util.Arrays.equals(SaveGame.encode(a),SaveGame.encode(copy));
+        assert a.logistics.carrier!=null && a.logistics.altar==null && a.logistics.dug==2;
+        System.out.println("OK • both battles, rotated construction, hire, digging, prospecting and loaded convoy, one save");
+    }
+
     static void check() throws Exception
     {
-        rules();knowledge();traffic();construction();ownership();expansion();growth();escort();
+        rules();knowledge();traffic();construction();ownership();expansion();growth();escort();excavation();integrated();
     }
 }

@@ -525,6 +525,15 @@ class View extends JPanel {
             box(map,0x3c90ffdb,rect.x,rect.y,rect.width,rect.height);
             frame(map,GREEN,rect.x,rect.y,rect.width,rect.height);
         }
+        if(game.targeting==Mission.Command.DIG)
+        {
+            int i=0;
+            for(Point p:game.branch) if(m.map().visible(0,p.x,p.y))
+            {
+                frame(map,GOLD,p.x*TILE+3,p.y*TILE+3,TILE-6,TILE-6);
+                text(map,""+(++i),p.x*TILE+30,p.y*TILE+26,16,PAPER,true,true);
+            }
+        }
         if(game.placing!=null && mouse.y>=TOP && mouse.y<BOTTOM)
             Workshop.preview(map,game,world(mouse));
         map.dispose();

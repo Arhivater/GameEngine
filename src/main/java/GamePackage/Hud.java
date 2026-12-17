@@ -280,6 +280,13 @@ class Hud {
         if(view.game.buildingMenu && view.game.placing==null) hint="Выберите здание   •   Esc  Отмена";
         if(view.game.targeting!=null)
             hint=view.game.targeting.name+"   •   ЛКМ по цели   /   Shift в очередь   /   Esc отмена";
+        if(view.game.targeting==DIG && m.sites.worker()!=null)
+        {
+            int n=view.game.branch.size();
+            int dur=m.rules.get(m.faction==2 ? Scenario.Key.BURROW:Scenario.Key.DIG);
+            hint="Shift+ЛКМ  Ветка   •   "+n+" кл.   "+n*m.rules.get(Scenario.Key.DIG_COST)+" дер.   "+
+                    String.format(java.util.Locale.ROOT,"%.1f",n*dur/20.)+" с работы   •   ЛКМ  Начать   /   Esc  Отменить";
+        }
         if(view.game.placing!=null) hint=view.game.placing.name+"   •   "+keys.key("rotate")+" / "+keys.key("reverse")+"  Поворот     ЛКМ  Стройка     Esc  Отмена";
         GameEntity current=m.active();
         if(current!=null && current.mobile() && view.mouse.x<400 && view.mouse.y>BOTTOM)

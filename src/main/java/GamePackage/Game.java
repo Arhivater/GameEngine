@@ -18,6 +18,36 @@ public class Game extends JFrame {
     static final double ZOOM=1.2;
     static final int WORLD_W=(int)(WIDTH/ZOOM),WORLD_H=(int)((BOTTOM-TOP)/ZOOM);
     Mission.Command targeting;
+    final java.util.List<Point> branch=new java.util.ArrayList<>();
+
+    private void planDig(int x,int y,boolean extend)
+    {
+        Mission m=mission;
+        GameEntity w=m.sites.worker();
+        Point end=new Point(x,y);
+        if(w==null || w.location!=m.world.cave || m.map()!=w.location ||
+                !m.map().visible(0,x,y) || m.map().floor[x][y]!=Map.SOFT)
+        {
+            m.say("Нужен разведанный забой и рабочий внизу.",3);
+            return;
+        }
+        if(!branch.contains(end))
+        {
+            if(branch.size()+m.logistics.dug>=m.rules.get(Scenario.Key.DIG_LIMIT))
+            { m.say("Достигнут предел выработки",3);return; }
+            if(!branch.isEmpty() && branch.getLast().distance(end)>1)
+            { m.say("Продолжите от соседней клетки",3);return; }
+            branch.add(end);
+        }
+        if(extend) return;
+        for(Point p:branch)
+            if(!m.map().visible(0,p.x,p.y) || m.map().floor[p.x][p.y]!=Map.SOFT)
+            { m.say("Проверьте забой заново.",2);branch.clear();return; }
+        w.stop();
+        for(Point p:branch) w.orders.add(new Mission.Order(DIG,p.x,p.y,null,1));
+        branch.clear();
+        targeting=null;
+    }
     boolean append,buildingMenu;
     int angle;
     GamePrototype placing;
@@ -92,7 +122,7 @@ public class Game extends JFrame {
 
     void showScreen(Screen next)
     {
-        screen=next;
+        screen=next;branch.clear();
         notice="";
         targeting=null;
         placing=null; buildingMenu=false;
@@ -158,6 +188,7 @@ public class Game extends JFrame {
         if(screen==PAUSE && controls.is("pause",stroke)) { showScreen(PLAY);return; }
         if(code==KeyEvent.VK_ESCAPE)
         {
+            branch.clear();
             if(screen==PLAY && (targeting!=null || placing!=null || buildingMenu))
             {
                 targeting=null;
@@ -253,7 +284,7 @@ public class Game extends JFrame {
 
     void command(Mission.Command command)
     {
-        targeting=null;
+        targeting=null;branch.clear();
         append=keys.contains(KeyEvent.VK_SHIFT) || view.shift;
         switch(command) {
             case HEAL -> mission.heal();
@@ -269,6 +300,12 @@ public class Game extends JFrame {
 
     void clickGoal(int x, int y, GameEntity at, boolean shift, boolean context)
     {
+        if(targeting==DIG && !context && (shift || !branch.isEmpty()))
+        {
+            planDig(x/TILE,y/TILE,shift);
+            return;
+        }
+        branch.clear();
         Mission.Command command=context ? null:targeting;
         if(context && mission.active()==mission.keep) command=RALLY;
         mission.issue(command,x/TILE,y/TILE,at,shift || !context && append);
