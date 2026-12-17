@@ -47,6 +47,7 @@ class SkirmishTest {
         clashes();
         recovery();
         frontier();
+        TacticsTest.check();
     }
 
     // Only player orders and advancing time, including the loss of the convoy.

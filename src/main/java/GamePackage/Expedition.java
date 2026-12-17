@@ -20,11 +20,16 @@ class Expedition {
         }
         if(m.tick%100==0) economy(m,courier);
         if(m.tick%20==0) defend(m,guard,courier);
-        if(guard!=null && guard.order==null && guard.motion==GameEntity.Motion.IDLE && m.tick>=100)
+        if(guard!=null && guard.motion==GameEntity.Motion.IDLE && m.tick>=100 &&
+                (guard.order==null || m.tick%100==0 && guard.order.command()==ADVANCE))
         {
             var gate=gate(m,guard);
-            if(gate!=null && guard.distanceFrom(gate.x,gate.y)>3)
+            if(gate!=null && guard.distanceFrom(gate.x,gate.y)>3 &&
+                    (guard.tx!=gate.x+1 || guard.ty!=gate.y+1))
+            {
+                guard.stop();
                 move(guard,gate.x+1,gate.y+1,0,ADVANCE);
+            }
         }
         Logistics l=m.logistics;
         if(l.canRecruit(shrine) && m.tick%100==0 && m.GameMap.free(shrine.doorX(),shrine.doorY())
@@ -34,7 +39,7 @@ class Expedition {
             l.elite=m.spawn(Warden,m.GameMap,m.enemy,shrine.doorX(),shrine.doorY(),0);
             move(l.elite,m.layout.east-5,m.layout.row,0,ADVANCE);
         }
-        if(courier==null || shrine==null || m.tick<300 || l.altar==shrine) return;
+        if(courier==null || shrine==null || shrine.building>0 || m.tick<300 || l.altar==shrine) return;
         Map map=courier.location;
         if(l.carrier!=courier && courier.workTime==0)
         {
@@ -106,6 +111,31 @@ class Expedition {
         }
     }
 
+    // Choose only targets the caster can see. Casting uses the same wind-up
+    // and interruption rules as the player's command.
+    static boolean cast(Mission m,GameEntity caster)
+    {
+        if(caster.cooldown>0 || caster.origin!=Warden || caster.owner!=m.enemy) return false;
+        int side=m.battle.side(caster),best=0;
+        GameEntity target=null;
+        for(var e:m.TheHuman.PlayerEntity)
+        {
+            if(!e.mobile() || caster.distanceTo(e)>4 || !m.world.seen(1,e) ||
+                    !caster.location.line(caster.x,caster.y,e.x,e.y)) continue;
+            if(side==0) { target=caster;break; }
+            if(side==1 && (e.origin.air || e.rootUntil>m.tick)) continue;
+            int value=e==m.logistics.carrier ? 5:1;
+            if(side==2)
+                for(var t:m.TheHuman.PlayerEntity)
+                    if(t!=e && t.mobile() && e.distanceTo(t)<=3 && m.world.seen(1,t) &&
+                            e.location.line(e.x,e.y,t.x,t.y)) value++;
+            if(value>best) { best=value;target=e; }
+        }
+        if(target==null) return false;
+        m.battle.prepare(caster,target.x,target.y);
+        return caster.aimX>=0;
+    }
+
     private static int used(Mission m)
     {
         int n=0;
@@ -145,6 +175,14 @@ class Expedition {
             move(unit,a.west,a.row,0,ADVANCE);
             n++;
         }
+        var elite=m.logistics.elite;
+        if(n>0 && elite!=null && elite.owner==m.enemy && elite.location==m.GameMap &&
+                elite.wave==0 && elite.motion!=GameEntity.Motion.HEAL)
+        {
+            elite.stop();
+            elite.wave=m.wave;
+            move(elite,m.layout.west,m.layout.row,0,ADVANCE);
+        }
         if(n==0) m.nextWave=m.tick+400;
         else m.say("Дозор  •  С востока выступил отряд.",4);
     }
@@ -181,6 +219,12 @@ class Expedition {
                 }
         if(guard==null && m.enemy.Wood>=Guard.WoodCost+Shaft.WoodCost)
             recruit(m,Guard,x-3,y,0);
+        if(shrine==null && courier!=null && courier.location==m.GameMap && courier.order==null &&
+                courier!=m.logistics.carrier && courier.distanceFrom(x,y+6)<=4 &&
+                m.sites.build(courier,Shrine,x-2,y+3,0,false)) return;
+        if(shrine==null && miner!=null && miner.location==m.GameMap && miner.cargo()==null &&
+                miner.workTime==0 && (miner.order==null || miner.order.command()==GATHER) &&
+                m.sites.build(miner,Shrine,x-2,y+3,0,false)) return;
         if(miner==null || miner.order!=null || miner.cadre>0) return;
         int[] p=a.deposits[1];
         var deposit=m.sites.deposit(p[0],p[1],1);
@@ -207,7 +251,7 @@ class Expedition {
         {
             for(int r=0;r<4;r++) if(m.sites.build(miner,Shaft,p[0],p[1],r,false)) return;
         }
-        if(shrine==null && m.sites.build(miner,Shrine,x-2,y+3,0,false)) return;
+
         if(shaft!=null && deposit.gold>0) m.sites.assign(miner,shaft);
     }
 
@@ -258,7 +302,8 @@ class Expedition {
                 if(path==null) continue;
                 steps=path.size();
             }
-            int d=steps+m.camp.distanceFrom(g.x,g.y);
+            // Patrol the nearest known crossing to the camp again once the report expires.
+            int d=(e.origin==Guard ? 4:1)*m.camp.distanceFrom(g.x,g.y)+steps;
             if(d<cost) { best=g;cost=d; }
         }
         return best;

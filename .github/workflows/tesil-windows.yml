@@ -124,3 +124,8 @@ jobs:
             & './runtime/bin/java.exe' -ea "-Duser.home=$profileDir" -cp 'tests;game.jar' GamePackage.WindowTest $phase
             if ($LASTEXITCODE) { throw "Window test failed in $phase phase" }
           }
+          $frame = (Resolve-Path '../source/src/test/java/GamePackage/FrameProbe.java').Path
+          javac -encoding UTF-8 -cp game.jar -d tests $frame
+          if ($LASTEXITCODE) { throw 'Frame probe compilation failed' }
+          & './runtime/bin/java.exe' -Xmx512m -ea '-Dtesil.pan=true' "-Duser.home=$profileDir" -cp 'tests;game.jar' GamePackage.FrameProbe
+          if ($LASTEXITCODE) { throw 'Camera and combat probe failed' }

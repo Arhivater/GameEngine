@@ -487,12 +487,18 @@ class Mission {
     void chooseAction(GameEntity e)
     {
         if(e.target!=null && !e.target.alive()) e.clearAction();
+        if(layout!=null && trial && e.origin==Warden && Expedition.cast(this,e)) return;
         if(logistics.act(e) || sites.act(e)) return;
         if(e.wave>0 && keep.alive())
         {
             if(layout!=null && trial && world.seen(1,keep) && e.order!=null && e.order.command==Command.ADVANCE)
                 e.clearAction();
-            if(e.order==null) e.target=keep;
+            if(e.order==null)
+            {
+                if(layout!=null && trial && !world.seen(1,keep))
+                    begin(e,new Order(Command.ADVANCE,layout.west,layout.row,null));
+                else e.target=keep;
+            }
         }
         if(e.tx!=-1 && e.x==e.tx && e.y==e.ty && (e.order==null || e.order.layer==e.location.depth))
         {

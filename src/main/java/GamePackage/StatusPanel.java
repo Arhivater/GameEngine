@@ -118,12 +118,24 @@ final class StatusPanel {
             if(e.aimX>=0 && m.world.visible(e) && m.map().visible(0,e.aimX,e.aimY))
             {
                 int x=e.aimX*60+30,y=e.aimY*60+30;
-                int radius=m.battle.side(e)==2 ? 180:90;
+                int side=m.battle.side(e);
+                int tint=side==2 ? 0xff8458:side==1 ? GREEN:0x84cdff;
+                int range=side==1 ? (e.origin==Warden ? 3:1):Battle.radius(side);
+                boolean vertical=Math.abs(e.x-e.aimX)>=Math.abs(e.y-e.aimY);
+                for(int dx=-range;dx<=range;dx++) for(int dy=-range;dy<=range;dy++)
+                {
+                    if(side==1 ? (vertical ? dx:dy)!=0:Math.round(Math.hypot(dx,dy))>range) continue;
+                    int u=e.aimX+dx,v=e.aimY+dy;
+                    if(!m.map().visible(0,u,v) || m.map().wall(u,v) ||
+                            !m.map().line(e.aimX,e.aimY,u,v) || side!=1 && !m.map().line(e.x,e.y,u,v)) continue;
+                    box(g,0x36000000|tint,u*60+2,v*60+2,56,56);
+                    frame(g,0x99000000|tint,u*60+2,v*60+2,56,56);
+                }
                 g.setStroke(new BasicStroke(3));
-                g.setColor(color(m.battle.side(e)==2 ? 0xff8458:GREEN));
-                g.drawOval(x-radius,y-radius,2*radius,2*radius);
-                g.drawArc(x-radius+6,y-radius+6,2*radius-12,2*radius-12,90,720*(e.duration-e.cadre)/e.duration);
-                text(g,"Подготовка",x,y-24,16,PAPER,true,true);
+                g.setColor(color(tint));
+                g.drawArc(x-24,y-24,48,48,90,720*(e.duration-e.cadre)/e.duration);
+                String name=side==2 ? "Буря":side==1 ? "Корни":"Защита";
+                text(g,name+" • "+((e.cadre-e.duration/2+1)/2)/10.0+" с",x,y-32,16,PAPER,true,true);
             }
     }
 }

@@ -232,6 +232,14 @@ class Workshop {
         }
         if(progress>.78) light(g,0x70ffca60,cx,cy-143,56);
         crystal(g,x,y);
+        if(progress<1)
+        {
+            int left=cx-60,top=cy-185;
+            box(g,INK,left-3,top-3,126,14);
+            box(g,0x44333b,left,top,120,8);
+            box(g,GOLD,left,top,(int)(120*progress),8);
+            text(g,"Подъём тесирита",cx,top-8,15,PAPER,true,true);
+        }
     }
 
     static void memory(Graphics2D g,Mission m)

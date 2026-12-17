@@ -43,6 +43,40 @@ class InputProbe {
      }
      System.out.println("OK • menu, Humans vs Tagrs 128/1627, save/load, combat end fixtures and restart");
  }
+ static void rituals(Game g) {
+     for(int side=0;side<3;side++) {
+         Mission m=AcceptanceTest.site();m.faction=side;
+         var shrine=m.add(Shrine,21,41);
+         var w=MissionTest.find(m.TheHuman,Worker);
+         w.transport=side+1;
+         m.logistics.carrier=w;
+         m.world.survey();m.select(w);
+         g.startMission(m);g.center(shrine);
+         m.order(shrine.x,shrine.y,shrine);
+         for(int i=0;i<180 && w.workTime==0;i++) m.step();
+         assert w.workTime>0;
+         for(int remaining:new int[]{45,15}) {
+             MissionTest.run(m,w.workTime-remaining);
+             assert w.workTime==remaining && !m.logistics.canRecruit(shrine);
+             for(int width:new int[]{1366,1920}) {
+                 int height=width==1366 ? 768:1080;
+                 g.view.setSize(width,height);
+                 var im=new BufferedImage(width,height,BufferedImage.TYPE_INT_RGB);
+                 var out=im.createGraphics();g.view.paint(out);out.dispose();
+                 double scale=Math.min(width/1920.,height/1080.);
+                 int y=(int)Math.round((Game.TOP+(Game.WORLD_H/2-181)*Game.ZOOM)*scale);
+                 int pixels=0;
+                 for(int x=width/2-74;x<width/2+74;x++)
+                     if((im.getRGB(x,y)&0xffffff)==Art.GOLD) pixels++;
+                 int expected=(int)(120*(1-remaining/60.)*scale*Game.ZOOM);
+                 assert Math.abs(expected-pixels)<4 : side+" "+width+" "+pixels+"/"+expected;
+             }
+         }
+         MissionTest.run(m,15);
+         assert m.logistics.canRecruit(shrine);
+     }
+     System.out.println("OK • ritual progress at 25% and 75%, all three factions at 1366 and 1920");
+ }
  static void lighting(Game g) {
      Mission m=AcceptanceTest.site();
      m.tick=3700;m.nextWave=5000;
@@ -99,7 +133,7 @@ class InputProbe {
  new KeyEditor(g);
  assert ok[0] && g.screen==Game.Screen.PAUSE && !g.buildingMenu && m.active().order==order;
  System.out.println("OK aerial sprite, shadow, occupancy, surface lamp, auto-search context click, key search isolation");
- lighting(g);match(g);
+ lighting(g);match(g);rituals(g);
  } finally {g.dispose();}
  });
  }

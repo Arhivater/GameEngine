@@ -180,6 +180,8 @@ class Battle {
         switch(kind) { case 0 -> e.protectedUntil=until; case 1 -> e.rootUntil=until; default -> e.slowUntil=until; }
     }
 
+    static int radius(int side) { return side==2 ? 3:4; }
+
     void applyPower(GameEntity caster)
     {
         int faction=side(caster),team=caster.owner==m.TheHuman ? 0:1;
@@ -195,7 +197,7 @@ class Battle {
         }
         Player affected=faction==0 ? caster.owner:team==0 ? m.enemy:m.TheHuman;
         for(GameEntity e:affected.PlayerEntity)
-            if(e.mobile() && e.location==caster.location && e.distanceFrom(x,y)<=(faction==2 ? 3:4) &&
+            if(e.mobile() && e.location==caster.location && e.distanceFrom(x,y)<=radius(faction) &&
                     caster.location.line(x,y,e.x,e.y) && caster.location.line(caster.x,caster.y,e.x,e.y) &&
                     (e.owner==caster.owner || caster.location.visible(team,e.x,e.y)))
             {
