@@ -522,7 +522,7 @@ class Mission {
         {
             if(command==Command.ADVANCE || command==Command.PATROL)
                 goal=nearest(e,Math.max(3,range));
-            if(e.owner==TheHuman && goal==null && command==Command.ADVANCE && world.seen(0,camp) && e.origin.canHit(Camp) && e.distanceTo(camp)<=range)
+            if(e.owner==TheHuman && goal==null && command==Command.ADVANCE && camp.distanceFrom(e.tx,e.ty)<=2 && world.seen(0,camp) && e.origin.canHit(Camp) && e.distanceTo(camp)<=range)
                 goal=camp;
             if(goal==null)
             {
@@ -543,7 +543,7 @@ class Mission {
                 GameEntity threat=nearest(e,radius);
                 if(threat!=null) goal=threat;
             }
-            if(goal==null && e.owner==TheHuman && camp.alive() && world.seen(0,camp) && e.origin.canHit(Camp) && e.distanceTo(camp)<=range)
+            if(goal==null && e.owner==TheHuman && command==Command.ADVANCE && camp.distanceFrom(e.tx,e.ty)<=2 && camp.alive() && world.seen(0,camp) && e.origin.canHit(Camp) && e.distanceTo(camp)<=range)
                 goal=camp;
             if(e.owner==enemy && logistics.carrier!=null && logistics.carrier.owner==TheHuman &&
                     e.distanceTo(logistics.carrier)<=6 && e.location.visible(1,logistics.carrier.x,logistics.carrier.y))

@@ -24,7 +24,7 @@ class Trials {
         m.spawn(Shrine,m.GameMap,m.enemy,50,36,0);
         GameEntity seeker=m.spawn(Worker,m.GameMap,m.enemy,49,33,0);
         seeker.transport=rival+1;
-        m.enemy.Wood=180;
+        m.enemy.Wood=180; m.enemy.Gold=100;
         m.world.survey();
         m.say("Испытание • "+Rules.factions[faction]+" против "+Rules.factions[rival]+". Найдите тесирит в руинах.",6);
         return m;
@@ -43,14 +43,33 @@ class Trials {
             if(e.origin==Worker) crew=e;
             if(e.origin==Shrine) shrine=e;
         }
-        if(l.canRecruit(shrine) && m.tick%100==0 && m.GameMap.free(shrine.doorX(),shrine.doorY()))
+        if(l.canRecruit(shrine) && m.tick%100==0 && m.GameMap.free(shrine.doorX(),shrine.doorY())
+                && m.enemy.Gold>=Warden.GoldCost && m.enemy.Wood>=Warden.WoodCost)
+        {
+            m.enemy.Gold-=Warden.GoldCost;
+            m.enemy.Wood-=Warden.WoodCost;
             l.elite=m.spawn(Warden,m.GameMap,m.enemy,shrine.doorX(),shrine.doorY(),0);
+        }
         if(crew==null || crew.order!=null || crew.cadre>0 || shrine==null || l.altar!=null) return;
         Map map=crew.location;
+        if(l.carrier!=crew)
+        {
+            if(l.freeRelic() && l.depth==0 && m.GameMap.visible(1,l.relicX,l.relicY))
+            {
+                if(l.depth!=map.depth) Expedition.transit(m,crew);
+                else crew.order=new Mission.Order(CARRY,l.relicX,l.relicY,null,map.depth);
+                return;
+            }
+            if(l.carrier!=null && m.world.seen(1,l.carrier) && l.carrier.location!=map)
+            {
+                Expedition.transit(m,crew);
+                return;
+            }
+        }
         if(l.carrier==crew)
         {
             if(map.depth==0) crew.order=new Mission.Order(INSTALL,shrine.doorX(),shrine.doorY(),shrine,0);
-            else direct(crew,46,31,0);
+            else Expedition.transit(m,crew);
             return;
         }
         if(map.depth==1)

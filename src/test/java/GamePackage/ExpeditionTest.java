@@ -10,7 +10,12 @@ import static GamePackage.MissionTest.*;
 class ExpeditionTest {
     static Mission relic(int side) throws IOException
     {
-        Mission m=Trials.start(side,(side+1)%3);
+        return relic(side,(side+1)%3);
+    }
+
+    static Mission relic(int side,int rival) throws IOException
+    {
+        Mission m=Trials.start(side,rival);
         GameEntity w=find(m.TheHuman,Worker);
         m.select(m.GameMap.GroundLevel[27][42]);
         assert m.sites.build(Shrine,28,43,0);

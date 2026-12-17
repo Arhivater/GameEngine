@@ -31,6 +31,15 @@ class Logistics {
         if(e!=carrier && e!=altar) return;
         Map map=e.location;
         int x=e.mobile() ? e.x:e.doorX(),y=e.mobile() ? e.y:e.doorY();
+        // Preserve the actual drop cell when possible. A blocked door may
+        // only spill into an adjacent, connected square on the same layer.
+        if(!map.free(x,y))
+            for(int i=0;i<8;i++)
+            {
+                int a=x+Map.dx[i],b=y+Map.dy[i];
+                if(map.free(a,b) && map.line(x,y,a,b) && Math.abs(map.altitude[x][y]-map.altitude[a][b])<=1)
+                { x=a;y=b;break; }
+            }
         depth=map.depth;
         relicX=x;relicY=y;
         carrier=altar=null;

@@ -1,6 +1,7 @@
 package GamePackage;
 
 import static GamePackage.GamePrototype.*;
+import static GamePackage.Mission.Command.*;
 import static GamePackage.Scenario.Key.*;
 import static GamePackage.MissionTest.*;
 
@@ -9,13 +10,13 @@ class AcceptanceTest {
     {
         Mission a=new Mission(),b=new Mission();
         b.rules.set(DAY,35).set(DUSK,15).set(NIGHT,30).set(DAWN,20).set(START,2)
-                .set(LIMIT,15).set(LIGHT,3).set(DIG_COST,7).set(DIG,42).set(ACCURACY,87);
+                .set(LIMIT,15).set(LIGHT,3).set(DIG_COST,7).set(Scenario.Key.DIG,42).set(ACCURACY,87);
         assert a.battle.phase()==0 && b.battle.phase()==2 && b.battle.left()==30;
         assert b.sites.cap()==15 && a.sites.cap()==16;
         assert a.hire(Archer) && b.hire(Archer);
         assert a.sites.reserved()==1 && b.sites.reserved()==3;
         b=resume(b);
-        assert b.sites.cap()==15 && b.sites.reserved()==3 && b.rules.get(DIG_COST)==7 && b.rules.get(DIG)==42;
+        assert b.sites.cap()==15 && b.sites.reserved()==3 && b.rules.get(DIG_COST)==7 && b.rules.get(Scenario.Key.DIG)==42;
         assert b.battle.accuracy(find(b.TheHuman,Guard))==87;
         run(b,800);
         assert b.battle.phase()==3 && b.battle.left()==10 && b.battle.daylight()==.5;
@@ -217,8 +218,62 @@ class AcceptanceTest {
         System.out.println("OK • delivered gold before raid (no caches) one vs two mines "+java.util.Arrays.toString(income));
     }
 
+    // No unit creation, damage injection, teleportation or free gear.
+    // The enemy escorts the captured stone home. Retake it from their ruins.
+    static void escort() throws Exception
+    {
+        for(int side=0;side<3;side++) for(int opponent=0;opponent<3;opponent++)
+        {
+            if(side==opponent) continue;
+            Mission m=ExpeditionTest.relic(side,opponent);
+            var original=m.logistics.carrier;
+            var shrine=find(m.TheHuman,Shrine);
+            m.order(33,38,null);
+            m.world.switchTo(0);
+            var reserve=m.TheHuman.PlayerEntity.stream().filter(e->e.origin==Worker && e!=original)
+                    .findFirst().orElseThrow();
+            m.select(reserve);m.order(32,43,null);
+            assert m.hire(Archer) && m.hire(Guard) && m.hire(Archer) && m.hire(Archer);
+            run(m,180);
+            m.select(reserve);m.logistics.equip(reserve);
+            assert reserve.transport==side+1;
+            m.select(original);m.order(46,41,null);
+            m.selectArmy(false);m.issue(MOVE,38,41,null,false);
+            run(m,180);
+            m.selectArmy(false);m.issue(HOLD,0,0,null,false);
+            run(m,110);
+            assert !original.alive() : side+" vs "+opponent;
+            m.selectArmy(false);m.issue(ADVANCE,48,38,null,false);
+            boolean stolen=false;
+            for(int j=0;j<15;j++)
+            {
+                run(m,45);
+                if(j==3 || j==6 || j==8) m.heal();
+                if(m.logistics.carrier!=null && m.logistics.carrier.owner==m.enemy) stolen=true;
+            }
+            var target=m.logistics.altar;
+            assert stolen && target!=null && target.owner==m.enemy && m.world.visible(target) : side+" vs "+opponent;
+            m.selectArmy(false);m.order(target.x,target.y,target);
+            for(int j=0;j<10 && target.alive();j++) run(m,45);
+            assert m.logistics.freeRelic() : side+" vs "+opponent+" hp "+target.HitPoints;
+            m.select(reserve);
+            m.order(m.logistics.relicX,m.logistics.relicY,null);
+            for(int j=0;j<15 && m.logistics.carrier==null;j++) run(m,40);
+            assert m.logistics.carrier==reserve : side+" vs "+opponent+" "+m.hint;
+            m.order(shrine.x,shrine.y,shrine);
+            m.selectArmy(false);m.issue(ADVANCE,33,41,null,false);
+            for(int j=0;j<15 && m.logistics.altar==null;j++) run(m,40);
+            assert m.logistics.altar==shrine : side+" vs "+opponent;
+            m.select(shrine);
+            assert m.hire(Warden) : side+" vs "+opponent+" "+m.hint;
+            run(m,140);
+            assert m.logistics.elite!=null && m.logistics.elite.owner==m.TheHuman;
+            System.out.println("OK • authored convoy "+side+" vs "+opponent+" lost, taken by AI, recovered, installed, elite "+m.tick);
+        }
+    }
+
     static void check() throws Exception
     {
-        rules();knowledge();traffic();construction();ownership();expansion();growth();
+        rules();knowledge();traffic();construction();ownership();expansion();growth();escort();
     }
 }

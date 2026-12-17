@@ -139,7 +139,7 @@ class Expedition {
         return best;
     }
 
-    private static void transit(Mission m,GameEntity e)
+    static void transit(Mission m,GameEntity e)
     {
         var g=gate(m,e);
         if(g!=null) move(e,g.x,g.y,1-e.location.depth,MOVE);
