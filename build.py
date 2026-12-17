@@ -39,10 +39,14 @@ def build(tmp):
         add(jar, "META-INF/MANIFEST.MF", b"Manifest-Version: 1.0\r\nMain-Class: GamePackage.Game\r\n\r\n")
         for path in sorted(classes.rglob("*.class")):
             add(jar, path.relative_to(classes).as_posix(), path.read_bytes())
+        resources = ROOT / "src/main/resources"
+        for path in sorted(resources.rglob("*")):
+            if path.is_file():
+                add(jar, path.relative_to(resources).as_posix(), path.read_bytes())
     tests = tmp / "tests"
     compile_java(tests, "src/test/java", BUILD / "game.jar")
     cp = os.pathsep.join(map(str, (tests, BUILD / "game.jar")))
-    for name in ("MissionTest", "TechnologyTest", "ElevationTest", "ContactSheet"):
+    for name in ("MissionTest", "TechnologyTest", "ElevationTest", "TerrainCoreTest", "ContactSheet"):
         run("java", "-Xmx512m", "-ea", "-Djava.awt.headless=true", "-cp", cp, "GamePackage." + name)
     if args.ui:
         for probe in ("MinimapProbe","InputProbe","EditorProbe"):

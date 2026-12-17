@@ -21,13 +21,19 @@ final class Skirmish {
     // The twin terraces and the southern causeway are authored independently
     // of the procedural graph. The original campaign is never resized.
     final boolean authored, terraced;
+    final TerrainLayout terrainData;
     Skirmish() {
         this(false);
     }
 
     Skirmish(boolean terraced) {
+        this(terraced, terraced ? TerrainLayout.terraces() : null);
+    }
+
+    Skirmish(boolean terraced, TerrainLayout terrainData) {
         authored = true;
         this.terraced = terraced;
+        this.terrainData = terrainData;
         size=112; seed=0; mid=56; row=57; west=37; east=75;
         left=44;right=68;landing=53;hall=46;ruins=39;turn=49;
         southX=62;southY=76;ford=50;
@@ -76,10 +82,14 @@ final class Skirmish {
         return m;
     }
 
-    Skirmish(int size,int seed)
-    {
+    Skirmish(int size, int seed) {
+        this(size, seed, null);
+    }
+
+    Skirmish(int size, int seed, TerrainLayout terrainData) {
         authored=false;
         terraced=false;
+        this.terrainData=terrainData;
         if(size!=112 && size!=128) throw new IllegalArgumentException("Размер стычки");
         this.size=size;
         this.seed=seed;
@@ -212,7 +222,7 @@ final class Skirmish {
         world.cameraX[1]=left*60+30-Game.WORLD_W/2;
         world.cameraY[1]=landing*60+30-Game.WORLD_H/2;
         world.lastX=west;world.lastY=row;
-        if(terraced) Elevation.build(s);
+        Elevation.attach(s,terrainData);
     }
 
     void populate(Mission m,int side,int opponent)
@@ -245,7 +255,8 @@ final class Skirmish {
             {
                 int x=a+r.nextInt(9)-4,y=b+r.nextInt(9)-4;
                 if(Math.abs(x-mid)<=2 || x<2 || x>=size-2 || y<2 || y>=size-3) continue;
-                if(clear[x][y] || clear[x][y+t.height-1]) continue;
+                if(clear[x][y] || clear[x][y+t.height-1] || m.GameMap.elevation!=null &&
+                        (m.GameMap.elevation.slope(x,y) || m.GameMap.elevation.slope(x,y+t.height-1))) continue;
                 if(m.GameMap.free(x,y) && m.GameMap.free(x,y+t.height-1)) m.add(t,x,y);
             }
         }
@@ -287,6 +298,18 @@ final class Skirmish {
             for(int x=0;x<size;x++) c.floor[x]=rock[x];
             s.validating=c.validating=false;
         }
+    }
+
+    static Mission withTerrain(int size, int seed, int side, int opponent, TerrainLayout terrain) {
+        if (size == 80) return Trials.start(side, opponent, terrain);
+        Skirmish layout = size < 0 ? new Skirmish(size == -113, terrain) : new Skirmish(size, seed, terrain);
+        Mission m = new Mission(layout);
+        layout.populate(m, side, opponent);
+        if (!layout.routes(m)) throw new IllegalArgumentException("Рельеф перекрыл один из обязательных маршрутов.");
+        m.world.survey();
+        m.sites.step();
+        m.say("Рельеф применён. Проверьте пеший путь и объезд для тележек.", 6);
+        return m;
     }
 
     static Mission start(int size,int seed,int side,int opponent)

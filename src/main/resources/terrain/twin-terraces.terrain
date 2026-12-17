@@ -1,0 +1,8 @@
+TESIL-TERRAIN 1
+area 39 61 54 74 0
+area 45 63 52 70 1
+area 47 65 51 68 2
+ramp west-foot-1 44 66 E 1 foot
+ramp west-foot-2 46 66 E 1 foot
+ramp south-haul-1 49 71 N 2 cargo
+ramp south-haul-2 49 69 N 2 cargo

@@ -21,10 +21,20 @@ class Mission {
     int vaultY() { return layout==null ? 30:layout.ruins; }
     Mission restart()
     {
+        if(terrain()!=null && (layout==null || !layout.terraced || terrain()!=TerrainLayout.terraces()))
+        {
+            if(layout==null) return trial ? Trials.start(faction,rival,terrain()):new Mission(true,terrain());
+            int size=layout.authored ? layout.terraced ? -113:-112:layout.size;
+            return Skirmish.withTerrain(size,layout.seed,faction,rival,terrain());
+        }
         if(layout!=null && layout.authored) return Skirmish.terraces(faction,rival,layout.terraced);
         if(layout!=null) return Skirmish.start(layout.size,layout.seed,faction,rival);
         return trial ? Trials.start(faction,rival):new Mission();
     }
+    TerrainLayout terrain() {
+        return GameMap.elevation == null ? null : GameMap.elevation.layout;
+    }
+
     final Frontier world;
     final Sites sites;
     final Logistics logistics;
@@ -58,14 +68,18 @@ class Mission {
         this(true);
     }
 
-    Mission(boolean populate)
-    {
+    Mission(boolean populate) {
+        this(populate, null);
+    }
+
+    Mission(boolean populate, TerrainLayout terrain) {
         layout=null;
         GameMap=new Map(Crossing.WIDTH,Crossing.HEIGHT);
         Crossing.river(GameMap);
         world=new Frontier(this);
         sites=new Sites(this);
         logistics=new Logistics(this);
+        Elevation.attach(GameMap,terrain);
         if(populate) { Crossing.populate(this); world.survey(); sites.step(); }
     }
 

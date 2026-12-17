@@ -9,8 +9,8 @@ import java.util.zip.CRC32;
 import static GamePackage.GamePrototype.*;
 
 class SaveGame {
-    static final int MAGIC=0x54455349, VERSION=8;
-    final Path directory,slot,legacy,previous,v3,v5,v6,v7;
+    static final int MAGIC=0x54455349, VERSION=9;
+    final Path directory,slot,legacy,previous,v3,v5,v6,v7,v8;
 
     SaveGame(Path directory)
     {
@@ -20,7 +20,8 @@ class SaveGame {
         v5=directory.resolve("crossing-v5.sav");
         v6=directory.resolve("crossing-v6.sav");
         v7=directory.resolve("crossing-v7.sav");
-        slot=directory.resolve("crossing-v8.sav");
+        v8=directory.resolve("crossing-v8.sav");
+        slot=directory.resolve("crossing-v9.sav");
         legacy=directory.resolve("mission.sav");
     }
 
@@ -43,7 +44,7 @@ class SaveGame {
 
     boolean legacyOnly()
     {
-        return !Files.exists(slot) && !Files.exists(v7) && !Files.exists(v6) && !Files.exists(v5) && !Files.exists(previous) && !Files.exists(v3) && (Files.exists(legacy) || Files.exists(directory.resolve("crossing-v2.sav")));
+        return !Files.exists(slot) && !Files.exists(v8) && !Files.exists(v7) && !Files.exists(v6) && !Files.exists(v5) && !Files.exists(previous) && !Files.exists(v3) && (Files.exists(legacy) || Files.exists(directory.resolve("crossing-v2.sav")));
     }
 
     boolean fullScreen()
@@ -79,8 +80,10 @@ class SaveGame {
         try(DataOutputStream out=new DataOutputStream(data))
         {
             for(int n:new int[]{MAGIC,VERSION,Rules.GEOMETRY,
-                    m.layout==null ? 0:m.layout.authored ? m.layout.terraced ? 3:2:Skirmish.GENERATION,m.layout==null ? 0:m.layout.seed,m.nextId,m.GameMap.width,m.GameMap.height,
-                    m.rallyX,m.rallyY,m.supplies,m.tick,m.wave,m.nextWave,m.training,m.delivered,
+                    m.layout==null ? 0:m.layout.authored ? m.layout.terraced ? 3:2:Skirmish.GENERATION,m.layout==null ? 0:m.layout.seed,m.nextId,m.GameMap.width,m.GameMap.height})
+                out.writeInt(n);
+            out.writeUTF(m.terrain()==null ? "":m.terrain().source());
+            for(int n:new int[]{m.rallyX,m.rallyY,m.supplies,m.tick,m.wave,m.nextWave,m.training,m.delivered,
                     m.recruited,m.stage,m.cameraX,m.cameraY,m.TheHuman.Gold,m.TheHuman.Wood})
                 out.writeInt(n);
             Frontier f=m.world;
@@ -194,7 +197,7 @@ class SaveGame {
 
     Mission load() throws IOException
     {
-        Path source=Files.exists(slot) ? slot:Files.exists(v7) ? v7:Files.exists(v6) ? v6:Files.exists(v5) ? v5:Files.exists(previous) ? previous:v3;
+        Path source=Files.exists(slot) ? slot:Files.exists(v8) ? v8:Files.exists(v7) ? v7:Files.exists(v6) ? v6:Files.exists(v5) ? v5:Files.exists(previous) ? previous:v3;
         if(Files.size(source)>2000000) throw new IOException();
         return decode(Files.readAllBytes(source));
     }
@@ -218,7 +221,10 @@ class SaveGame {
             int seed=version==3 ? 0:in.readInt();
             int nextId=in.readInt(),width=in.readInt(),height=in.readInt();
             if(width!=height || generator>=2 && width!=112 || generator==0 && width!=Crossing.WIDTH) throw new IOException();
-            Mission m=generator==0 ? new Mission(false):new Mission(generator>=2 ? new Skirmish(generator==3):new Skirmish(width,seed));
+            String source=version>=9 ? in.readUTF():"";
+            TerrainLayout terrain=source.isEmpty() ? generator==3 ? TerrainLayout.terraces():null:TerrainLayout.parse(source);
+            Mission m=generator==0 ? new Mission(false,terrain):
+                    new Mission(generator>=2 ? new Skirmish(generator==3,terrain):new Skirmish(width,seed,terrain));
             m.rallyX=read(in,0,width-1);
             m.rallyY=read(in,0,height-1);
             m.supplies=read(in,0,(1<<m.caches().length)-1);

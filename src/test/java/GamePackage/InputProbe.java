@@ -18,6 +18,12 @@ class InputProbe {
      paint(g);
      g.view.buttons.stream().filter(b->b.bounds().contains(x,y)).findFirst().orElseThrow().action().run();
  }
+ static void automaticTerrain(Game g) {
+     g.menu();button(g,930,640);button(g,255,167);button(g,955,261);button(g,900,352);
+     assert g.mission.GameMap.width==80 && g.mission.terrain()==TerrainLayout.AUTO;
+     g.view.autoTerrain=false;
+     System.out.println("OK • automatic ramps launch on the original map from the faction menu");
+ }
  static void elevation(Game g) {
      g.menu();button(g,930,640);button(g,635,167);button(g,900,352);
      assert g.mission.layout.terraced && g.mission.GameMap.elevation!=null;
@@ -143,7 +149,7 @@ class InputProbe {
  new KeyEditor(g);
  assert ok[0] && g.screen==Game.Screen.PAUSE && !g.buildingMenu && m.active().order==order;
  System.out.println("OK aerial sprite, shadow, occupancy, surface lamp, auto-search context click, key search isolation");
- lighting(g);match(g);elevation(g);rituals(g);KingdomTest.projection(g);
+ lighting(g);match(g);elevation(g);automaticTerrain(g);rituals(g);KingdomTest.projection(g);
  } finally {g.dispose();}
  });
  }

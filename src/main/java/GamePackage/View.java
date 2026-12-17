@@ -36,6 +36,37 @@ class View extends JPanel {
         game.keys.clear();
     }
 
+    boolean autoTerrain;
+    private TerrainLayout customTerrain;
+
+    private void chooseTerrain() {
+        var chooser = new javax.swing.JFileChooser();
+        chooser.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("Рельеф Тесилисета", "terrain"));
+        if (chooser.showOpenDialog(this) != javax.swing.JFileChooser.APPROVE_OPTION) return;
+        try (var in = java.nio.file.Files.newInputStream(chooser.getSelectedFile().toPath())) {
+            byte[] data = in.readNBytes(TerrainLayout.TEXT_LIMIT + 1);
+            if (data.length > TerrainLayout.TEXT_LIMIT) throw new IllegalArgumentException("Слишком большой файл рельефа.");
+            customTerrain = TerrainLayout.parse(new String(data, java.nio.charset.StandardCharsets.UTF_8));
+            autoTerrain = false;
+            game.notice = "Свой рельеф выбран. Проверьте карту и выберите фракцию.";
+        } catch (java.io.IOException | IllegalArgumentException ex) {
+            game.notice = ex instanceof IllegalArgumentException ? ex.getMessage() : "Не удалось открыть файл рельефа.";
+        }
+    }
+
+    private void startTrial(int player, int rival) {
+        try {
+            TerrainLayout terrain = customTerrain != null ? customTerrain : autoTerrain ? TerrainLayout.AUTO : null;
+            Mission next = terrain != null ? Skirmish.withTerrain(matchSize, matchSeed, player, rival, terrain)
+                    : matchSize == 80 ? Trials.start(player, rival)
+                    : matchSize < 0 ? Skirmish.terraces(player, rival, matchSize == -113)
+                    : Skirmish.start(matchSize, matchSeed, player, rival);
+            game.startMission(next);
+        } catch (IllegalArgumentException ex) {
+            game.notice = ex.getMessage();
+        }
+    }
+
     private void trials(Graphics2D g)
     {
         panel(g,145,35,990,650);
@@ -63,7 +94,11 @@ class View extends JPanel {
             });
             label(g,"Щёлкните по коду для ввода",747,243,16,MUTE);
         }
-        line(g,0x765435,1,190,281,1089,281);
+        button(g,autoTerrain ? "Автопроходы: вкл." : "Автопроходы: выкл.",856,249,210,29,autoTerrain,
+                ()->{autoTerrain=!autoTerrain;customTerrain=null;game.notice="";});
+        button(g,customTerrain!=null ? "Сбросить рельеф" : "Рельеф из файла",190,249,210,29,customTerrain!=null,
+                ()->{if(customTerrain!=null){customTerrain=null;game.notice="";}else chooseTerrain();});
+        line(g,0x765435,1,190,285,1089,285);
         label(g,"Ваша сторона",192,314,17,GOLD);
         label(g,"Выберите соперника",525,314,17,GOLD);
         for(int side=0;side<3;side++)
@@ -78,8 +113,7 @@ class View extends JPanel {
             {
                 int rival=(side+j)%3;
                 button(g,"Против "+new String[]{"людей","лесных велиров","тагров"}[rival],525+290*(j-1),y+3,273,54,false,
-                        ()->game.startMission(matchSize==80 ? Trials.start(player,rival):
-                                matchSize<0 ? Skirmish.terraces(player,rival,matchSize==-113):Skirmish.start(matchSize,matchSeed,player,rival)));
+                        ()->startTrial(player,rival));
             }
         }
         text(g,game.notice.isEmpty() ? "Сохраните свою заставу и разрушьте лагерь за рекой. Тесирит даст доступ к элите.":game.notice,

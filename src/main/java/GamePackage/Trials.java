@@ -6,9 +6,12 @@ import static GamePackage.Mission.Command.*;
 // Authored training grounds. The three openings use the same contested
 // bridges and galleries so that match-ups can be swapped without moving them.
 class Trials {
-    static Mission start(int faction,int rival)
-    {
-        Mission m=new Mission();
+    static Mission start(int faction, int rival) {
+        return start(faction, rival, null);
+    }
+
+    static Mission start(int faction, int rival, TerrainLayout terrain) {
+        Mission m=new Mission(true,terrain);
         m.trial=true; m.faction=faction; m.rival=rival;
         m.TheHuman.Gold=350; m.TheHuman.Wood=420;
         for(GameEntity e:new java.util.ArrayList<>(m.TheHuman.PlayerEntity))
