@@ -28,6 +28,7 @@ class Mission {
     final Frontier world;
     final Sites sites;
     final Logistics logistics;
+    final Technology technology=new Technology(this);
     int faction,rival=2;
     boolean trial;
     String name(GamePrototype t) { return Trials.name(t,faction); }
@@ -124,6 +125,7 @@ class Mission {
         ++tick;
         aftermath.step(this);
         battle.step();
+        technology.step();
         effects.removeIf(e -> e.end<=tick);
         if(wave>0 && tick==nextWave-15*SECOND)
             say("Дозор  •  Ещё один отряд подойдёт через 15 секунд.",5);

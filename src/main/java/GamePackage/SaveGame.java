@@ -9,8 +9,8 @@ import java.util.zip.CRC32;
 import static GamePackage.GamePrototype.*;
 
 class SaveGame {
-    static final int MAGIC=0x54455349, VERSION=6;
-    final Path directory,slot,legacy,previous,v3,v5;
+    static final int MAGIC=0x54455349, VERSION=7;
+    final Path directory,slot,legacy,previous,v3,v5,v6;
 
     SaveGame(Path directory)
     {
@@ -18,7 +18,8 @@ class SaveGame {
         v3=directory.resolve("crossing-v3.sav");
         previous=directory.resolve("crossing-v4.sav");
         v5=directory.resolve("crossing-v5.sav");
-        slot=directory.resolve("crossing-v6.sav");
+        v6=directory.resolve("crossing-v6.sav");
+        slot=directory.resolve("crossing-v7.sav");
         legacy=directory.resolve("mission.sav");
     }
 
@@ -41,7 +42,7 @@ class SaveGame {
 
     boolean legacyOnly()
     {
-        return !Files.exists(slot) && !Files.exists(v5) && !Files.exists(previous) && !Files.exists(v3) && (Files.exists(legacy) || Files.exists(directory.resolve("crossing-v2.sav")));
+        return !Files.exists(slot) && !Files.exists(v6) && !Files.exists(v5) && !Files.exists(previous) && !Files.exists(v3) && (Files.exists(legacy) || Files.exists(directory.resolve("crossing-v2.sav")));
     }
 
     boolean fullScreen()
@@ -158,6 +159,7 @@ class SaveGame {
             for(Map map:new Map[]{m.GameMap,f.cave}) for(short cell:map.silhouettes) out.writeShort(cell);
             for(Map map:new Map[]{m.GameMap,f.cave}) for(int until:map.traces) out.writeInt(until);
             m.aftermath.write(out);
+            m.technology.write(out,all);
             out.writeLong(checksum(data.toByteArray(),data.size()));
         }
         return data.toByteArray();
@@ -191,7 +193,7 @@ class SaveGame {
 
     Mission load() throws IOException
     {
-        Path source=Files.exists(slot) ? slot:Files.exists(v5) ? v5:Files.exists(previous) ? previous:v3;
+        Path source=Files.exists(slot) ? slot:Files.exists(v6) ? v6:Files.exists(v5) ? v5:Files.exists(previous) ? previous:v3;
         if(Files.size(source)>2000000) throw new IOException();
         return decode(Files.readAllBytes(source));
     }
@@ -338,7 +340,7 @@ class SaveGame {
                 else p.unit.orders.add(order);
             }
             for(int i=0;i<queued;i++) m.producers.add(all.get(read(in,0,count-1)));
-            m.logistics.read(in,all);
+            m.logistics.read(in,all,version);
             f.gates.clear();
             int gates=read(in,0,100);
             while(gates-->0)
@@ -374,6 +376,7 @@ class SaveGame {
             }
             else m.rules=new Scenario();
             if(version>=6) m.aftermath.read(in,m);
+            if(version>=7) m.technology.read(in,all);
             if(in.available()!=8 || in.readLong()!=checksum(bytes,bytes.length-8)) throw new IOException();
             f.survey();
             return m;

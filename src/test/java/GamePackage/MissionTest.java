@@ -96,7 +96,10 @@ public class MissionTest {
         var w=test.active();assert w.location==test.map();w.stop();
         test.issue(SEARCH,25,37,null,false);
         assert w.order==null;
-        test.logistics.learn();
+        assert test.technology.start(test.TheHuman,test.keep,Technology.Tech.PROSPECTING) : test.hint;
+        test.issue(SEARCH,25,37,null,false);
+        assert w.order==null;
+        run(test,Technology.Tech.PROSPECTING.duration);
         test.issue(SEARCH,25,37,null,false);
         run(test,10);test=resume(test);run(test,30);
         assert test.logistics.tested[test.map().index(25,37)]==3;

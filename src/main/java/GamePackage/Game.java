@@ -305,8 +305,11 @@ public class Game extends JFrame {
             case TORCH -> mission.battle.torch();
             case POWER -> { if(mission.faction==0) mission.battle.power(); else targeting=command; }
             case EQUIP -> mission.logistics.equip(mission.sites.worker());
-            case LEARN -> mission.logistics.learn();
-            case AUTO -> { GameEntity e=mission.sites.worker(); if(e!=null) e.auto=!e.auto; }
+            case LEARN -> mission.technology.start(mission.TheHuman,mission.active(),Technology.Tech.PROSPECTING);
+            case AUTO -> {
+                GameEntity e=mission.sites.worker();
+                if(e!=null && mission.technology.allows(e.owner,SEARCH)) e.auto=!e.auto;
+            }
             case STOP,HOLD,RETURN -> mission.issue(command,mission.keep.x,mission.keep.y,mission.keep,append);
             default -> targeting=command;
         }

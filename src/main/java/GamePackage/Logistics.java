@@ -9,7 +9,6 @@ class Logistics {
     final Mission m;
     int relicX=40,relicY=30,depth=1,dug;
     GameEntity carrier,altar,elite;
-    boolean research;
     final byte[] tested;
     Logistics(Mission m)
     {
@@ -57,17 +56,6 @@ class Logistics {
         e.transport=m.battle.side(e)+1;
     }
 
-    void learn()
-    {
-        if(!research && m.TheHuman.Gold>=m.rules.get(Scenario.Key.RESEARCH))
-        {
-            m.TheHuman.Gold-=m.rules.get(Scenario.Key.RESEARCH);
-            research=true;
-            m.say("Методика золотоискателя изучена.",3);
-        }
-        else m.say(research ? "Уже изучено":"Требуется "+m.rules.get(Scenario.Key.RESEARCH)+" золота.",2);
-    }
-
     boolean task(Mission.Command cmd,int x,int y,GameEntity at,boolean append)
     {
         GameEntity w=m.sites.worker();
@@ -102,7 +90,7 @@ class Logistics {
             reason="Здесь нельзя рыть. Выберите мягкую породу вне фундамента.";
         else if(cmd==SHORE && map.floor[x][y]!=Map.LOOSE) reason="Выберите неукреплённый проход.";
         else if(cmd==EXIT && !exit(x,y)) reason="Выход возможен на площадке к востоку от завала.";
-        else if(cmd==SEARCH && (!research || !map.wall(x,y) || tested[map.index(x,y)]!=0))
+        else if(cmd==SEARCH && (!m.technology.allows(w.owner,SEARCH) || !map.wall(x,y) || tested[map.index(x,y)]!=0))
             reason="Нужны методика и необследованная стена.";
         if(reason!=null) { m.say(reason,3);return true; }
         Mission.Order order=new Mission.Order(cmd,x,y,cmd==INSTALL ? at:null,map.depth);
@@ -148,7 +136,7 @@ class Logistics {
 
     private void automatic(GameEntity e)
     {
-        if(e.owner!=m.TheHuman || !research || !e.auto || e.location.depth!=1 || !e.orders.isEmpty()) return;
+        if(e.owner!=m.TheHuman || !m.technology.allows(e.owner,SEARCH) || !e.auto || e.location.depth!=1 || !e.orders.isEmpty()) return;
         GameEntity mine=null;
         for(var gate:m.world.gates)
             if(gate.mine!=null && gate.mine.owner==e.owner && gate.mine.id==e.mineId) mine=gate.mine;
@@ -178,6 +166,11 @@ class Logistics {
         if(order==null) return false;
         Mission.Command cmd=order.command();
         if(cmd!=DIG && cmd!=SEARCH && cmd!=CARRY && cmd!=INSTALL && cmd!=EXIT && cmd!=LAMP && cmd!=SHORE) return false;
+        if(cmd==SEARCH && !m.technology.allows(e.owner,SEARCH))
+        {
+            e.clearAction();
+            return true;
+        }
         int x=order.x(),y=order.y();
         if(m.world.travel(e,order.layer(),x,y,null)) return true;
         Map map=e.location;
@@ -270,11 +263,10 @@ class Logistics {
     {
         for(int n:new int[]{m.faction,relicX,relicY,depth,dug,all.indexOf(carrier),all.indexOf(altar),all.indexOf(elite)}) out.writeInt(n);
         out.writeBoolean(m.trial);out.writeInt(m.rival);
-        out.writeBoolean(research);
         out.write(tested);
     }
 
-    void read(DataInputStream in,List<GameEntity> all) throws IOException
+    void read(DataInputStream in,List<GameEntity> all,int version) throws IOException
     {
         m.faction=in.readInt();relicX=in.readInt();relicY=in.readInt();depth=in.readInt();dug=in.readInt();
         int a=in.readInt(),b=in.readInt(),c=in.readInt();
@@ -282,7 +274,7 @@ class Logistics {
         if(b>=0) altar=all.get(b);
         if(c>=0) elite=all.get(c);
         m.trial=in.readBoolean();m.rival=in.readInt();
-        research=in.readBoolean();
+        if(version<7) m.technology.restoreLegacyProspecting(in.readBoolean());
         in.readFully(tested);
     }
 }

@@ -47,7 +47,15 @@ class Hud {
                     }
                     GamePrototype extra=Trials.specialist(m.faction);
                     slots.add(new Slot(2+3,'E',extra.name,extra.GoldCost+" зол. "+extra.WoodCost+" дер.","",null,extra));
-                    if(e.origin!=Barracks) slots.add(new Slot(4,'J',"Методика",m.rules.get(Scenario.Key.RESEARCH)+" зол.",m.logistics.research ? "Изучено":"",LEARN,null));
+                    if(e.origin==Keep)
+                    {
+                        var tech=Technology.Tech.PROSPECTING;
+                        int remaining=m.technology.remaining(m.TheHuman,tech);
+                        String detail=m.technology.goldCost(tech)+" зол.  •  "+Mission.seconds(tech.duration)+" с";
+                        String reason=remaining>0 ? "Осталось "+Mission.seconds(remaining)+" с":
+                                m.technology.blocked(m.TheHuman,e,tech);
+                        slots.add(new Slot(4,'J',"Методика",detail,reason,LEARN,null));
+                    }
                     slots.add(new Slot(3,'T',"Точка сбора","ПКМ по земле","",RALLY,null));
                 }
                 case SHRINE -> {
@@ -67,10 +75,10 @@ class Hud {
             slots.add(new Slot(1,'J',"Рыть",m.rules.get(Scenario.Key.DIG_COST)+" дер.", "",DIG,null));
             slots.add(new Slot(2,'I',"Укрепить",m.rules.get(Scenario.Key.SHORE_COST)+" дер.","",SHORE,null));
             slots.add(new Slot(3,'X',"Стоп","Сброс очереди","",STOP,null));
-            slots.add(new Slot(4,'N',"Искать золото","ПКМ • авто",m.logistics.research ? "":"Нужна методика",SEARCH,null));
+            slots.add(new Slot(4,'N',"Искать золото","ПКМ • авто",m.technology.allows(e.owner,SEARCH) ? "":"Нужна методика",SEARCH,null));
             slots.add(new Slot(5,'O',m.faction==1 ? "Солнцесвет":"Светильник",m.rules.get(Scenario.Key.LAMP_COST)+" дер.",m.faction==2 ? "Ночное зрение":"",LAMP,null));
             slots.add(new Slot(6,'U',"Выход",m.rules.get(Scenario.Key.EXIT_COST)+" дер.","",EXIT,null));
-            slots.add(new Slot(7,'Y',"Автопоиск",e.auto ? "Включён":"Выключен",m.logistics.research ? "":"Нужна методика",AUTO,null));
+            slots.add(new Slot(7,'Y',"Автопоиск",e.auto ? "Включён":"Выключен",m.technology.allows(e.owner,SEARCH) ? "":"Нужна методика",AUTO,null));
             slots.add(new Slot(8,'F',"Погрузить","Тесирит",e.transport==0 ? "Нужен транспорт":"",CARRY,null));
             return slots;
         }

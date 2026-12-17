@@ -22,7 +22,7 @@ class AcceptanceTest {
         assert b.battle.phase()==3 && b.battle.left()==10 && b.battle.daylight()==.5;
         run(b,200);assert b.battle.phase()==0 && b.battle.left()==35;
         assert a.battle.left()==150;
-        System.out.println("OK • independent map presets, time, prices, capacity, queue, v6 snapshot");
+        System.out.println("OK • independent map presets, time, prices, capacity, queue, v7 snapshot");
     }
 
     static void knowledge() throws Exception
@@ -311,7 +311,9 @@ class AcceptanceTest {
         a.select(digger);a.world.survey();
         a.issue(Mission.Command.DIG,46,33,null,false);
         var search=a.spawn(Worker,a.map(),a.TheHuman,37,29,0);
-        a.logistics.learn();a.select(search);a.world.survey();
+        assert a.technology.start(a.TheHuman,a.keep,Technology.Tech.PROSPECTING) : a.hint;
+        for(int i=0;i<Technology.Tech.PROSPECTING.duration;i++) a.technology.step();
+        a.select(search);a.world.survey();
         a.issue(Mission.Command.SEARCH,38,29,null,false);
         a.spawn(Guard,a.map(),a.TheHuman,39,38,0);
         a.spawn(Grunt,a.map(),a.enemy,40,38,0);

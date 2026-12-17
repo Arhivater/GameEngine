@@ -118,7 +118,10 @@ class InputProbe {
  var ground=m.spawn(Guard,m.GameMap,m.TheHuman,32,39,0);
  assert g.hit(View.x(ground),View.y(ground)-23)==ground;
  m.select(m.GameMap.GroundLevel[27][40]);g.key('O');assert g.targeting==Mission.Command.LAMP;
- g.key(KeyEvent.VK_ESCAPE);g.key('B');g.key('J');assert m.logistics.research;
+ g.key(KeyEvent.VK_ESCAPE);g.key('B');g.key('J');
+ assert m.technology.remaining(m.TheHuman,Technology.Tech.PROSPECTING)==Technology.Tech.PROSPECTING.duration;
+ for(int j=0;j<Technology.Tech.PROSPECTING.duration;j++) g.tick();
+ assert m.technology.allows(m.TheHuman,Mission.Command.SEARCH);
  m.select(m.GameMap.GroundLevel[27][40]);m.order(33,38,null);for(int j=0;j<110;j++)g.tick();g.key('L');paint(g);
  assert g.view.hud.auto(new Point(1500,875)) && m.active().auto;
  g.key(KeyEvent.VK_ESCAPE);assert g.screen==Game.Screen.PAUSE;
