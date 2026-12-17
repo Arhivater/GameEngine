@@ -12,6 +12,7 @@ public final class GaitTest {
         contact();
         kneeProjection();
         guardPoses();
+        idlePoses();
         check(new Mission());
         check(Skirmish.start(128,1627,0,2));
         System.out.println("Gait OK: planted feet on flats and slopes; all directions, interpolated travel, idle variety, and save/load");
@@ -71,6 +72,36 @@ public final class GaitTest {
             assert steps.size()==Animation.POSES : "Guard repeats walking poses at " + direction;
             assert strikes.size()==Animation.POSES : "Guard repeats attack poses at " + direction;
         }
+    }
+
+    private static void idlePoses() {
+        Mission mission = new Mission();
+        for(GamePrototype type : Types) {
+            if(type.ticksToMove<=0) continue;
+            Player owner = type.Alignment==Race.Tagr ? mission.enemy:mission.TheHuman;
+            GameEntity unit = new GameEntity(type,mission.GameMap,owner,8,8,0,true);
+            unit.id=42;
+            for(int direction=0;direction<Animation.DIRECTIONS;direction++) {
+                var art=new Sprites();
+                unit.shownFacing=direction;
+                unit.start(IDLE,0);
+                unit.quietSince=-1;
+                Set<Integer> images=new HashSet<>();
+                for(int phase=0;phase<Animation.POSES;phase++) {
+                    mission.tick=phase*(type.air ? 4:5);
+                    images.add(hash(art.sprite(unit,0,(Camera)null)));
+                }
+                assert images.size()==Animation.POSES : type.name+" repeats idle at "+direction;
+                if(type.air) {
+                    mission.tick=0;
+                    int hover=hash(art.sprite(unit,0,(Camera)null));
+                    unit.start(WALK,Animation.POSES);
+                    unit.walkFrame=Math.floorMod(unit.id,Animation.POSES);
+                    assert hash(art.sprite(unit,0,(Camera)null))!=hover : "flight is identical to hovering";
+                }
+            }
+        }
+        assert IdleAct.envelope(0)==0 && IdleAct.envelope(IdleAct.STEPS-1)==0;
     }
 
     private static void check(Mission m) throws Exception {

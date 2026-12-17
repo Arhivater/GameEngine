@@ -53,7 +53,7 @@ class Sprites {
                 frame=idle.breath();
                 gesture=idle.gesture();
                 stage=idle.stage();
-            } else frame=(now/2+e.id)%Animation.POSES;
+            } else frame=Math.floorMod(now/4+e.id,Animation.POSES);
         } else if(motion==WALK) {
             frame=Math.floorMod(e.walkFrame,Animation.POSES);
         } else {
@@ -120,9 +120,15 @@ class Sprites {
         double cast=p.motion==HEAL ? Math.sin(phase*Math.PI/2):0;
         if(t.air)
         {
+            boolean hover=p.motion==IDLE;
+            double glide=hover ? 0:fx*4,bob=Math.sin(cycle-.8)*(hover ? 3.4:1.6);
+            g.translate(glide,bob);
+            double forwardLean=hover ? 0:fy*4;
             for(int side:new int[]{-1,1})
             {
-                double tip=side*(32+Math.cos(cycle)*6),v=-30+Math.sin(cycle)*14;
+                double flap=cycle+side*fx*.17;
+                double tip=side*((hover ? 29:35)+Math.cos(flap)*5);
+                double v=-30+forwardLean+Math.sin(flap)*(hover ? 12:15);
                 poly(g,INK,0,-36,tip,v-10,tip*.7,v+5,side*4,-14);
                 poly(g,0x855446,0,-33,tip*.9,v-6,tip*.65,v+3,side*4,-18);
                 line(g,GOLD,2,side*4,-32,tip*.9,v-5);
@@ -159,10 +165,12 @@ class Sprites {
             widthScale*=.96;
             heightScale*=.96;
         }
-        if(t.gesture==GamePrototype.Gesture.RIDER) mount(g,p,fx,fy,gait,walking);
+        if(t.gesture==GamePrototype.Gesture.RIDER) mount(g,p,fx,fy,gait,cycle,walking);
         g.scale(widthScale/1.13,heightScale);
         double gesture=p.gesture==0 ? 0:IdleAct.envelope(p.stage);
-        double breath=p.motion==IDLE && p.gesture==0 ? Math.sin(cycle)*1.25:0;
+        boolean resting=p.motion==IDLE;
+        double breath=resting ? Math.sin(cycle)*1.65:0;
+        double idleShift=resting ? Math.cos(cycle-.25)*1.65:0;
         double lift=walking ? -Math.cos(cycle*2)*(p.burdened ? 1.1:2.2):0;
         double sway=walking ? Math.sin(cycle-.35)*2.1:gesture*Math.sin(p.stage*Math.PI/6)*1.2;
         double lean=walking ? (p.burdened ? 4.5:2)*fx:gesture*fx;
@@ -180,11 +188,17 @@ class Sprites {
             }
             double x=side*fy*6+fx*foot.along()/widthScale;
             double y=-side*fx*3+(Game.PITCH*(fy-p.grade/distance)*foot.along()-foot.lift())/heightScale;
-            double hipX=side*fy*4+lean+fy*sway,hipY=-20-lift+breath-sway*.32;
+            double hipX=side*fy*4+lean+fy*sway+idleShift,hipY=-20-lift+breath-sway*.32;
             double roll=walking ? Gait.ankleRoll(footPhase):0;
             leg(g,hipX,hipY,x,y,fx,fy,roll,foot.lift(),side,guard,side==farLeg);
         }
-        g.translate(lean+fy*sway+fx*swing*3,-lift+breath+sway*.34+swing*(p.motion==WORK ? 6:2));
+        g.translate(lean+fy*sway+fx*swing*3+idleShift,-lift+breath+sway*.34+swing*(p.motion==WORK ? 6:2));
+        if(resting) {
+            g.translate(0,-18);
+            g.rotate(Math.cos(cycle+.55)*.046+gesture*fy*.045);
+            g.scale(1+Math.sin(cycle)*.036,1);
+            g.translate(0,18);
+        }
         if(p.motion==ATTACK && !t.air) {
             double preparation=Math.max(0,1-4*Math.abs(u-.25));
             double followThrough=Math.max(0,1-4*Math.abs(u-.75));
@@ -287,7 +301,9 @@ class Sprites {
         }
         Graphics2D h=(Graphics2D)g.create();
         line(g,0x332332,8,0,-31,fx,-37);
-        h.translate(fx*(1+3*swing+gesture*1.5),-39+fy*1.6+gesture*2.7);
+        double glance=resting ? Math.sin(cycle-1.1)*1.35:0;
+        h.translate(fx*(1+3*swing+gesture*1.5)+glance,-39+fy*1.6+gesture*2.7);
+        if(resting) h.rotate(Math.cos(cycle-.45)*.065);
         h.scale(1.07,1.04);
         if(human) h.rotate(Math.sin(cycle-.3)*.035+(p.look/20%2==0 ? -.16:0));
         head(h,t,fx,fy,human && p.motion==IDLE && p.frame==6 ? .68:0,p.look,p.face);
@@ -366,7 +382,7 @@ class Sprites {
                 x+tx+2,y+ty-1,x-2,y-1-Math.min(heel,3));
     }
 
-    private static void mount(Graphics2D g,Pose p,double fx,double fy,double gait,boolean walking) {
+    private static void mount(Graphics2D g,Pose p,double fx,double fy,double gait,double cycle,boolean walking) {
         double d=Gait.distance(p.dir), clearance=Gait.clearance(GamePrototype.Gesture.RIDER,false);
         for(int side:new int[]{-1,1}) for(int end:new int[]{-1,1}) {
             double lead=end*15;
@@ -380,12 +396,17 @@ class Sprites {
             line(g,side<0 ? 0xa97747:0x714b34,2.4,k,j,a,b-1);
             line(g,0x362b2d,3,a-2,b,a+2,b);
         }
+        double nod=p.motion==IDLE ? Math.sin(cycle-.7)*2.1:0;
+        double swish=p.motion==IDLE ? Math.cos(cycle+.35)*3.1:0;
+        double headX=fx*21+fy*swish*.4,headY=-20+8*fy+nod;
+        line(g,INK,5,-fx*14,-18,-fx*23+fy*swish,-14+swish);
+        line(g,0x674035,2.4,-fx*14,-18,-fx*23+fy*swish,-14+swish);
         oval(g,INK,0,-15,21,13);
         oval(g,0x754028,0,-16,19,10);
-        oval(g,INK,fx*21,-20+8*fy,9,10);
-        oval(g,0xa5603d,fx*21,-20+8*fy,7,8);
+        oval(g,INK,headX,headY,9,10);
+        oval(g,0xa5603d,headX,headY,7,8);
         for(int side:new int[]{-1,1})
-            line(g,GOLD,2,fx*20+side*4,-19+8*fy,fx*24+side*6,-23+8*fy);
+            line(g,GOLD,2,headX-fx+side*4,headY+1,headX+fx*3+side*6,headY-3);
     }
 
     private static boolean opaque(BufferedImage image, int x, int y)

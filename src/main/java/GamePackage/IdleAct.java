@@ -23,11 +23,11 @@ final class IdleAct {
         if (age < 0 || age % period >= LENGTH) return new Pose(breath, 0, 0);
         int gesture = 1 + ((seed ^ (age / period)) & 1);
         int stage = (age % period) * STEPS / (LENGTH - 1);
-        return new Pose(0, gesture, stage);
+        return new Pose(breath, gesture, stage);
     }
 
     static double envelope(int stage) {
-        double rise = Math.min(1, Math.min(stage, STEPS - stage) / 3.);
+        double rise = Math.min(1, Math.min(stage, STEPS - 1 - stage) / 4.);
         return rise * rise * (3 - 2 * rise);
     }
 }
