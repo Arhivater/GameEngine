@@ -6,7 +6,7 @@ import static GamePackage.Landscape.TILE;
 
 /** Draw-time gait. The support foot is fixed in world space while the body passes it. */
 final class Gait {
-    static final int FRAMES = 48;
+    static final int FRAMES = Animation.WALK_SAMPLES;
     record Foot(double along, double lift, boolean planted) {}
 
     static boolean moving(GameEntity e) {

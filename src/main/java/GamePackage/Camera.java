@@ -91,6 +91,10 @@ final class Camera {
         return Gait.progress(e,fraction);
     }
 
+    int actionPose(GameEntity e) {
+        return Animation.actionPose(e,fraction);
+    }
+
     int unitX(GameEntity e) {
         double offset = Gait.moving(e) ? (walkProgress(e)-1)*Map.dx[e.movedir] : 0;
         return (int)Math.round(e.centerX()*30+TILE*offset);

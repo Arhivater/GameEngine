@@ -62,14 +62,14 @@ public final class GaitTest {
 
     private static void guardPoses() {
         var art=new Sprites();
-        for(int direction=0;direction<16;direction++) {
+        for(int direction=0;direction<Animation.DIRECTIONS;direction++) {
             Set<Integer> steps=new HashSet<>(), strikes=new HashSet<>();
-            for(int frame=0;frame<8;frame++) {
+            for(int frame=0;frame<Animation.POSES;frame++) {
                 steps.add(hash(art.sprite(Guard,direction,WALK,frame)));
                 strikes.add(hash(art.sprite(Guard,direction,ATTACK,frame)));
             }
-            assert steps.size()>=6 : "Guard repeats walking poses at " + direction;
-            assert strikes.size()>=4 : "Guard repeats attack poses at " + direction;
+            assert steps.size()==Animation.POSES : "Guard repeats walking poses at " + direction;
+            assert strikes.size()==Animation.POSES : "Guard repeats attack poses at " + direction;
         }
     }
 
@@ -79,7 +79,7 @@ public final class GaitTest {
         for(GamePrototype type:new GamePrototype[]{Worker,Guard,Archer,Scout,Grunt,Warden,Rider,Flyer})
             for(int d=0;d<16;d++) {
                 Set<Integer> images=new HashSet<>();
-                for(int phase=0;phase<8;phase++) images.add(hash(art.sprite(type,d,WALK,phase)));
+                for(int phase=0;phase<Animation.POSES;phase++) images.add(hash(art.sprite(type,d,WALK,phase)));
                 assert images.size()>=4:type.name+" static gait "+d;
             }
 

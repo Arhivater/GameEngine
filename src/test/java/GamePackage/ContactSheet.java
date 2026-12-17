@@ -36,7 +36,7 @@ public class ContactSheet {
                 for(int d=0;d<16;d++)
                 {
                     HashSet<Integer> poses=new HashSet<>();
-                    for(int f=0;f<8;f++)
+                    for(int f=0;f<Animation.POSES;f++)
                     {
                         BufferedImage image=art.sprite(type,d,motion,f);
                         assert image==art.sprite(type,d,motion,f);
@@ -58,8 +58,8 @@ public class ContactSheet {
                                 type==Worker && motion==GameEntity.Motion.WORK ||
                                 type==Archer && motion==GameEntity.Motion.WALK ||
                                 type==Grunt && motion==GameEntity.Motion.ATTACK)
-                            if(d==1 || d==7)
-                                g.drawImage(image,194-Sprites.FOOT_X+81*f+(d==1 ? 0:648),810+76*(motion.ordinal()-1),null);
+                            if((d==1 || d==7) && (f&1)==0)
+                                g.drawImage(image,194-Sprites.FOOT_X+81*(f/2)+(d==1 ? 0:648),810+76*(motion.ordinal()-1),null);
                     }
                     assert motion==GameEntity.Motion.IDLE || poses.size()>=4 : type.name+" "+motion;
                 }

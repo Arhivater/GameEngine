@@ -19,7 +19,7 @@ class Sprites {
 
     BufferedImage sprite(GamePrototype type, int direction, GameEntity.Motion motion, int frame)
     {
-        return cache.computeIfAbsent(new Pose(type,direction,motion,motion==WALK && !type.air ? frame*6:frame,0,0,0,0,0,false,-1),Sprites::draw);
+        return cache.computeIfAbsent(new Pose(type,direction,motion,motion==WALK && !type.air ? frame*(Animation.WALK_SAMPLES/Animation.POSES):frame,0,0,0,0,0,false,-1),Sprites::draw);
     }
 
     static int look(GameEntity e)
@@ -37,7 +37,7 @@ class Sprites {
     }
 
     BufferedImage sprite(GameEntity e,int mode,Camera camera) {
-        int look=look(e),frame=e.frame(),finish=0,grade=0,gesture=0,stage=0;
+        int look=look(e),frame=0,finish=0,grade=0,gesture=0,stage=0;
         int direction=camera==null ? e.shownFacing:camera.unitFacing(e);
         int now=e.location.world==null ? 0:e.location.world.m.tick;
         var motion=e.motion;
@@ -47,13 +47,17 @@ class Sprites {
         } else if(motion==IDLE) {
             if(e.workTime>0) {
                 motion=WORK;
-                frame=(now/3+e.id)&7;
+                frame=(now/2+e.id)%Animation.POSES;
             } else if(!e.origin.air) {
                 var idle=IdleAct.pose(e,now);
                 frame=idle.breath();
                 gesture=idle.gesture();
                 stage=idle.stage();
-            } else frame=(now/3+e.id)&7;
+            } else frame=(now/2+e.id)%Animation.POSES;
+        } else if(motion==WALK) {
+            frame=Math.floorMod(e.walkFrame,Animation.POSES);
+        } else {
+            frame=camera==null ? Animation.actionPose(e,0):camera.actionPose(e);
         }
         if(Kingdom.human(e)) {
             look+=100;
@@ -105,12 +109,13 @@ class Sprites {
         boolean tagr=t.Alignment==Race.Tagr || p.look/10==2;
         boolean captain=t==Captain, guard=t==Guard || t==Militia || captain;
         boolean workBody=t==Worker || t==Militia;
-        double angle=p.dir*Math.PI/8, fx=Math.cos(angle), fy=Math.sin(angle);
+        double angle=p.dir*2*Math.PI/Animation.DIRECTIONS, fx=Math.cos(angle), fy=Math.sin(angle);
         boolean walking=p.motion==WALK && !t.air;
         double gait=walking ? Gait.phase(p.frame):0;
-        double cycle=walking ? gait*2*Math.PI:p.motion==IDLE && !t.air ? p.frame*Math.PI/8:p.frame*Math.PI/4;
+        double cycle=walking ? gait*2*Math.PI:p.frame*2*Math.PI/Animation.POSES;
         double stride=walking ? Math.cos(cycle):0;
-        double phase=p.frame<=4 ? p.frame/4.:1-(p.frame-4)/3.;
+        double u=Animation.actionPhase(p.frame);
+        double phase=1-2*Math.abs(u-.5);
         double swing=p.motion==ATTACK ? phase*phase:p.motion==WORK ? phase:0;
         double cast=p.motion==HEAL ? Math.sin(phase*Math.PI/2):0;
         if(t.air)
@@ -180,6 +185,12 @@ class Sprites {
             leg(g,hipX,hipY,x,y,fx,fy,roll,foot.lift(),side,guard,side==farLeg);
         }
         g.translate(lean+fy*sway+fx*swing*3,-lift+breath+sway*.34+swing*(p.motion==WORK ? 6:2));
+        if(p.motion==ATTACK && !t.air) {
+            double preparation=Math.max(0,1-4*Math.abs(u-.25));
+            double followThrough=Math.max(0,1-4*Math.abs(u-.75));
+            g.translate(fy*(2.5*preparation-3.5*followThrough),-2*preparation+2*followThrough);
+            g.rotate(fy*(.10*preparation-.13*followThrough),0,-18);
+        }
         if(human)
         {
             double capeSway=Math.sin(cycle-.9);
@@ -489,7 +500,10 @@ class Sprites {
             tool.translate(x,y);
             double a=fx>=0 ? 1:-1;
             tool.rotate(a*(switch(p.finish){case 1 -> .6;case 2 -> -1.7;case 3 -> -.9;case 4 -> 1.1;case 5 -> -2.3;default -> 0;})*swing);
-            tool.rotate(a*(.45+stride*.16+inspect*(p.gesture==1 ? -.78:.38)+(p.motion==WORK || p.motion==ATTACK ? 2*swing-(p.frame==2 ? 1.3:0):0)));
+            double time=Animation.actionPhase(p.frame);
+            double windup=Math.max(0,1-4*Math.abs(time-.25));
+            tool.rotate(a*(.45+stride*.16+inspect*(p.gesture==1 ? -.78:.38)
+                    +(p.motion==WORK || p.motion==ATTACK ? 2*swing-1.3*windup:0)));
             line(tool,INK,5,0,6,0,-24);
             line(tool,0xec9855,2,0,5,0,-24);
             poly(tool,INK,-14,-18,-9,-25,0,-28,10,-25,15,-18,3,-22,-5,-22);
@@ -516,8 +530,11 @@ class Sprites {
             if(inspect>0) angle+=(p.gesture==1 ? .81:-.57)*inspect;
             if(p.motion==ATTACK || p.motion==WORK)
             {
-                double windup=p.frame<=2 ? p.frame*.5:p.frame<=4 ? (4-p.frame)*.5:0;
-                angle+=swing*(p.motion==WORK ? 1.72:1.28)-windup*(p.motion==WORK ? 1.52:1.08);
+                double time=Animation.actionPhase(p.frame);
+                double windup=Math.max(0,1-4*Math.abs(time-.25));
+                // Attack recovery follows through before returning to guard.
+                double recovery=p.motion==ATTACK && time>.5 ? .27*Math.sin((time-.5)*Math.PI*2):0;
+                angle+=swing*(p.motion==WORK ? 1.72:1.28)-windup*(p.motion==WORK ? 1.52:1.08)+recovery;
             }
             if(p.finish!=0) angle+=swing*switch(p.finish) {
                 case 1 -> .68;

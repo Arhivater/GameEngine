@@ -3,7 +3,7 @@ package GamePackage;
 import static GamePackage.GameEntity.Motion.IDLE;
 
 final class IdleAct {
-    static final int STEPS = 12;
+    static final int STEPS = Animation.POSES;
     static final int LENGTH = Mission.SECOND * 2;
     record Pose(int breath, int gesture, int stage) {}
 
@@ -14,7 +14,7 @@ final class IdleAct {
 
     static Pose pose(GameEntity e, int tick) {
         int seed = e.id * 713 + 331;
-        int breath = (tick / 5 + seed) & 15;
+        int breath = Math.floorMod(tick/5+seed,Animation.POSES);
         if (e.quietSince < 0 || !free(e)) return new Pose(breath, 0, 0);
 
         int first = Mission.SECOND * (12 + Math.floorMod(seed, 17));
