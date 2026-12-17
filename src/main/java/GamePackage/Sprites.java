@@ -30,7 +30,9 @@ class Sprites {
 
     BufferedImage sprite(GameEntity e) {return sprite(e,0);}
 
-    BufferedImage sprite(GameEntity e,int mode)
+    BufferedImage sprite(GameEntity e,int mode) {return sprite(e,mode,e.shownFacing);}
+
+    BufferedImage sprite(GameEntity e,int mode,int direction)
     {
         int look=look(e),frame=e.frame();
         var motion=e.motion;
@@ -45,7 +47,7 @@ class Sprites {
             if(now<e.hurtUntil) look+=20;
             if(e.torch) look+=40;
         }
-        return cache.computeIfAbsent(new Pose(e.origin,e.shownFacing,motion,frame,look,finish),Sprites::draw);
+        return cache.computeIfAbsent(new Pose(e.origin,direction,motion,frame,look,finish),Sprites::draw);
     }
 
     private static int cloth(GamePrototype t,int look)

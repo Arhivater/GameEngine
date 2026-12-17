@@ -9,7 +9,7 @@ import java.util.zip.CRC32;
 import static GamePackage.GamePrototype.*;
 
 class SaveGame {
-    static final int MAGIC=0x54455349, VERSION=9;
+    static final int MAGIC=0x54455349, VERSION=10;
     final Path directory,slot,legacy,previous,v3,v5,v6,v7,v8;
 
     SaveGame(Path directory)
@@ -86,6 +86,7 @@ class SaveGame {
             for(int n:new int[]{m.rallyX,m.rallyY,m.supplies,m.tick,m.wave,m.nextWave,m.training,m.delivered,
                     m.recruited,m.stage,m.cameraX,m.cameraY,m.TheHuman.Gold,m.TheHuman.Wood})
                 out.writeInt(n);
+            out.writeInt(m.cameraTurn);
             Frontier f=m.world;
             out.writeInt(m.battle.rng);out.writeInt(m.battle.rolls);out.writeInt(m.battle.speed);
             out.writeInt(m.enemy.Gold);out.writeInt(m.enemy.Wood);out.writeInt(f.lastX);out.writeInt(f.lastY);out.writeInt(f.lastLayer);
@@ -235,10 +236,11 @@ class SaveGame {
             m.delivered=read(in,0,3);
             m.recruited=read(in,0,m.tick);
             m.stage=read(in,0,3);
-            m.cameraX=read(in,0,width*Landscape.TILE);
-            m.cameraY=read(in,0,height*Landscape.TILE);
+            m.cameraX=read(in,version>=10 ? -Game.WORLD_W:0,width*Landscape.TILE);
+            m.cameraY=read(in,version>=10 ? -Game.WORLD_H:0,height*Landscape.TILE);
             m.TheHuman.Gold=read(in,0,Integer.MAX_VALUE);
             m.TheHuman.Wood=read(in,0,Integer.MAX_VALUE);
+            m.cameraTurn=version>=10 ? read(in,0,3):0;
             Frontier f=m.world;
             m.battle.rng=in.readInt();m.battle.rolls=in.readInt();m.battle.speed=read(in,1,2);
             if(version>=4) m.enemy.Gold=read(in,0,Integer.MAX_VALUE);
@@ -246,7 +248,8 @@ class SaveGame {
             f.layer=read(in,0,1);
             for(Map map:new Map[]{m.GameMap,f.cave})
             {
-                f.cameraX[map.depth]=read(in,0,width*60); f.cameraY[map.depth]=read(in,0,height*60);
+                f.cameraX[map.depth]=read(in,version>=10 ? -Game.WORLD_W:0,width*60);
+                f.cameraY[map.depth]=read(in,version>=10 ? -Game.WORLD_H:0,height*60);
                 for(byte[] row:map.floor) in.readFully(row);
                 for(int side=0;side<2;side++) { in.readFully(map.memory[side]);in.readFully(map.objects[side]); }
             }

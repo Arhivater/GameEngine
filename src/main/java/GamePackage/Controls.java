@@ -26,6 +26,9 @@ class Controls {
         add("right","Камера вправо",1,ALL,-1,'D',VK_RIGHT);
         add("up","Камера вверх",1,ALL,-1,'W',VK_UP);
         add("down","Камера вниз",1,ALL,-1,'S',VK_DOWN);
+        add("cameraLeft","Повернуть вид влево",1,ALL,-1,ALT|VK_LEFT);
+        add("cameraRight","Повернуть вид вправо",1,ALL,-1,ALT|VK_RIGHT);
+        add("cameraReset","Вернуть исходный ракурс",1,ALL,-1,ALT|VK_UP);
         add("layer","Сменить слой",1,ALL,-1,'L');
         add("home","К заставе",1,ALL,-1,VK_HOME);
         add("end","Район лагеря",1,ALL,-1,VK_END);
@@ -34,6 +37,7 @@ class Controls {
         add("workers","Все рабочие",2,ALL,-1,VK_F4);
         add("idle","Свободный рабочий",2,ALL,-1,VK_F5);
         add("type","Следующая подгруппа",2,ALL,-1,VK_TAB);
+        add("typeBack","Предыдущая подгруппа",2,ALL,-1,SHIFT|VK_TAB);
         add("base","Выбрать заставу",2,ALL,-1,'B');
         for(int i=0;i<10;i++)
         {

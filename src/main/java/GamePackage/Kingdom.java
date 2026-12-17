@@ -53,9 +53,9 @@ final class Kingdom {
     static void ground(Graphics2D g,Mission m)
     {
         Map map=m.map();
-        int a=m.cameraX/60,b=m.cameraY/60;
-        for(int x=a;x<Math.min(map.width,a+29);x++)
-            for(int y=b;y<Math.min(map.height,b+Game.WORLD_H/60+2);y++)
+        Rectangle clip=Camera.clip(g,map);
+        for(int x=clip.x/60;x<Math.min(map.width,(clip.x+clip.width)/60+2);x++)
+            for(int y=clip.y/60;y<Math.min(map.height,(clip.y+clip.height)/60+2);y++)
             {
                 if(!map.visible(0,x,y)) continue;
                 int seed=(x*73856093 ^ y*19349663)&0x7fffffff;
@@ -137,12 +137,16 @@ final class Kingdom {
                 }
             }
         // Separate the warm playable foreground from the far bank.
-        grad(g,map.depth==1 ? 0x62162442:0x46213958,0x01131b35,m.cameraX,m.cameraY,Game.WORLD_W,Game.WORLD_H/2);
+        Camera camera=new Camera(m);
+        Point far=camera.unproject(0,0);
+        Graphics2D haze=camera.upright(g,far.x,far.y);
+        grad(haze,map.depth==1 ? 0x62162442:0x46213958,0x01131b35,far.x,far.y,Game.WORLD_W,Game.WORLD_H/2);
+        haze.dispose();
     }
 
-    static void cart(Graphics2D g,GameEntity e,int x,int y)
+    static void cart(Graphics2D g,GameEntity e,int x,int y,int facing)
     {
-        double angle=e.shownFacing*Math.PI/8;
+        double angle=facing*Math.PI/8;
         int cx=x-(int)(Math.cos(angle)*37),cy=y-(int)(Math.sin(angle)*21);
         if(Math.abs(cx-x)<27) cx=x+(Math.cos(angle)<0 ? 34:-34);
         Depth.contact(g,cx,cy+3,18);
@@ -184,9 +188,11 @@ final class Kingdom {
         return -1;
     }
 
-    static void house(Graphics2D g,GameEntity e,int tick)
+    static void house(Graphics2D g,GameEntity e,int tick,Camera camera)
     {
-        int cx=e.centerX()*30,cy=e.centerY()*30,w=e.width()*60,h=e.height()*60;
+        int cx=e.centerX()*30,cy=e.centerY()*30;
+        int w=camera==null ? e.width()*60:camera.width(e),h=camera==null ? e.height()*60:camera.height(e);
+        int angle=camera==null ? e.rotation:camera.orientation(e);
         var m=e.location.world.m;
         int p=cycle(e,tick);
         var t=e.origin;
@@ -208,28 +214,34 @@ final class Kingdom {
             Graphics2D terrace=(Graphics2D)f.create();
             terrace.translate(0,-lift);
             terrace.shear(0,e.plinth ? -.085:0);
-            farm(terrace,w,h,p,tick,e.rotation);
+            farm(terrace,w,h,p,tick,angle);
             terrace.dispose();
         }
         else if(t==Shaft)
         {
             Graphics2D hoist=(Graphics2D)f.create();
-            hoist.translate(e.rotation==1 ? 6:e.rotation==3 ? -6:0,e.rotation==2 ? -17:0);
-            if(e.rotation==1 || e.rotation==2) hoist.scale(-1,1);
-            mine(hoist,p,tick);
+            if(angle==0) mine(hoist,p,tick);
+            else mineWall(hoist,angle,p,tick);
+
             hoist.dispose();
         }
-        else hall(f,e,p,tick,w,h);
-        if(t!=Keep && (t!=Shaft || e.rotation!=0))
+        else hall(f,e,p,tick,w,h,angle);
+        if(t!=Keep && (t!=Shaft || angle!=0))
         {
-            int dx=Map.dx[6-2*e.rotation],dy=Map.dy[6-2*e.rotation];
+            int dx=Map.dx[6-2*angle],dy=Map.dy[6-2*angle];
             int x=e.doorX()*60+30-cx,y=e.doorY()*60+30-cy;
+            if(camera!=null)
+            {
+                Point door=camera.local(e.doorX()*60+30,e.doorY()*60+30),center=camera.local(cx,cy);
+                x=door.x-center.x;
+                y=door.y-center.y;
+            }
             for(int i=0;i<6;i++) {
                 int a=x-dx*(38-i*6),b=y-dy*(38-i*6);
                 line(f,shade(0xc59057,-i*10),5,a-dy*15,b-dx*15,a+dy*15,b+dx*15);
             }
             int u=x-36*dx,v=y-36*dy;
-            if(t!=Field)
+            if(t!=Field && angle!=2)
             {
                 box(f,SHADE,u-14,v-31,28,34);
                 for(int s:new int[]{-1,1}) {
@@ -308,6 +320,29 @@ final class Kingdom {
         if(p==1) for(int i=0;i<5;i++) diamond(g,GOLD,u+4*i,v-14+i*2,2);
         if(p==2) box(g,0x8795a7,u+5,v-14,10,9);
         if(p==3) for(int i=-1;i<2;i++) line(g,GOLD,5,u+9,v-9,u+10+i*5,v-32);
+    }
+
+    private static void mineWall(Graphics2D g,int angle,int p,int tick) {
+        poly(g,0x2d2935,-56,34,-65,-43,-32,-86,18,-100,62,-57,58,39);
+        poly(g,0x585160,-56,-35,-32,-86,18,-100,62,-57,16,-65,-21,-44);
+        poly(g,0x413b4a,-21,-44,16,-65,62,-57,58,39,14,25);
+        for(int i=0;i<8;i++) {
+            int x=-51+i*13,y=-22+(i*19)%39;
+            poly(g,shade(0x585161,i%4*5),x-9,y+8,x,y-18,x+10,y-9,x+13,y+8);
+        }
+        if(angle==2) {
+            line(g,BEAM,7,-46,24,-46,-26);
+            line(g,BEAM,7,43,27,43,-35);
+            line(g,BRASS,3,-49,-23,46,-32);
+        } else {
+            int side=angle==1 ? -1:1,x=side*45;
+            poly(g,INK,x-17,26,x-17,-27,x+17,-39,x+17,21);
+            for(int i:new int[]{-18,18}) line(g,BEAM,9,x+i,-28-(i>0 ? 9:0),x+i,25);
+            line(g,EDGE,4,x-18,-28,x+18,-37);
+            line(g,BRASS,3,x,23,x+side*22,33);
+            torch(g,x-side*17,-16,tick,.55);
+            if(p>=0) box(g,BRASS,x-8,20-p*6,16,8);
+        }
     }
 
     private static void mine(Graphics2D g,int p,int tick)
@@ -390,7 +425,7 @@ final class Kingdom {
         box(g,0x492434,x-w/2,y+4,w,6);
     }
 
-    static void hall(Graphics2D g,GameEntity e,int p,int tick,int w,int h)
+    static void hall(Graphics2D g,GameEntity e,int p,int tick,int w,int h,int angle)
     {
         var t=e.origin;
         int half=w/2-10,base=h/2-13;
@@ -411,13 +446,16 @@ final class Kingdom {
         }
         box(g,BEAM,-half,top+45,half*2,9);
         box(g,EDGE,-half,top+45,half*2,3);
-        int door=t==Keep ? half-24:e.rotation==1 ? half-17:e.rotation==3 ? -half+17:0;
+        int entrance=t==Keep ? (angle+3)&3:angle;
+        int door=entrance==1 ? -half+17:entrance==3 ? half-17:0;
         int open=p<0 ? 1:p==1 || p==2 ? 13:6;
-        box(g,INK,door-17,base-40,34,40);
-        for(int s:new int[]{-1,1}) {
-            box(g,0x693832,door+(s<0 ? -15:open),base-36,15-open,36);
-            box(g,EDGE,door+15*s,base-39,3,39);
-        }
+        if(entrance!=2) {
+            box(g,INK,door-17,base-40,34,40);
+            for(int s:new int[]{-1,1}) {
+                box(g,0x693832,door+(s<0 ? -15:open),base-36,15-open,36);
+                box(g,EDGE,door+15*s,base-39,3,39);
+            }
+        } else blocks(g,-25,base-43,50,43,11,0x826557);
         if(t==Keep || t==Shrine) for(int s:new int[]{-1,1})
         {
             int x=s*(half-12);
@@ -429,12 +467,12 @@ final class Kingdom {
         roof(g,0,top,w+4,t==Keep ? 92:t==Barracks ? 52:74,color);
         if(t!=Keep && t!=Field)
         {
-            int side=e.rotation==3 ? -1:1;
+            int side=angle==3 ? -1:1;
             int edge=side*(half-16);
             box(g,0x1b2c52,edge-10,top+6,21,34);
             poly(g,0x325b8f,edge-9,top+8,edge+9,top+8,edge+9,top+42,edge,top+34,edge-9,top+42);
             diamond(g,GOLD,edge,top+19,6);
-            if(e.rotation==2) {
+            if(angle==2) {
                 blocks(g,-25,base-41,50,41,11,0x765948);
                 box(g,BEAM,-22,base-29,44,8);
             }
@@ -466,6 +504,28 @@ final class Kingdom {
                 box(g,GOLD,u-5,top-22,10,15);
                 box(g,0x86422d,u-1,top-22,2,15);
                 roof(g,u,top-23,33,23,0x773c31);
+            }
+            if(entrance!=0) {
+                blocks(g,-33,base-61,66,59,12,0x775c59);
+                for(int i=-1;i<=1;i++) {
+                    box(g,INK,i*20-4,base-45,8,22);
+                    box(g,BRASS,i*20-1,base-39,2,11);
+                }
+                line(g,0xb09371,3,-32,base-62,32,base-62);
+                if(entrance==1 || entrance==3) {
+                    int sign=entrance==1 ? -1:1;
+                    int x=sign*(half+6);
+                    blocks(g,x-18,base-57,36,55,9,0x856659);
+                    box(g,INK,x-10,base-40,20,39);
+                    roof(g,x,base-52,48,33,color);
+                    for(int i=0;i<4;i++) line(g,0x9e7858,3,x+sign*i*7,base+i*3-6,x+sign*i*7,base+i*3+9);
+                    torch(g,x-sign*12,base-22,tick,.75);
+                } else {
+                    roof(g,0,base-64,77,32,color);
+                    box(g,0x3b4160,-16,base-65,32,14);
+                    diamond(g,BRASS,0,base-59,5);
+                }
+                return;
             }
             blocks(g,-31,base-66,62,64,10,0x886141);
             oval(g,INK,0,base-37,21,24);

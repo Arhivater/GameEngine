@@ -7,14 +7,25 @@ import static GamePackage.GamePrototype.*;
 import static GamePackage.Landscape.TILE;
 
 class Workshop {
-    static void structure(Graphics2D g,GameEntity e,int tick)
+    static void structure(Graphics2D g,GameEntity e,int tick) {
+        structure(g,e,tick,null);
+    }
+
+    static void structure(Graphics2D g,GameEntity e,int tick,Camera camera)
     {
-        int x=e.x*TILE,y=e.y*TILE,w=e.width()*TILE,h=e.height()*TILE;
-        int cx=x+w/2,cy=y+h/2;
+        int cx=e.centerX()*30,cy=e.centerY()*30;
+        int w=camera==null ? e.width()*TILE:camera.width(e),h=camera==null ? e.height()*TILE:camera.height(e);
+        int x=cx-w/2,y=cy-h/2,angle=camera==null ? e.rotation:camera.orientation(e);
+        if(e.origin==Camp || e.origin==Keep && !Kingdom.human(e))
+        {
+            Landscape.building(g,e);
+            if(tick>0) Landscape.flag(g,cx,cy-161,e.origin==Keep ? BLUE:RED,tick);
+            return;
+        }
         int phase=(tick/12+e.id)%4;
         if(Kingdom.human(e) && e.origin!=Lamp && e.building==0)
         {
-            Kingdom.house(g,e,tick);
+            Kingdom.house(g,e,tick,camera);
             return;
         }
         oval(g,0x82151222,cx+10,cy+18,w*.56,h*.47);
@@ -108,10 +119,7 @@ class Workshop {
                 diamond(g,BRASS,cx,cy,15);diamond(g,GOLD,cx,cy,11);diamond(g,PAPER,cx,cy,6);
             }
             else {
-                Shape clip=g.getClip();
-                Kingdom.clipLight(g,e,4);
                 torch(g,cx,cy,tick,1);
-                g.setClip(clip);
             }
         }
         else {
@@ -155,7 +163,12 @@ class Workshop {
         if(e.origin!=Lamp)
         {
             int u=e.doorX()*TILE+30,v=e.doorY()*TILE+30;
-            int dx=Map.dx[6-2*e.rotation],dy=Map.dy[6-2*e.rotation];
+            if(camera!=null) {
+                Point door=camera.local(u,v),center=camera.local(cx,cy);
+                u=cx+door.x-center.x;
+                v=cy+door.y-center.y;
+            }
+            int dx=Map.dx[6-2*angle],dy=Map.dy[6-2*angle];
             for(int j=0;j<5;j++)
             {
                 int a=u-dx*(31-j*5),b=v-dy*(31-j*5);
@@ -183,17 +196,27 @@ class Workshop {
                 }
     }
 
-    static void rituals(Graphics2D g,Mission m)
+    static void rituals(Graphics2D g,Mission m,Camera camera)
     {
         Logistics l=m.logistics;
         if(l.altar!=null && m.world.visible(l.altar))
-            ritual(g,l.altar,l.altar.centerX()*30,l.altar.centerY()*30,1);
+        {
+            int x=l.altar.centerX()*30,y=l.altar.centerY()*30;
+            Graphics2D upright=camera.upright(g,x,y);
+            ritual(upright,l.altar,x,y,1);
+            upright.dispose();
+        }
         var w=l.carrier;
         if(w!=null && m.world.visible(w) && w.workTime>0 && w.order!=null &&
                 w.order.command()==Mission.Command.INSTALL && w.order.target()!=null && m.world.visible(w.order.target()))
         {
             double progress=1-w.workTime/(double)m.rules.get(Scenario.Key.INSTALL);
-            ritual(g,w.order.target(),View.x(w)-27,View.y(w)-28,progress);
+            var altar=w.order.target();
+            int x=altar.centerX()*30,y=altar.centerY()*30;
+            Point center=camera.local(x,y),p=camera.local(View.x(w),View.groundY(w));
+            Graphics2D upright=camera.upright(g,x,y);
+            ritual(upright,altar,x+p.x-center.x-27,y+p.y-center.y-9-View.rise(w),progress);
+            upright.dispose();
         }
     }
 
@@ -288,7 +311,8 @@ class Workshop {
     static void preview(Graphics2D g,Game game,Point p)
     {
         Mission m=game.mission;
-        int x=p.x/TILE,y=p.y/TILE;
+        int x=Math.floorDiv(p.x,TILE),y=Math.floorDiv(p.y,TILE);
+        if(!m.GameMap.inside(x,y)) return;
         Sites.Plan plan=m.sites.plan(m.sites.worker(),game.placing,x,y,game.angle);
         for(int i=-5;i<=6;i++)
         {
@@ -298,11 +322,12 @@ class Workshop {
         int u=plan.x()*TILE,v=plan.y()*TILE,w=plan.w()*TILE,h=plan.h()*TILE;
         boolean ok=plan.error().isEmpty();
         box(g,ok ? 0x772ec771:0x88d43d33,u,v,w,h);
-        Graphics2D ghost=(Graphics2D)g.create();
-        ghost.setComposite(AlphaComposite.SrcOver.derive(.56f));
         GameEntity shape=new GameEntity(game.placing,m.GameMap,m.TheHuman,plan.x(),plan.y(),game.angle,true);
+        Camera camera=new Camera(m);
+        Graphics2D ghost=camera.upright(g,shape.centerX()*30,shape.centerY()*30);
+        ghost.setComposite(AlphaComposite.SrcOver.derive(.56f));
         shape.plinth=plan.slope();
-        structure(ghost,shape,m.tick);
+        structure(ghost,shape,m.tick,camera);
         ghost.dispose();
         for(int i=plan.x();i<plan.x()+plan.w();i++) for(int j=plan.y();j<plan.y()+plan.h();j++)
         {
