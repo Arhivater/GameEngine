@@ -1,0 +1,146 @@
+[
+  {
+    "path": "com/badlogicgames/gdx/gdx/1.14.2/gdx-1.14.2.jar",
+    "sha256": "a835710bb135c2c687723b9474d5620f8158af90a96e07ce492f6169d7eee8cc",
+    "bytes": 2236597,
+    "target": "common"
+  },
+  {
+    "path": "com/badlogicgames/gdx/gdx-jnigen-loader/2.5.2/gdx-jnigen-loader-2.5.2.jar",
+    "sha256": "df81f23cfd6785c52d35e108eeaa3930f559d4d2770a6102e75ca7bfa6f9f27a",
+    "bytes": 9858,
+    "target": "common"
+  },
+  {
+    "path": "com/badlogicgames/gdx/gdx-backend-lwjgl3/1.14.2/gdx-backend-lwjgl3-1.14.2.jar",
+    "sha256": "86a046655217882372381b285728e14b17e2020abbc63bf019847b6eb21cf56a",
+    "bytes": 150230,
+    "target": "common"
+  },
+  {
+    "path": "com/badlogicgames/gdx/gdx-platform/1.14.2/gdx-platform-1.14.2-natives-desktop.jar",
+    "sha256": "f4847981d27c6524a30f5665036ec8c11f48c8eda7610bb63f742de95ffe1970",
+    "bytes": 526742,
+    "target": "common"
+  },
+  {
+    "path": "com/badlogicgames/jlayer/jlayer/1.0.1-gdx/jlayer-1.0.1-gdx.jar",
+    "sha256": "aabcdedc2e3fa41c4e138870523d743337f189931080630ba1a2285538cd00fb",
+    "bytes": 89845,
+    "target": "common"
+  },
+  {
+    "path": "org/jcraft/jorbis/0.0.17/jorbis-0.0.17.jar",
+    "sha256": "e067f29a3701426b67ed973036949c6e58ca5bb53eef7240b2e71e286d252a9e",
+    "bytes": 99701,
+    "target": "common"
+  },
+  {
+    "path": "org/lwjgl/lwjgl/3.3.3/lwjgl-3.3.3.jar",
+    "sha256": "dc9c7b2d48e8396d68895f8902ffa01e46253de44dfe927533ff09457ebfeec4",
+    "bytes": 785029,
+    "target": "common"
+  },
+  {
+    "path": "org/lwjgl/lwjgl/3.3.3/lwjgl-3.3.3-natives-windows.jar",
+    "sha256": "5ee63a19187efe5bb8747fd24f7b13257db348df5ad641113a3695e43f213959",
+    "bytes": 165442,
+    "target": "windows-x64"
+  },
+  {
+    "path": "org/lwjgl/lwjgl/3.3.3/lwjgl-3.3.3-natives-linux.jar",
+    "sha256": "e663738c519a06f6d659882fa8e4e09af7f10e921929ee5cc54a7587f62ed4c9",
+    "bytes": 114627,
+    "target": "linux-x64"
+  },
+  {
+    "path": "org/lwjgl/lwjgl-glfw/3.3.3/lwjgl-glfw-3.3.3.jar",
+    "sha256": "bedc757fd2b1b255146db26b74b9cbd1fcf5644b89b47b104fa721c741604259",
+    "bytes": 135546,
+    "target": "common"
+  },
+  {
+    "path": "org/lwjgl/lwjgl-glfw/3.3.3/lwjgl-glfw-3.3.3-natives-windows.jar",
+    "sha256": "98155b451dfc6f585089dec77a12f9c05789c4dceb8da472f9d308160101a70d",
+    "bytes": 166368,
+    "target": "windows-x64"
+  },
+  {
+    "path": "org/lwjgl/lwjgl-glfw/3.3.3/lwjgl-glfw-3.3.3-natives-linux.jar",
+    "sha256": "b8306062b17741f34269088751421f1ac21a597bfbbd0c6c61226301cde744b8",
+    "bytes": 118478,
+    "target": "linux-x64"
+  },
+  {
+    "path": "org/lwjgl/lwjgl-jemalloc/3.3.3/lwjgl-jemalloc-3.3.3.jar",
+    "sha256": "e99e31269e6678a4bfc62ef24c50a481c01cbdd004861ece9a59ba12768c6516",
+    "bytes": 43896,
+    "target": "common"
+  },
+  {
+    "path": "org/lwjgl/lwjgl-jemalloc/3.3.3/lwjgl-jemalloc-3.3.3-natives-windows.jar",
+    "sha256": "9949c8e49998bd0c878d842884011f1383e2851005091e0b2bcf7b7671b848eb",
+    "bytes": 180344,
+    "target": "windows-x64"
+  },
+  {
+    "path": "org/lwjgl/lwjgl-jemalloc/3.3.3/lwjgl-jemalloc-3.3.3-natives-linux.jar",
+    "sha256": "4e4a13d7015d42605bbcf7ef9faead46deac6409e4377a8ed4aea815f14634b3",
+    "bytes": 206779,
+    "target": "linux-x64"
+  },
+  {
+    "path": "org/lwjgl/lwjgl-openal/3.3.3/lwjgl-openal-3.3.3.jar",
+    "sha256": "ae0e82767cacf08921f578fba9d84753ddeb00ceada0510a2b4a882be28fbf95",
+    "bytes": 110586,
+    "target": "common"
+  },
+  {
+    "path": "org/lwjgl/lwjgl-openal/3.3.3/lwjgl-openal-3.3.3-natives-windows.jar",
+    "sha256": "e3da7c3db25c81db8d425ef1e3dbfa15000b040d669f008b0813c94333ac96c8",
+    "bytes": 698720,
+    "target": "windows-x64"
+  },
+  {
+    "path": "org/lwjgl/lwjgl-openal/3.3.3/lwjgl-openal-3.3.3-natives-linux.jar",
+    "sha256": "9030fed928a71eac2fdf4ce1643cc4ec724d8710e3b437bdce750bdc9e982b2a",
+    "bytes": 573224,
+    "target": "linux-x64"
+  },
+  {
+    "path": "org/lwjgl/lwjgl-opengl/3.3.3/lwjgl-opengl-3.3.3.jar",
+    "sha256": "5062da750e5f7ec89e27e8b67b7d40fa8c4b16890159e35f828116ce6c8eca1e",
+    "bytes": 929192,
+    "target": "common"
+  },
+  {
+    "path": "org/lwjgl/lwjgl-opengl/3.3.3/lwjgl-opengl-3.3.3-natives-windows.jar",
+    "sha256": "f45e5f60596b03b2e3d8b98a123c855ebd0b5154c8155dc2a56b890ccc907477",
+    "bytes": 101535,
+    "target": "windows-x64"
+  },
+  {
+    "path": "org/lwjgl/lwjgl-opengl/3.3.3/lwjgl-opengl-3.3.3-natives-linux.jar",
+    "sha256": "d823a92c6a2810b5112da304dcc6abcd4cb102706f74f7e934a223cea2051250",
+    "bytes": 80463,
+    "target": "linux-x64"
+  },
+  {
+    "path": "org/lwjgl/lwjgl-stb/3.3.3/lwjgl-stb-3.3.3.jar",
+    "sha256": "0cff7aa46ea9d70fcc20857015293ea80fbf21adcac34600c84da9b81a44ca93",
+    "bytes": 120283,
+    "target": "common"
+  },
+  {
+    "path": "org/lwjgl/lwjgl-stb/3.3.3/lwjgl-stb-3.3.3-natives-windows.jar",
+    "sha256": "d12ab866fe1169e924ac5b4d6bb7767ae7842a9fc8652798682c0069bb73fcf2",
+    "bytes": 261297,
+    "target": "windows-x64"
+  },
+  {
+    "path": "org/lwjgl/lwjgl-stb/3.3.3/lwjgl-stb-3.3.3-natives-linux.jar",
+    "sha256": "c4489068ddc6dc44b103071943f801a2d076634d4b74db470927f84a308219e1",
+    "bytes": 231820,
+    "target": "linux-x64"
+  }
+]
