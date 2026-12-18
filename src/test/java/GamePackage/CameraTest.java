@@ -10,6 +10,7 @@ import static GamePackage.GamePrototype.*;
 public final class CameraTest {
     public static void main(String[] args) throws Exception {
         smooth();
+        intersectingHallFaces();
         moving();
         check(new Mission());
         check(Skirmish.start(128, 1627, 0, 2));
@@ -58,6 +59,19 @@ public final class CameraTest {
         var migrated=SaveGame.decode(bytes);
         assert migrated.cameraTurn == 12 && migrated.cameraX == m.cameraX;
         assert SaveGame.decode(SaveGame.encode(migrated)).cameraTurn == 12;
+    }
+
+    private static void intersectingHallFaces() {
+        double diagonal=Math.sqrt(.5);
+        assert Math.abs(TownHall.boxFront(diagonal,diagonal,0,0,30,30,0)-30/diagonal)<1e-8;
+        assert Math.abs(TownHall.boxFront(diagonal,diagonal,0,0,30,30,30/diagonal))<1e-8;
+        assert TownHall.boxFront(1,0,12,40,18,24,17)==64;
+        double wall=71, towerCenter=65, radius=33;
+        assert TownHall.roundFront(0,towerCenter,radius,0)>wall;
+        assert TownHall.roundFront(0,towerCenter,radius,33)<wall;
+        // A wall that cuts into a tower occludes its edge, not its near bulge.
+        double crossing=Math.sqrt(radius*radius-Math.pow(wall-towerCenter,2));
+        assert Math.abs(TownHall.roundFront(0,towerCenter,radius,crossing)-wall)<1e-8;
     }
 
     private static void moving() {

@@ -431,21 +431,23 @@ final class TownHall {
     private static void gallery(Graphics2D g, Projection p, int x, int tick, double built, boolean fortress, int damage) {
         var wing=(Graphics2D)g.create();
         wing.translate(x,0);
-        int top=fortress ? -109:-65;
-        int height=(int)((78-top+79)*built);
-        wing.clipRect(-55,78-height,110,height);
-        towerWalls(wing,p,top,70,25,0xac9881,tick,damage,false,true);
-        if (damage==3) roofDamage(wing,p,top-5,29);
-        else if (fortress) {
-            towerRoof(wing,p,32,top-14,48,0x264778,true);
-            diamond(wing,GOLD,0,top-66,6);
-        } else {
-            for (int u:new int[]{-21,21}) for (int v:new int[]{-21,21}) {
-                int post=p.x(u,v);
-                double h=p.depth(u,v)*.46;
-                line(wing,BEAM,5,post,top-38+h,post,top-13+h);
-            }
-            towerRoof(wing,p,33,top-39,32,TILE_BLUE,false);
+        int eave=fortress ? -123:-102;
+        int roofRise=fortress ? 48:32;
+        int height=(int)((70-eave+roofRise+30)*built);
+        wing.clipRect(-55,70-height,110,height+22);
+        // Keep the upper story and cornice on the same plan as the roof eaves.
+        towerWalls(wing,p,eave+3,70,25,0xac9881,tick,damage,false,true);
+        var side=p;
+        for (int i=0; i<4; i++,side=side.next()) {
+            if (side.cos<.001) continue;
+            var cornice=side.face(wing,26);
+            blocks(cornice,-26,eave-2,52,10,8,0x92745f);
+            cornice.dispose();
+        }
+        if (damage==3) roofDamage(wing,p,eave,28);
+        else {
+            towerRoof(wing,p,29,eave,roofRise,TILE_BLUE,fortress);
+            if (fortress) diamond(wing,GOLD,0,eave-roofRise-4,6);
         }
         wing.dispose();
     }
@@ -872,10 +874,14 @@ final class TownHall {
 
     // Local heights stay upright. Camera depth controls the order of the
     // wings, their contact shadows and the visible side of each tower.
-    private record Layer(int x, int depth, int delay, boolean debris, java.util.function.Consumer<Graphics2D> paint) {
-        Layer(int x, int depth, int delay, java.util.function.Consumer<Graphics2D> paint) {
-            this(x,depth,delay,true,paint);
+    private record Layer(int x, int depth, int delay, boolean debris,
+                         java.util.function.DoubleUnaryOperator surface,
+                         java.util.function.Consumer<Graphics2D> paint) {
+        Layer(int x, int depth, int delay, java.util.function.DoubleUnaryOperator surface,
+              java.util.function.Consumer<Graphics2D> paint) {
+            this(x,depth,delay,true,surface,paint);
         }
+
         void draw(Graphics2D g, int ruin) {
             if (ruin <= delay) {
                 paint.accept(g);
@@ -901,6 +907,110 @@ final class TownHall {
             }
         }
     }
+
+    // Front depth of an orthographically projected footprint on a screen column.
+    static double boxFront(double cos, double sin, int u, int v, int width, int length, double x) {
+        double center=cos*u+sin*v;
+        double extent=Math.abs(cos)*width+Math.abs(sin)*length;
+        x=Math.clamp(x,center-extent,center+extent);
+        double du=Math.abs(sin)<1e-8 ? Double.POSITIVE_INFINITY:
+                Math.max((cos*x-u-width)/sin,(cos*x-u+width)/sin);
+        double dv=Math.abs(cos)<1e-8 ? Double.POSITIVE_INFINITY:
+                Math.max((v-length-sin*x)/cos,(v+length-sin*x)/cos);
+        return Math.min(du,dv);
+    }
+
+    private static java.util.function.DoubleUnaryOperator boxFront(Projection p, int u, int v,
+                                                                    int width, int length) {
+        return x -> boxFront(p.cos,p.sin,u,v,width,length,x);
+    }
+
+    static double roundFront(double centerX, double centerDepth, double radius, double x) {
+        double d=x-centerX;
+        return centerDepth+Math.sqrt(Math.max(0,radius*radius-d*d));
+    }
+
+    private static double wallFront(Projection p, double x) {
+        double u=Math.abs(p.cos)<1e-8 ? 0:Math.clamp((x-p.sin*71)/p.cos,-72,72);
+        return p.cos*71-p.sin*u;
+    }
+
+    private record HallFrame(GameEntity hall, double heading, int tick, int phase, int level,
+                             int damage, int age, int impact, double progress) {}
+
+    /** Composite opaque pieces in screen bands, so intersecting volumes never swap as whole sprites. */
+    private static final class HallOcclusion {
+        private static final int X=ART_HALF_WIDTH, Y=290, HEIGHT=440;
+        private static final double SCALE=1.25;
+        private static final int W=(int)(2*X*SCALE), H=(int)(HEIGHT*SCALE);
+        private record Cached(HallFrame frame, java.awt.image.BufferedImage image) {}
+        private final java.util.LinkedHashMap<GameEntity,Cached> frames=new java.util.LinkedHashMap<>(4,.75f,true);
+        private final java.util.ArrayList<java.awt.image.BufferedImage> parts=new java.util.ArrayList<>();
+        private final int[] oldOrder=new int[12], order=new int[12];
+        private final double[] depth=new double[12];
+
+        private static java.awt.image.BufferedImage buffer() {
+            return new java.awt.image.BufferedImage(W,H,java.awt.image.BufferedImage.TYPE_INT_ARGB_PRE);
+        }
+
+        private static void clear(Graphics2D g) {
+            g.setComposite(java.awt.AlphaComposite.Clear);
+            g.fillRect(0,0,W,H);
+            g.setComposite(java.awt.AlphaComposite.SrcOver);
+        }
+
+        void draw(Graphics2D out, HallFrame frame, java.util.List<Layer> layers) {
+            var cached=frames.get(frame.hall);
+            if (cached!=null && cached.frame.equals(frame)) {
+                out.drawImage(cached.image,-X,-Y,2*X,HEIGHT,null);
+                return;
+            }
+            if (cached==null && frames.size()>=3) frames.pollFirstEntry();
+            var result=cached==null ? buffer():cached.image;
+            int n=layers.size();
+            while (parts.size()<n) parts.add(buffer());
+            for (int i=0;i<n;i++) {
+                var g=Art.brush(parts.get(i));
+                clear(g);
+                g.scale(SCALE,SCALE);
+                g.translate(X,Y);
+                layers.get(i).paint.accept(g);
+                g.dispose();
+            }
+            var target=result.createGraphics();
+            clear(target);
+            int start=0;
+            for (int col=0;col<W;col++) {
+                double x=(col+.5)/SCALE-X;
+                for (int i=0;i<n;i++) {
+                    depth[i]=layers.get(i).surface.applyAsDouble(x);
+                    int j=i;
+                    while (j>0 && depth[order[j-1]]>depth[i]) {
+                        order[j]=order[j-1];
+                        j--;
+                    }
+                    order[j]=i;
+                }
+                boolean change=col==0;
+                for (int i=0;i<n && !change;i++) change=oldOrder[i]!=order[i];
+                if (change) {
+                    if (col>start) strip(target,n,start,col);
+                    System.arraycopy(order,0,oldOrder,0,n);
+                    start=col;
+                }
+            }
+            strip(target,n,start,W);
+            target.dispose();
+            frames.put(frame.hall,new Cached(frame,result));
+            out.drawImage(result,-X,-Y,2*X,HEIGHT,null);
+        }
+
+        private void strip(Graphics2D g, int n, int a, int b) {
+            for (int i=0;i<n;i++) g.drawImage(parts.get(oldOrder[i]),a,0,b,H,a,0,b,H,null);
+        }
+    }
+
+    private static final ThreadLocal<HallOcclusion> occlusion=ThreadLocal.withInitial(HallOcclusion::new);
 
     private static void solidBox(Graphics2D g, Projection p, int halfU, int halfV,
                                  int top, int base, int material) {
@@ -952,11 +1062,8 @@ final class TownHall {
         tower.dispose();
     }
 
-    private static void core(Graphics2D g, Projection p, int level, int tick, int phase,
-                             int damage, int age, double fort, int bx, int bd) {
-        hall(g,p,level,tick,damage,phase);
-        if (level == 1) cottage(g,p,age,tick,damage);
-        if (fort > 0) {
+    private static void keepTower(Graphics2D g, Projection p, int tick, int damage, int age,
+                                  double fort, int bx, int bd) {
             int center = p.x(0,8);
             int bellY = (int)(bd*.24)-150;
             if (age >= 0 && bd < 0 && Math.abs(bx-center)<58) {
@@ -974,7 +1081,6 @@ final class TownHall {
                 donjon(glass,p,fort,damage,tick);
                 glass.dispose();
             } else donjon(g,p,fort,damage,tick);
-        }
     }
 
     static int collapseFrame(GameEntity hall) {
@@ -1122,24 +1228,30 @@ final class TownHall {
         int bx = p.x(-70,-67), bd = p.depth(-70,-67);
         int gx = p.x(69,-32), gd = p.depth(69,-32);
         var layers = new java.util.ArrayList<Layer>(10);
-        layers.add(new Layer(0,0,3,part -> core(part,p,level,tick,phase,damage,age,fort,bx,bd)));
+        layers.add(new Layer(0,0,3,boxFront(p,0,0,level==1 ? 55:61,level==1 ? 46:57),part -> {
+            hall(part,p,level,tick,damage,phase);
+            if (level==1) cottage(part,p,age,tick,damage);
+            // The central donjon emerges through this roof and is part of the same volume.
+            if (fort>0) keepTower(part,p,tick,damage,age,fort,bx,bd);
+        }));
         Projection boundary=p;
         for (int id=0; id<4; id++, boundary=boundary.next()) {
             int face=id;
             Projection side=boundary;
+            if (level>1 && side.cos<.001) continue;
             int d=side.depth(0,71);
-            layers.add(new Layer(side.x(0,71),d,3,false,
+            layers.add(new Layer(side.x(0,71),d,3,false,x -> wallFront(side,x),
                     part -> perimeterFace(part,side,face,level,phase,tick,built,fort,damage)));
         }
         if (level == 1) {
             if (progress>.025) {
                 int height = (int)((progress-.025)*680);
-                layers.add(new Layer(bx,bd,4,part -> blocks(part,bx-21,40+(int)(bd*.46)-height,42,height,11,0x907361)));
+                layers.add(new Layer(bx,bd,4,boxFront(p,-70,-67,22,22),part -> blocks(part,bx-21,40+(int)(bd*.46)-height,42,height,11,0x907361)));
             }
         } else {
             oval(g,0x73211928,bx+9,40+bd*.46,35,12);
             oval(g,0x73211928,gx+9,40+gd*.46,36,13);
-            layers.add(new Layer(gx,gd,1,part -> {
+            layers.add(new Layer(gx,gd,1,boxFront(p,69,-32,25,25),part -> {
                 var annex = (Graphics2D)part.create();
                 annex.translate(0,(int)(gd*.46)-32);
                 if (built < .26) wing(annex,gx,70,tick);
@@ -1147,7 +1259,7 @@ final class TownHall {
                 else gallery(annex,p,gx,tick,.75+.25*fort,true,damage);
                 annex.dispose();
             }));
-            layers.add(new Layer(bx,bd,4,part -> {
+            layers.add(new Layer(bx,bd,4,boxFront(p,-70,-67,21,21),part -> {
                 var tower = (Graphics2D)part.create();
                 int offset = (int)(bd*.24);
                 tower.translate(0,offset);
@@ -1161,11 +1273,13 @@ final class TownHall {
                 int x = p.x(side*68,65);
                 int foot = 40+(int)(depth*.46);
                 oval(g,0x73211928,x+8,foot,38,12);
-                layers.add(new Layer(x,depth,side+1,part -> bastion(part,p,x,foot,tick,Math.min(1,(fort-.06)*1.6))));
+                layers.add(new Layer(x,depth,side+1,u -> roundFront(x,depth,33,u),part -> bastion(part,p,x,foot,tick,Math.min(1,(fort-.06)*1.6))));
             }
         }
         layers.sort(java.util.Comparator.comparingInt(Layer::depth));
-        for (var layer : layers) layer.draw(g,ruin);
+        if (level>=2 && ruin<0)
+            occlusion.get().draw(g,new HallFrame(e,heading,tick,phase,level,damage,age,collapseFrame(e),progress),layers);
+        else for (var layer : layers) layer.draw(g,ruin);
         if (ruin>=7) wreckage(g,p,level,ruin);
         int falling = ruin < 0 ? collapseFrame(e) : ruin;
         if (falling >= 0) collapse(g,p,level,damage,falling);
