@@ -291,7 +291,7 @@ final class TownHall {
 
     private record Post(int x, int depth) {}
 
-    private static void bellDeck(Graphics2D g, Projection p, int half, int y) {
+    private static void bellDeck(Graphics2D g, Projection p, int half, int y, boolean cottage) {
         int edge=half+2;
         // The bottom of each upright meets this one physical deck.
         var side=p;
@@ -312,19 +312,26 @@ final class TownHall {
             box(deck,shade(0x986a43,Math.floorMod(v*7,19)-9),-edge+1,v,2*edge-2,row);
             line(deck,0xb88451,1,-edge+2,v+1,edge-2,v+1);
         }
-        // A hinged hatch in world coordinates, offset so the bell doesn't always hide it.
         int u=-half+4, v=2;
         box(deck,INK,u-1,v-1,18,17);
-        box(deck,0xb5804c,u,v,16,15);
-        box(deck,0x9c6a3d,u+2,v+2,12,11);
-        line(deck,0xd3a577,1.3,u+1,v+1,u+14,v+1);
-        for (int hinge:new int[]{u+3,u+10}) box(deck,0x6a5842,hinge,v-1,3,5);
-        box(deck,0x493122,u+6,v+11,5,2);
+        if (cottage) {
+            // An open access hatch above a timber stairwell through the sloping roof.
+            box(deck,0x291e18,u+1,v+1,14,13);
+            line(deck,0xdbad73,1.8,u+2,v+2,u+13,v+2);
+            line(deck,0x9d6943,2,u+3,v+6,u+12,v+6);
+            line(deck,0x725031,1.5,u+4,v+10,u+11,v+10);
+        } else {
+            box(deck,0xb5804c,u,v,16,15);
+            box(deck,0x9c6a3d,u+2,v+2,12,11);
+            line(deck,0xd3a577,1.3,u+1,v+1,u+14,v+1);
+            for (int hinge:new int[]{u+3,u+10}) box(deck,0x6a5842,hinge,v-1,3,5);
+            box(deck,0x493122,u+6,v+11,5,2);
+        }
         deck.dispose();
     }
 
-    private static void bellFrame(Graphics2D g, Projection p, int half, int y, int age) {
-        bellDeck(g,p,half,y);
+    private static void bellFrame(Graphics2D g, Projection p, int half, int y, int age, boolean cottage) {
+        bellDeck(g,p,half,y,cottage);
         var posts=new java.util.ArrayList<Post>(4);
         for (int u:new int[]{-half,half}) for (int v:new int[]{-half,half})
             posts.add(new Post(p.x(u,v),p.depth(u,v)));
@@ -345,12 +352,19 @@ final class TownHall {
         }
     }
 
-    private static void belfry(Graphics2D g, Projection p, int x, int foot, int age, int tick, int level, int damage) {
+    private static final int BELFRY_U=-70, BELFRY_V=-67;
+    private static final int BELFRY_DECK=-111;
+    private static final double HALL_PITCH=.46;
+
+    private static void belfry(Graphics2D g, Projection p, int age, int tick, int level, int damage) {
         var tower=(Graphics2D)g.create();
-        tower.translate(x,0);
-        int y=-132;
-        towerWalls(tower,p,y,foot,21,level==1 ? 0x9e6843:0xad9985,tick,damage,false,level>=2);
-        bellFrame(tower,p,21,y,age);
+        // One rigid position for the footing, shaft, deck, roof and mast.
+        // Using a second pitch (.24) above the footing made the shaft stretch during an orbit.
+        tower.translate(p.cos*BELFRY_U+p.sin*BELFRY_V,
+                (p.cos*BELFRY_V-p.sin*BELFRY_U)*HALL_PITCH);
+        int y=BELFRY_DECK;
+        towerWalls(tower,p,y,40,21,0xad9985,tick,damage,false,true);
+        bellFrame(tower,p,21,y,age,false);
         if (damage==3) roofDamage(tower,p,y-42,30);
         else {
             towerRoof(tower,p,30,y-42,47,level==1 ? 0x844734:0x284675,level==3);
@@ -936,6 +950,27 @@ final class TownHall {
         return -24-44*(1-Math.min(1,Math.abs(u)/60.));
     }
 
+    private static void cottageStairwell(Graphics2D g, Projection p, int u, int v, int half) {
+        // Align the access shaft exactly under the hatch; its bottom is cut to fit the tiles.
+        int left=u-half+2, right=left+20, back=v+1, front=v+19;
+        int[] us={left,right,right,left}, vs={back,back,front,front};
+        for (int i=0; i<4; i++) {
+            int j=(i+1)&3;
+            int x0=p.x(us[i],vs[i]), x1=p.x(us[j],vs[j]);
+            if (x0<=x1) continue;
+            double d0=p.depth(us[i],vs[i])*HALL_PITCH, d1=p.depth(us[j],vs[j])*HALL_PITCH;
+            double y0=cottageRoofHeight(us[i])+d0+2, y1=cottageRoofHeight(us[j])+d1+2;
+            poly(g,i%2==0 ? 0x895335:0x613a28,x0,-73+d0,x1,-73+d1,x1,y1,x0,y0);
+            for (int board=0; board<=4; board++) {
+                double t=board/4.;
+                double x=x0+(x1-x0)*t, depth=d0+(d1-d0)*t;
+                double bottom=cottageRoofHeight((int)Math.round(us[i]+(us[j]-us[i])*t))+depth+1;
+                line(g,board==0 || board==4 ? INK:0x553623,board==0 || board==4 ? 2:1,x,-73+depth,x,bottom);
+            }
+            line(g,EDGE,1.5,x0,y0-1,x1,y1-1);
+        }
+    }
+
     private static void cottageBelfryFeet(Graphics2D g, Projection p, int u, int v, int half) {
         // World-space corner posts meet the actual sloping roof, not a screen height.
         for (int du : new int[]{-half,half}) for (int dv : new int[]{-half,half}) {
@@ -956,32 +991,71 @@ final class TownHall {
         }
     }
 
-    private static void cottage(Graphics2D g, Projection p, int age, int tick, int damage) {
-        int u = p.x(36,-23);
-        int base = (int)Math.round(cottageRoofHeight(36)+p.depth(36,-23)*.46+4);
-        int y = base-48;
-        var chimney=(Graphics2D)g.create();
-        chimney.translate(u,base);
-        solidBox(chimney,p,9,8,-48,0,0x8e5147);
-        solidBox(chimney,p,11,10,-55,-46,0x5d4035);
-        chimney.dispose();
+    private static final int COTTAGE_BELL_U=-18, COTTAGE_BELL_V=-29;
+    private static final int COTTAGE_FLUE_U=36, COTTAGE_FLUE_V=20;
+
+    private static void cottageChimney(Graphics2D g, Projection p, int tick) {
+        int u=COTTAGE_FLUE_U, v=COTTAGE_FLUE_V;
+        int x=p.x(u,v);
+        double depth=p.depth(u,v)*HALL_PITCH;
+        int top=(int)Math.round(cottageRoofHeight(u))-48;
+        int[] us={u-9,u+9,u+9,u-9}, vs={v-8,v-8,v+8,v+8};
+        Projection right=p.next(), rear=right.next(), left=rear.next();
+        Projection[] sides={rear,right,p,left};
+        for (int i=0; i<4; i++) {
+            int j=(i+1)&3;
+            int x0=p.x(us[i],vs[i]), x1=p.x(us[j],vs[j]);
+            if (x0<=x1) continue;
+            double d0=p.depth(us[i],vs[i])*HALL_PITCH, d1=p.depth(us[j],vs[j])*HALL_PITCH;
+            double b0=cottageRoofHeight(us[i])+d0+1, b1=cottageRoofHeight(us[j])+d1+1;
+            var wall=(Graphics2D)g.create();
+            var cut=new java.awt.geom.Path2D.Double();
+            cut.moveTo(x0,top+d0);
+            cut.lineTo(x1,top+d1);
+            cut.lineTo(x1,b1);
+            cut.lineTo(x0,b0);
+            cut.closePath();
+            wall.clip(cut);
+            wall.translate(x,depth);
+            var f=sides[i].face(wall,i%2==0 ? 8:9);
+            int half=i%2==0 ? 9:8;
+            blocks(f,-half-1,top-1,2*half+2,61,8,i%2==0 ? 0x985e50:0x814b42);
+            f.dispose();
+            wall.dispose();
+            // The lead flashing, like the brickwork, terminates on the roof pitch.
+            line(g,0x603a30,2.1,x0,b0,x1,b1);
+            line(g,0xb87850,1,x0,b0+1.5,x1,b1+1.5);
+        }
+        var cap=(Graphics2D)g.create();
+        cap.translate(x,depth);
+        solidBox(cap,p,11,10,top-5,top+2,0x5d4035);
+        cap.dispose();
         for (int i=0; i<4; i++) {
             double k = Math.floorMod(idleFrame(tick)+i*4,Animation.POSES)/(double)Animation.POSES;
-            oval(g, ((int)(75-63*k)<<24)|0xd7bd9e,u+k*k*23,y-6-k*38,4+k*6,5+k*5);
+            oval(g, ((int)(75-63*k)<<24)|0xd7bd9e,x+k*k*23,top+depth-10-k*38,4+k*6,5+k*5);
         }
-        int towerU=-18, towerV=-29;
+    }
+
+    private static void cottage(Graphics2D g, Projection p, int age, int tick, int damage) {
+        // The two fixtures occupy opposite roof corners. At their overlap the
+        // nearer fixture must exchange places with the farther one on the return orbit.
+        boolean flueInFront = p.depth(COTTAGE_FLUE_U,COTTAGE_FLUE_V)>p.depth(COTTAGE_BELL_U,COTTAGE_BELL_V);
+        if (!flueInFront) cottageChimney(g,p,tick);
+        int towerU=COTTAGE_BELL_U, towerV=COTTAGE_BELL_V;
         int x = p.x(towerU,towerV);
         int foot = (int)(p.depth(towerU,towerV)*.46)-68;
+        cottageStairwell(g,p,towerU,towerV,19);
         cottageBelfryFeet(g,p,towerU,towerV,19);
         var tower=(Graphics2D)g.create();
         tower.translate(x,0);
-        bellFrame(tower,p,19,foot-5,age);
+        bellFrame(tower,p,19,foot-5,age,true);
         if (damage==3) roofDamage(tower,p,foot-48,27);
         else {
             towerRoof(tower,p,27,foot-48,25,0x854032,false);
             pennant(tower,p,0,foot-86,tick);
         }
         tower.dispose();
+        if (flueInFront) cottageChimney(g,p,tick);
     }
 
     // Local heights stay upright. Camera depth controls the order of the
@@ -1169,27 +1243,6 @@ final class TownHall {
         tower.dispose();
     }
 
-    private static void keepTower(Graphics2D g, Projection p, int tick, int damage, int age,
-                                  double fort, int bx, int bd) {
-            int center = 0;
-            int bellY = (int)(bd*.24)-150;
-            if (age >= 0 && bd < 0 && Math.abs(bx-center)<58) {
-                // Only the foreground tower fades. The bell remains at its world anchor.
-                var hole = new java.awt.geom.Ellipse2D.Double(bx-25,bellY-25,50,50);
-                var outside = new java.awt.geom.Area(new java.awt.Rectangle(-90,-262,180,270));
-                outside.subtract(new java.awt.geom.Area(hole));
-                var solid = (Graphics2D)g.create();
-                solid.clip(outside);
-                donjon(solid,p,fort,damage,tick);
-                solid.dispose();
-                var glass = (Graphics2D)g.create();
-                glass.clip(hole);
-                glass.setComposite(java.awt.AlphaComposite.SrcOver.derive(.12f));
-                donjon(glass,p,fort,damage,tick);
-                glass.dispose();
-            } else donjon(g,p,fort,damage,tick);
-    }
-
     static int collapseFrame(GameEntity hall) {
         int left = hall.collapseUntil-hall.location.world.m.tick;
         if (left<=0 || hall.collapseStage!=Regalia.health(hall)) return -1;
@@ -1332,14 +1385,14 @@ final class TownHall {
         int age = ruin < 0 ? ringing(e) : -1;
         if (e.width()<GamePrototype.Keep.width) foundation(g,p,e.plinth);
         else if (ruin<0) oval(g,0x33171119,0,42,106,38);
-        int bx = p.x(-70,-67), bd = p.depth(-70,-67);
+        int bx = p.x(BELFRY_U,BELFRY_V), bd = p.depth(BELFRY_U,BELFRY_V);
         int gx = p.x(69,-32), gd = p.depth(69,-32);
         var layers = new java.util.ArrayList<Layer>(10);
         layers.add(new Layer(0,0,3,boxFront(p,0,0,level==1 ? 55:61,level==1 ? 46:57),part -> {
             hall(part,p,level,tick,damage,phase);
             if (level==1) cottage(part,p,age,tick,damage);
             // The central donjon emerges through this roof and is part of the same volume.
-            if (fort>0) keepTower(part,p,tick,damage,age,fort,bx,bd);
+            if (fort>0) donjon(part,p,fort,damage,tick);
         }));
         Projection boundary=p;
         for (int id=0; id<4; id++, boundary=boundary.next()) {
@@ -1367,13 +1420,8 @@ final class TownHall {
                 else gallery(annex,p,gx,tick,.75+.25*fort,true,damage);
                 annex.dispose();
             }));
-            layers.add(new Layer(bx,bd,4,boxFront(p,-70,-67,21,21),part -> {
-                var tower = (Graphics2D)part.create();
-                int offset = (int)(bd*.24);
-                tower.translate(0,offset);
-                belfry(tower,p,bx,40+(int)(bd*.46)-offset,age,tick,level,damage);
-                tower.dispose();
-            }));
+            layers.add(new Layer(bx,bd,4,boxFront(p,BELFRY_U,BELFRY_V,21,21),
+                    part -> belfry(part,p,age,tick,level,damage)));
         }
         if (fort > .06) {
             for (int side : new int[]{-1,1}) {

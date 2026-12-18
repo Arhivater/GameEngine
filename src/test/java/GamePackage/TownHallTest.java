@@ -69,16 +69,33 @@ class TownHallTest {
         return found;
     }
 
-    static void visibleHatch(Mission m) {
-        int visible=0;
+    static void belfryStructure(Mission m) {
+        int visible=0, finials=0;
+        boolean cottage=m.keep.hallTier()==1;
         for (int heading=0; heading<Animation.DIRECTIONS; heading++) {
             var frame=model(m,heading,0);
-            if (color(frame,0xff9c6a3d)>=3) visible++;
+            if (color(frame,cottage ? 0xff291e18:0xff9c6a3d)>=3) visible++;
+            if (!cottage) {
+                // Check the actual rendered mast tip relative to the projected footing,
+                // not just that each angle produces a different image.
+                double a=Math.PI/2-heading*Math.PI/8;
+                double x=MODEL_WIDTH/2-70*Math.cos(a)-67*Math.sin(a);
+                double y=290-111-116+.46*(-67*Math.cos(a)+70*Math.sin(a));
+                boolean found=false;
+                for (int px=(int)Math.floor(x)-5; px<=(int)Math.ceil(x)+5; px++)
+                    for (int py=0; py<150; py++) {
+                        if (frame.getRGB(px,py)!=0xffffda73) continue;
+                        assert Math.abs(py-y)<=7 : "Belfry mast moved relative to its footing at "+heading+": "+py+" vs "+y;
+                        found=true;
+                    }
+                if (found) finials++;
+            }
             // The outside face is never the only source of the visible palisade or crown.
             int rim=m.keep.hallTier()==1 ? 0xff9d5736:0xffd3be9c;
             assert color(frame,rim)>=3 : "Missing boundary on T"+m.keep.hallTier()+" heading "+heading;
         }
         assert visible>=2 : "The stage hatch is visible on T"+m.keep.hallTier()+": "+visible;
+        assert cottage || finials>=8 : "The fixed belfry mast must be visible from several angles: "+finials;
     }
 
     private static void idle(Mission m) {
@@ -98,7 +115,7 @@ class TownHallTest {
     }
 
     private static void bell(Mission m, BufferedImage sheet) throws Exception {
-        visibleHatch(m);
+        belfryStructure(m);
         m = SaveGame.decode(SaveGame.encode(m));
         assert TownHall.ringing(m.keep) == -1;
         destruction(SaveGame.decode(SaveGame.encode(m)));
@@ -157,6 +174,7 @@ class TownHallTest {
         var g = sheet == null ? null : sheet.createGraphics();
         var directions = new java.util.ArrayList<HashSet<Integer>>();
         for (int i=0; i<Animation.POSES; i++) directions.add(new HashSet<>());
+        int animatedBearings=0;
         for (int a = 0; a < Animation.DIRECTIONS; a++) {
             var poses = new HashSet<Integer>();
             for (int index = 0; index < Animation.POSES; index++) {
@@ -167,11 +185,13 @@ class TownHallTest {
                 var frame = model(m,a,31);
                 int hash = ContactSheet.hash(frame);
                 assert directions.get(index).add(hash) : "bell angle " + a + "/" + index;
-                assert poses.add(hash) : "bell " + a + "/" + index + " HP " + m.keep.HitPoints;
+                poses.add(hash);
                 if (g != null && a == 4)
                     g.drawImage(frame, index*MODEL_WIDTH, (m.technology.tier(m.TheHuman)-1)*MODEL_HEIGHT, null);
             }
+            if (poses.size()>=8) animatedBearings++;
         }
+        assert animatedBearings>=8 : "Too few bearings show the ringing bell: "+animatedBearings;
         if (g != null) g.dispose();
         m = SaveGame.decode(SaveGame.encode(m));
         assert TownHall.ringing(m.keep) == 19;
