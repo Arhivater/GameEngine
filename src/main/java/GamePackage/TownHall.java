@@ -733,17 +733,45 @@ final class TownHall {
         }
     }
 
+    private static double cottageRoofHeight(int u) {
+        // The T1 ridge runs along v; its eaves use hall()'s 55 + 5 span.
+        return -24-44*(1-Math.min(1,Math.abs(u)/60.));
+    }
+
+    private static void cottageBelfryFeet(Graphics2D g, Projection p, int u, int v, int half) {
+        // World-space corner posts meet the actual sloping roof, not a screen height.
+        for (int du : new int[]{-half,half}) for (int dv : new int[]{-half,half}) {
+            int px=p.x(u+du,v+dv);
+            double depth=p.depth(u+du,v+dv)*.46;
+            double deck=-73+depth;
+            double roof=cottageRoofHeight(u+du)+depth+2;
+            line(g,INK,7,px,deck-2,px,roof);
+            line(g,0x965132,5,px,deck-2,px,roof);
+            line(g,EDGE,1.6,px-1,deck,px-1,roof-1);
+        }
+        for (int dv : new int[]{-half,half}) {
+            int a=p.x(u-half,v+dv), b=p.x(u+half,v+dv);
+            double aDepth=p.depth(u-half,v+dv)*.46;
+            double bDepth=p.depth(u+half,v+dv)*.46;
+            line(g,INK,5,a,cottageRoofHeight(u-half)+aDepth-3,b,-74+bDepth);
+            line(g,BEAM,3,a,cottageRoofHeight(u-half)+aDepth-3,b,-74+bDepth);
+        }
+    }
+
     private static void cottage(Graphics2D g, Projection p, int age, int tick, int damage) {
         int u = p.x(36,-23);
-        int y = (int)(p.depth(36,-23)*.46)-89;
-        blocks(g,u-10,y,20,45,9,0x8e5147);
+        int base = (int)Math.round(cottageRoofHeight(36)+p.depth(36,-23)*.46+4);
+        int y = base-48;
+        blocks(g,u-10,y,20,48,9,0x8e5147);
         box(g,INK,u-13,y-4,26,7);
         for (int i=0; i<4; i++) {
             double k = Math.floorMod(idleFrame(tick)+i*4,Animation.POSES)/(double)Animation.POSES;
             oval(g, ((int)(75-63*k)<<24)|0xd7bd9e,u+k*k*23,y-6-k*38,4+k*6,5+k*5);
         }
-        int x = p.x(-18,-29);
-        int foot = (int)(p.depth(-18,-29)*.46)-68;
+        int towerU=-18, towerV=-29;
+        int x = p.x(towerU,towerV);
+        int foot = (int)(p.depth(towerU,towerV)*.46)-68;
+        cottageBelfryFeet(g,p,towerU,towerV,19);
         var tower=(Graphics2D)g.create();
         tower.translate(x,0);
         bellFrame(tower,p,19,foot-5,age);
