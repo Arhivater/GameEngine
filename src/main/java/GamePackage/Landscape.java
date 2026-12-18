@@ -13,6 +13,8 @@ class Landscape {
     private static final int CHUNK=10*TILE, HALF=CHUNK/2;
     private final int riverX,riverCell;
     private final int[] bridges;
+    private final java.util.List<InitialMap.Cell> surface;
+    private final boolean[][] water;
     private final java.util.List<int[]> sconces=new java.util.ArrayList<>();
     private static final java.util.concurrent.ExecutorService painter=
             java.util.concurrent.Executors.newFixedThreadPool(2,r -> Thread.ofPlatform().daemon().name("Landscape").unstarted(r));
@@ -36,6 +38,11 @@ class Landscape {
         int[][] roads=m.layout==null ? Crossing.roads:m.layout.paths.toArray(int[][]::new);
         scenery=java.util.List.copyOf(m.nature.PlayerEntity);
         int w=m.GameMap.width,h=m.GameMap.height;
+        // Snapshot the initial surface for the background painters.
+        TerrainLayout plan=m.terrain();
+        surface=plan==null ? java.util.List.of():plan.surfaceEdits;
+        water=new boolean[surface.isEmpty() ? 0:w][];
+        for(int x=0;x<water.length;x++) water[x]=m.GameMap.water[x].clone();
         columns=(w*TILE+CHUNK-1)/CHUNK;rows=(h*TILE+CHUNK-1)/CHUNK;
         chart=new BufferedImage(w*3,h*3,BufferedImage.TYPE_INT_RGB);
         Graphics2D g=chart.createGraphics();
@@ -185,7 +192,7 @@ class Landscape {
             }
         }
         g.translate(-ox,-oy);
-        if(ox<=riverX+120 && ox+CHUNK>=riverX-120) river(g,oy);
+        waterways(g,image,ox,oy);
         for(GameEntity e:scenery)
         {
             int x=e.centerX()*30,y=e.centerY()*30;
@@ -215,6 +222,83 @@ class Landscape {
         g.dispose();
         illuminate(image,ox,oy);
         return finish(image,3);
+    }
+
+    private void waterways(Graphics2D g, BufferedImage image, int ox, int oy) {
+        if (ox <= riverX + 120 && ox + CHUNK >= riverX - 120) {
+            // The original banks extend into the next tile and can cross a chunk edge.
+            var ground = new java.util.ArrayList<java.awt.image.Raster>();
+            var bounds = new Rectangle(ox, oy, CHUNK, CHUNK);
+            for (var cell : surface) {
+                if (cell.water() || cell.x() < riverCell || cell.x() > riverCell + 1) {
+                    continue;
+                }
+                int bank = 20;
+                int x = cell.x() * TILE - (cell.x() == riverCell ? bank : 0);
+                var passage = new Rectangle(x, cell.y() * TILE, TILE + bank, TILE);
+                Rectangle part = bounds.intersection(passage);
+                if (!part.isEmpty()) {
+                    // Preserve just the affected ground pixels. A complex Java2D clip
+                    // also changes rasterisation of stones on the opposite bank.
+                    ground.add(image.getData(new Rectangle((part.x - ox) / 2, (part.y - oy) / 2,
+                            part.width / 2, part.height / 2)));
+                }
+            }
+            river(g, oy);
+            for (var patch : ground) {
+                image.setData(patch);
+            }
+        }
+        for (var cell : surface) {
+            int x = cell.x() * TILE, y = cell.y() * TILE;
+            if (!cell.bridge() && !cell.water()) {
+                continue;
+            }
+            if (x < ox || x >= ox + CHUNK || y < oy || y >= oy + CHUNK) {
+                continue;
+            }
+            var tile = (Graphics2D)g.create(x, y, TILE, TILE);
+            var random = new Random(121L + cell.x() * 713L + cell.y() * 331L);
+            if (water[cell.x()][cell.y()]) {
+                pool(tile, random, cell.x(), cell.y());
+            } else if (cell.bridge()) {
+                deck(tile, random);
+            }
+            tile.dispose();
+        }
+    }
+
+    private void pool(Graphics2D g, Random random, int x, int y) {
+        box(g, 0x25354b, 0, 0, TILE, TILE);
+        for (int i = 0; i < 36; i++) {
+            box(g, i % 3 == 0 ? 0x6681a3a2 : 0x68141e38,
+                    random.nextInt(TILE), random.nextInt(TILE), 6 + random.nextInt(16), 2);
+        }
+        // Rotate the east bank around the cell. Adjacent water shares an open edge.
+        for (int d = 0; d < 8; d += 2) {
+            int u = x + Map.dx[d], v = y + Map.dy[d];
+            if (u >= 0 && u < water.length && v >= 0 && v < water[u].length && !water[u][v]) {
+                for (int i = 0; i < TILE; i += 4) {
+                    int bank = TILE - 6 - random.nextInt(4);
+                    box(g, 0x566162, bank, i, 4, 4);
+                    box(g, 0x231e2b, bank + 4, i, 6, 4);
+                }
+            }
+            g.rotate(-Math.PI / 2, TILE / 2., TILE / 2.);
+        }
+    }
+
+    private static void deck(Graphics2D g, Random random) {
+        box(g, 0x251e20, 0, 0, TILE, TILE);
+        for (int x = 0; x < TILE; x += 12) {
+            box(g, shade(0x885438, random.nextInt(25) - 12), x + 1, 0, 10, TILE);
+            box(g, 0xc18a52, x + 2, 0, 2, TILE);
+            for (int i = 0; i < 4; i++) {
+                box(g, 0x82442220, x + 4 + random.nextInt(5), random.nextInt(TILE), 2, 14);
+            }
+            box(g, 0x201923, x + 4, 6, 4, 4);
+            box(g, 0x201923, x + 4, TILE - 10, 4, 4);
+        }
     }
 
     private void river(Graphics2D g, int oy)
@@ -366,13 +450,14 @@ class Landscape {
         {
             if(!m.map().visible(0,p[0]/TILE,p[1]/TILE) || Math.abs(p[0]-riverX)!=93 || !g.hitClip(p[0]-150,p[1]-100,300,200)) continue;
             int side=p[0]<riverX ? 1:-1;
+            int column=riverCell+(side>0 ? 0:1);
             for(int i=0;i<18;i++)
             {
-                int v=p[1]+(m.GameMap.water[riverCell][p[1]/TILE-1] ? -1:1)*(12+i*4);
-                if(!m.GameMap.water[riverCell][v/TILE]) continue;
+                int v=p[1]+(m.GameMap.water[column][p[1]/TILE-1] ? -1:1)*(12+i*4);
+                if(!m.GameMap.water[column][v/TILE]) continue;
                 int u=riverX-side*(44-i/2)+(int)(8*Math.sin(m.tick*.18+i*7));
                 int alpha=(19-i)*7;
-                box(g,(alpha<<24)|0xff993a,u-9,v,12+i*11%17,2);
+                box(g,(alpha<<24)|0xff993a,u-9,v,Math.min(12+i*11%17,(column+1)*TILE-u+9),2);
             }
         }
         if(m.active()==m.keep && m.map().visible(0,m.rallyX,m.rallyY)) {
@@ -398,7 +483,11 @@ class Landscape {
         for(int i=0;i<m.GameMap.height*3;i++)
         {
             int y=(i*163+m.tick*2)%(m.GameMap.height*TILE),x=riverX-47+i*43%84;
-            if(m.GameMap.water[riverCell][y/TILE]) box(g,0x7982979e,x,y,4+i%12,2);
+            if(m.GameMap.water[x/TILE][y/TILE]) {
+                int width=4+i%12;
+                if(!m.GameMap.water[(x+width-1)/TILE][y/TILE]) width=TILE-x%TILE;
+                box(g,0x7982979e,x,y,width,2);
+            }
         }
     }
 

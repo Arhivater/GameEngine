@@ -105,7 +105,7 @@ final class MapEditor extends JPanel {
         actions.add(status);
         JPanel footer = new JPanel(new BorderLayout());
         footer.add(actions, BorderLayout.NORTH);
-        footer.add(new JLabel("Вода и мосты меняют проходимость. На игровом поле остаётся изображение исходного русла и мостов."),
+        footer.add(new JLabel("water закрывает проход. Для переправы нанесите bridge на все клетки до другого берега."),
                 BorderLayout.SOUTH);
         add(footer, BorderLayout.SOUTH);
         refresh();
@@ -330,6 +330,9 @@ final class MapEditor extends JPanel {
             }
             if (map.GroundLevel[x][y] != null) {
                 return map.GroundLevel[x][y].origin.name;
+            }
+            if (map.depth == 0 && preview.terrain() != null && preview.terrain().bridge(x, y)) {
+                return "Мост";
             }
             return switch (map.floor[x][y]) {
                 case Map.BEDROCK -> "■";

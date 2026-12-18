@@ -18,14 +18,31 @@ final class TerrainLayout {
     final List<Ramp> ramps;
 
     final InitialMap initial;
+    final List<InitialMap.Cell> surfaceEdits;
+    private final java.util.BitSet decks = new java.util.BitSet();
     final boolean automatic;
 
     private TerrainLayout(String source, List<Area> areas, List<Ramp> ramps, InitialMap initial, boolean automatic) {
         this.initial = initial;
+        var edits = new java.util.LinkedHashMap<Integer, InitialMap.Cell>();
+        if (initial != null) {
+            for (var cell : initial.cells()) {
+                if (!cell.cave()) {
+                    int index = cell.y() * initial.width() + cell.x();
+                    edits.put(index, cell);
+                    decks.set(index, cell.bridge());
+                }
+            }
+        }
+        surfaceEdits = List.copyOf(edits.values());
         this.automatic = automatic;
         this.source = source;
         this.areas = List.copyOf(areas);
         this.ramps = List.copyOf(ramps);
+    }
+
+    boolean bridge(int x, int y) {
+        return initial != null && decks.get(y * initial.width() + x);
     }
 
     String source() {

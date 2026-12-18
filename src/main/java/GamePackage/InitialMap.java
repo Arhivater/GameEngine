@@ -9,7 +9,7 @@ record InitialMap(int width, int height, MapBase base, List<Position> entrances,
         java.util.Map<Integer, Position> deposits, Position relic, List<Placement> placements) {
     record Position(int x, int y) {}
 
-    record Cell(boolean cave, int x, int y, byte floor, boolean water) {
+    record Cell(boolean cave, int x, int y, byte floor, boolean water, boolean bridge) {
         static Cell read(String[] fields) {
             boolean cave = fields[0].equals("cave");
             byte floor = switch (fields[3]) {
@@ -27,12 +27,12 @@ record InitialMap(int width, int height, MapBase base, List<Position> entrances,
                 throw new IllegalArgumentException();
             }
             return new Cell(cave, Integer.parseInt(fields[1]), Integer.parseInt(fields[2]),
-                    floor, fields[3].equals("water"));
+                    floor, fields[3].equals("water"), fields[3].equals("bridge"));
         }
 
         Cell exchange(Frontier world) {
             Map map = cave ? world.cave : world.m.GameMap;
-            Cell previous = new Cell(cave, x, y, map.floor[x][y], map.water[x][y]);
+            Cell previous = new Cell(cave, x, y, map.floor[x][y], map.water[x][y], false);
             map.floor[x][y] = floor;
             map.water[x][y] = water;
             return previous;

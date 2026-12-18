@@ -46,7 +46,7 @@ def build(tmp):
     tests = tmp / "tests"
     compile_java(tests, "src/test/java", BUILD / "game.jar")
     cp = os.pathsep.join(map(str, (tests, BUILD / "game.jar")))
-    for name in ("MissionTest", "TechnologyTest", "ElevationTest", "TerrainCoreTest", "MapEditorTest", "GeneratedTerracesTest", "CompactHudTest", "CameraTest", "GaitTest",
+    for name in ("MissionTest", "TechnologyTest", "ElevationTest", "TerrainCoreTest", "SurfaceProbe", "MapEditorTest", "GeneratedTerracesTest", "CompactHudTest", "CameraTest", "GaitTest",
                  "MobilizationTest", "HealingTest", "LeifPortraitTest", "ContactSheet"):
         run("java", "-Xmx512m", "-ea", "-Djava.awt.headless=true", "-cp", cp, "GamePackage." + name)
     if args.ui:
