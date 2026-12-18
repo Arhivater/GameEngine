@@ -176,64 +176,120 @@ final class TownHall {
         line(g,INK,4,x,y+6,x,y+12);
     }
 
-    private static void truss(Graphics2D g, Projection p, int x, int top, int span) {
-        // Only timber occupies the opening. The roof and the landscape show through.
-        int rail = p.x(0,span-4);
-        for (int s : new int[]{-1,1}) {
-            int rear = x+s*(span-4)+(int)Math.round(4*p.sin);
-            line(g,0x36212a,4,rear,top+2,rear,top+35);
-            line(g,BEAM,4,rear,top+26,rear-s*9,top+35);
-            line(g,EDGE,2,x+rail*s,top+2,x+rail*s,top+9+s*p.cos*6);
+    // A tower face has a world index, not a screen-facing decoration slot.
+    private static void towerWalls(Graphics2D g, Projection p, int top, int base, int half,
+                                   int stone, int tick, int damage, boolean crest, boolean hanging) {
+        for (int face=0; face<4; face++, p=p.next()) {
+            if (p.cos < .001) continue;
+            var f=p.face(g,half);
+            blocks(f,-half,top,half*2,base-top,11,shade(stone,face%2==0 ? 6:-15));
+            line(f,EDGE,2,-half+2,top,-half+2,base);
+            line(f,BEAM,2,half-2,top,half-2,base);
+            int slots=face==0 || face==2 ? 3:2;
+            for (int i=0; i<slots; i++) {
+                int x=(2*i+1-slots)*(half-6)/slots;
+                int y=top+17+face%2*4;
+                box(f,INK,x-4,y,8,24);
+                if (damage<2 || i>0) box(f,GOLD,x-2,y+4,4,17);
+                else poly(f,0x9eb7bc,x-3,y+3,x+3,y+3,x-2,y+10);
+            }
+            if (face==0 && crest) {
+                int y=base-25;
+                diamond(f,INK,0,y,21);
+                diamond(f,GOLD,0,y,18);
+                diamond(f,0x9a352d,0,y,14);
+                diamond(f,PAPER,0,y,7);
+            }
+            if (face==0 && hanging) banner(f,0,top+37,40,tick);
+            if (face==1) BuildingDamage.hearth(f,0,base-37,idleFrame(tick)+11,damage,.72);
+            f.dispose();
         }
-        line(g,INK,5,x-span-2,top,x+span+2,top);
-        line(g,0x76402c,2,x-span,top+2,x+span,top+2);
-        line(g,0x67241621,3,x-span,top+5,x+span,top+5);
+    }
+
+    private record RoofFace(Projection side, int index) {}
+
+    private static void towerRoof(Graphics2D g, Projection p, int half, int y, int rise, int color, boolean trim) {
+        var sides=new java.util.ArrayList<RoofFace>(4);
+        for (int i=0; i<4; i++, p=p.next()) {
+            if (p.cos*rise+half*.46>0) sides.add(new RoofFace(p,i));
+        }
+        sides.sort(java.util.Comparator.comparingDouble(side -> side.side.cos));
+        for (var face:sides) {
+            var side=face.side;
+            int x0=side.x(-half,half), x1=side.x(half,half);
+            double y0=y+side.depth(-half,half)*.46, y1=y+side.depth(half,half)*.46;
+            int peak=y-rise;
+            int shade=shade(color,(int)(25*side.cos)+face.index%2*9);
+            poly(g,INK,0,peak-2,x0-1,y0+3,x1+1,y1+3);
+            poly(g,shade,0,peak,x0,y0,x1,y1);
+            for (int i=1; i<=rise/6; i++) {
+                double k=Math.min(1,i*6.0/rise);
+                double l=peak+(y0-peak)*k, r=peak+(y1-peak)*k;
+                line(g,shade(shade,-36),1.2,x0*k,l,x1*k,r);
+                for (int j=1; j<=3; j++) {
+                    double u=(j+(i%2)*.25)/4.5;
+                    double inner=Math.max(0,k-4.0/rise);
+                    line(g,shade(shade,22),1,x0*k*(1-u)+x1*k*u,l*(1-u)+r*u,
+                            (x0*(1-u)+x1*u)*inner,peak+(y0*(1-u)+y1*u-peak)*inner);
+                }
+            }
+            line(g,trim ? GOLD:BRASS,2,x0,y0,x1,y1);
+            if (trim) {
+                line(g,BRASS,2,0,peak,x0,y0);
+                if (face.index==0) diamond(g,GOLD,(x0+x1)*.34,peak+((y0+y1)/2-peak)*.68,5);
+            }
+        }
+    }
+
+    private static void roofDamage(Graphics2D g, Projection p, int y, int half) {
+        for (int i=0; i<4; i++, p=p.next()) {
+            if (p.cos < .001) continue;
+            var f=p.face(g,half);
+            line(f,BEAM,6,-half,y,-half/2,y-13);
+            line(f,EDGE,3,-half,y,-half/2,y-14);
+            line(f,BEAM,6,half,y,half/2,y-9);
+            f.dispose();
+        }
+    }
+
+    private record Post(int x, int depth) {}
+
+    private static void bellFrame(Graphics2D g, Projection p, int half, int y, int age) {
+        var posts=new java.util.ArrayList<Post>(4);
+        for (int u:new int[]{-half,half}) for (int v:new int[]{-half,half})
+            posts.add(new Post(p.x(u,v),p.depth(u,v)));
+        posts.sort(java.util.Comparator.comparingInt(Post::depth));
+        for (int i=0; i<posts.size(); i++) {
+            if (i==2) bell(g,p,0,y-23,age);
+            var post=posts.get(i);
+            double v=post.depth*.46;
+            line(g,INK,8,post.x,y-41+v,post.x,y+3+v);
+            line(g,i<2 ? BEAM:EDGE,4,post.x,y-41+v,post.x,y+2+v);
+        }
+        for (int i=0; i<4; i++,p=p.next()) {
+            if (p.cos < .001) continue;
+            var f=p.face(g,half);
+            line(f,INK,6,-half,y-39,half,y-39);
+            line(f,BRASS,3,-half,y-39,half,y-39);
+            line(f,BEAM,5,-half,y,half,y);
+            f.dispose();
+        }
     }
 
     private static void belfry(Graphics2D g, Projection p, int x, int foot, int age, int tick, int level, int damage) {
-        int y = -132;
-        flank(g,p,x,y,foot,21);
-        if (level == 1) {
-            box(g,BEAM,x-21,y,42,foot-y);
-            for (int i=y; i<foot-6; i+=7) box(g,shade(0x995031,i%11),x-20,i,40,5);
-            for (int s : new int[]{-1,1}) {
-                int u = x+s*17;
-                line(g,INK,7,u,y,u,foot);
-                line(g,EDGE,3,u,y,u,foot);
-                for (int i=y+6; i<foot-39; i+=35) line(g,0x5d3128,4,u,i,x-s*17,i+32);
-            }
-        } else blocks(g,x-21,y,42,foot-y,12,0xad9985);
-        box(g,0x641d182c,x+7,y,14,foot-y);
-        for (int i = y+20; i < foot-12; i+=32) {
-            box(g,INK,x-7,i,8,18);
-            if (damage < 2 || i > y+55) box(g,0xffb540,x-5,i+3,4,12);
-        }
-        truss(g,p,x,y-40,22);
-        for (int s : new int[]{-1,1}) {
-            int u = x+s*22;
-            line(g,BEAM,7,u,y-40,u,y+1);
-            line(g,EDGE,2,u-2,y-39,u-2,y);
-            line(g,BEAM,6,u,y+18,u+8*s,y+3);
-            line(g,GOLD,2,u-6*s,y-35,u,y-26);
-        }
-        box(g,INK,x-33,y-2,66,9);
-        box(g,EDGE,x-32,y-1,64,3);
-        if (level >= 2) banner(g,x,y+9,53,tick);
-        if (damage == 3) brokenRoof(g,x,y-43);
+        var tower=(Graphics2D)g.create();
+        tower.translate(x,0);
+        int y=-132;
+        towerWalls(tower,p,y,foot,21,level==1 ? 0x9e6843:0xad9985,tick,damage,false,level>=2);
+        bellFrame(tower,p,21,y,age);
+        if (damage==3) roofDamage(tower,p,y-42,30);
         else {
-            roof(g,x,y-43,62,47,level == 1 ? 0x844734 : 0x284675);
-            if (level == 3) {
-                for (int s : new int[]{-1,1}) {
-                    line(g,GOLD,3,x+s*30,y-43,x+s*6,y-90);
-                    diamond(g,GOLD,x+s*30,y-46,4);
-                }
-            }
-            line(g,GOLD,3,x,y-65,x,y-112);
-            pennant(g,x,y-111,tick);
-            diamond(g,0xffda73,x,y-116,5);
+            towerRoof(tower,p,30,y-42,47,level==1 ? 0x844734:0x284675,level==3);
+            line(tower,GOLD,3,0,y-87,0,y-112);
+            pennant(tower,p,0,y-111,tick);
+            diamond(tower,0xffda73,0,y-116,5);
         }
-        BuildingDamage.hearth(g,x-4,y+35,idleFrame(tick)+7,damage,.72);
-        bell(g,p,x,y-32,age);
+        tower.dispose();
     }
 
     private static void wing(Graphics2D g, int x, int foot, int tick) {
@@ -306,22 +362,23 @@ final class TownHall {
         return 2*Math.PI*idleFrame(tick)/Animation.POSES;
     }
 
-    private static void pennant(Graphics2D g, int x, int y, int tick) {
-        line(g,BEAM,4,x,y-5,x,y+35);
-        line(g,GOLD,2,x,y-4,x,y+35);
-        diamond(g,GOLD,x,y-5,4);
-        double t = wind(tick);
-        for (int i=0; i<36; i++) {
-            double k = i/35.;
-            double fold = t-6*k;
-            double v = y + k*(5*Math.sin(fold)+2);
-            int notch = Math.max(0,i-26);
-            int c = shade(AZURE,(int)(32*Math.cos(fold)));
-            line(g,c,1.5,x+i,v,x+i,v+10-notch);
-            line(g,c,1.5,x+i,v+10+notch,x+i,v+20);
-            line(g,0x689ccd,1,x+i,v,x+i,v+1);
+    private static void pennant(Graphics2D g, Projection p, int x, int y, int tick) {
+        double t=wind(tick);
+        for (int i=0; i<34; i++) {
+            double fold=t-i*.26;
+            int v=(int)Math.round(Math.sin(fold)*i*.25);
+            int u=x+p.x(i,v);
+            double top=y+p.depth(i,v)*.46+Math.sin(fold)*2.5;
+            int notch=Math.max(0,i-26);
+            int color=shade(AZURE,(int)(32*Math.cos(fold)));
+            line(g,color,1.5,u,top,u,top+10-notch);
+            line(g,color,1.5,u,top+10+notch,u,top+20);
+            line(g,0x689ccd,1,u,top,u,top+1);
         }
-        diamond(g,GOLD,x+12,y+11+1.6*Math.sin(t-2),5);
+        int u=12,v=(int)Math.round(Math.sin(t-u*.26)*u*.25);
+        int at=x+p.x(u,v);
+        double h=y+p.depth(u,v)*.46+11+Math.sin(t-u*.26)*2.5;
+        poly(g,GOLD,x+p.x(u-5,v),h,at,h-5,x+p.x(u+5,v),h,at,h+5);
     }
 
     private static void banner(Graphics2D g, int x, int y, int length, int tick) {
@@ -335,40 +392,24 @@ final class TownHall {
     }
 
     private static void gallery(Graphics2D g, Projection p, int x, int tick, double built, boolean fortress, int damage) {
-        var wing = (Graphics2D)g.create();
-        int top = fortress ? -109 : -65;
-        int height = (int)((78-top+79)*built);
-        wing.clipRect(x-48,78-height,96,height);
-        flank(wing,p,x,top,70,25);
-        blocks(wing,x-25,top,50,70-top,11,0xac9881);
-        box(wing,0x681b1630,x+9,top,16,70-top);
-        for (int s : new int[]{-1,1}) {
-            int u = x+17*s;
-            blocks(wing,u-6,16,12,57,12,0x887366);
-            box(wing,0xf3cb8b,u-7,16,14,4);
-        }
-        for (int j=top+20; j<14; j+=37) {
-            for (int s : new int[]{-1,1}) {
-                int u = x+s*9;
-                box(wing,INK,u-4,j,8,21);
-                box(wing,0xffcb69,u-2,j+3,4,14);
-            }
-        }
-        box(wing,INK,x-30,top-5,60,15);
-        for (int i=-2; i<=2; i++) blocks(wing,x+i*12-5,top-11,10,19,9,0xc3ac8e);
-        if (damage == 3) {
-            line(wing,BEAM,6,x-20,top-12,x-9,top-22);
-            line(wing,EDGE,3,x-22,top-12,x-10,top-24);
-        } else if (fortress) {
-            roof(wing,x,top-14,67,48,0x264778);
-            for (int s : new int[]{-1,1})
-                line(wing,GOLD,2,x+s*32,top-14,x+s*6,top-62);
-            diamond(wing,GOLD,x,top-66,6);
+        var wing=(Graphics2D)g.create();
+        wing.translate(x,0);
+        int top=fortress ? -109:-65;
+        int height=(int)((78-top+79)*built);
+        wing.clipRect(-55,78-height,110,height);
+        towerWalls(wing,p,top,70,25,0xac9881,tick,damage,false,true);
+        if (damage==3) roofDamage(wing,p,top-5,29);
+        else if (fortress) {
+            towerRoof(wing,p,32,top-14,48,0x264778,true);
+            diamond(wing,GOLD,0,top-66,6);
         } else {
-            for (int s : new int[]{-1,1}) line(wing,BEAM,6,x+s*21,top-13,x+s*21,top-40);
-            roof(wing,x,top-39,69,32,TILE_BLUE);
+            for (int u:new int[]{-21,21}) for (int v:new int[]{-21,21}) {
+                int post=p.x(u,v);
+                double h=p.depth(u,v)*.46;
+                line(wing,BEAM,5,post,top-38+h,post,top-13+h);
+            }
+            towerRoof(wing,p,33,top-39,32,TILE_BLUE,false);
         }
-        banner(wing,x,top+9,fortress ? 60:43,tick);
         wing.dispose();
     }
 
@@ -401,7 +442,7 @@ final class TownHall {
         gate.dispose();
     }
 
-    private static void bastion(Graphics2D g, int x, int foot, int tick, double built) {
+    private static void bastion(Graphics2D g, Projection p, int x, int foot, int tick, double built) {
         var tower = (Graphics2D)g.create();
         int high = foot-137;
         tower.clipRect(x-39, foot-(int)(built*178),78,185);
@@ -413,34 +454,51 @@ final class TownHall {
             box(tower,0xc0ad95,x-31,v-12,62,12);
             for (int j=-30; j<31; j++) {
                 int depth = (int)(8*Math.sqrt(1-j*j/961.));
-                int edge = Math.floorMod(j+10*(i%2),20);
-                int tone = edge < 2 ? -74 : j < -24 ? -21 : j < -8 ? 24 : j < 6 ? 0 : j < 21 ? -39 : -76;
+                int tone = j < -24 ? -21 : j < -8 ? 24 : j < 6 ? 0 : j < 21 ? -39 : -76;
                 box(tower,shade(0xc5b39a,tone),x+j,v+depth-10,1,10);
             }
         }
-        for (int i=-1; i<=1; i++) {
-            int u=x+i*19, v=high+27-Math.abs(i)*3;
-            oval(tower,INK,u,v,5,6);
-            box(tower,INK,u-5,v,10,26);
-            box(tower,0xffbc47,u-2,v,4,22);
+        // Slits and merlons are attached to the circular wall at real bearings.
+        for (int i=0; i<6; i++) {
+            double a=2*Math.PI*i/6;
+            int u=(int)Math.round(30*Math.sin(a)), w=(int)Math.round(30*Math.cos(a));
+            int d=p.depth(u,w);
+            if (d<3) continue;
+            int px=x+p.x(u,w), v=high+18+(int)(d*.37);
+            int width=Math.max(2,d/4);
+            box(tower,INK,px-width/2,v,width,24);
+            box(tower,GOLD,px-Math.max(1,width/4),v+3,Math.max(1,width/2),19);
         }
         oval(tower,INK,x,high+3,38,13);
         oval(tower,0xeac88d,x,high,37,12);
         oval(tower,0x523946,x,high-3,32,10);
-        for (int i=-2; i<=2; i++) {
-            int u = x+i*15,v = high-8-i*i*2;
-            blocks(tower,u-6,v,12,18,9,0xd1bb9c);
-            box(tower,GOLD,u-6,v,12,3);
+        var stones=new java.util.ArrayList<Post>();
+        for (int i=0; i<10; i++) {
+            double a=2*Math.PI*i/10;
+            int u=(int)Math.round(32*Math.sin(a)), w=(int)Math.round(32*Math.cos(a));
+            stones.add(new Post(p.x(u,w),p.depth(u,w)));
         }
-        box(tower,INK,x-16,high+58,32,5);
-        int y = high+61;
-        int drift = (int)(3*Math.sin(wind(tick)+x));
-        poly(tower,GOLD,x-13,y,x+13,y,x+13+drift,y+49,x+drift,y+62,x-13+drift,y+49);
-        poly(tower,0x8c2635,x-11,y,x+11,y,x+11+drift,y+47,x+drift,y+57,x-11+drift,y+47);
-        line(tower,0xde6040,3,x-8,y+3,x-8+drift,y+44);
-        diamond(tower,GOLD,x,y+21,8);
-        diamond(tower,PAPER,x,y+21,4);
-        line(tower,GOLD,2,x,y+28,x+drift,y+47);
+        stones.sort(java.util.Comparator.comparingInt(Post::depth));
+        for (var stone:stones) {
+            int v=high-11+(int)(stone.depth*.37);
+            blocks(tower,x+stone.x-5,v,10,14,9,stone.depth<0 ? 0xb19d83:0xd1bb9c);
+            box(tower,GOLD,x+stone.x-5,v,10,2);
+        }
+        if (p.cos>.001) {
+            var anchored=(Graphics2D)tower.create();
+            anchored.translate(x,0);
+            var f=p.face(anchored,31);
+            int y=high+47;
+            int drift=(int)(3*Math.sin(wind(tick)));
+            poly(f,GOLD,-13,y,13,y,13+drift,y+49,drift,y+62,-13+drift,y+49);
+            poly(f,0x8c2635,-11,y,11,y,11+drift,y+47,drift,y+57,-11+drift,y+47);
+            line(f,0xde6040,3,-8,y+3,-8+drift,y+44);
+            diamond(f,GOLD,0,y+21,8);
+            diamond(f,PAPER,0,y+21,4);
+            line(f,GOLD,2,0,y+28,drift,y+47);
+            f.dispose();
+            anchored.dispose();
+        }
         tower.dispose();
     }
 
@@ -684,18 +742,15 @@ final class TownHall {
         }
         int x = p.x(-18,-29);
         int foot = (int)(p.depth(-18,-29)*.46)-68;
-        truss(g,p,x,foot-45,20);
-        line(g,BEAM,5,x-22,foot-5,x+22,foot-5);
-        for (int s : new int[]{-1,1}) {
-            line(g,BEAM,7,x+s*20,foot-44,x+s*20,foot+10);
-            line(g,EDGE,2,x+s*20-2,foot-45,x+s*20-2,foot+10);
-        }
-        if (damage == 3) brokenRoof(g,x,foot-48);
+        var tower=(Graphics2D)g.create();
+        tower.translate(x,0);
+        bellFrame(tower,p,19,foot-5,age);
+        if (damage==3) roofDamage(tower,p,foot-48,27);
         else {
-            roof(g,x,foot-48,59,25,0x854032);
-            pennant(g,x,foot-86,tick);
+            towerRoof(tower,p,27,foot-48,25,0x854032,false);
+            pennant(tower,p,0,foot-86,tick);
         }
-        bell(g,p,x,foot-39,age);
+        tower.dispose();
     }
 
     // Local heights stay upright. Camera depth controls the order of the
@@ -727,22 +782,6 @@ final class TownHall {
         }
     }
 
-    private static void flank(Graphics2D g, Projection p, int x, int top, int base, int half) {
-        double angle = 4*Math.atan2(p.sin,p.cos);
-        int run = (int)Math.round(15*Math.sin(angle));
-        if (run == 0) return;
-        var side = (Graphics2D)g.create();
-        side.translate(x,0);
-        if (run < 0) side.scale(-1,1);
-        run = Math.abs(run);
-        side.translate(half-1,0);
-        side.shear(0,-.55);
-        blocks(side,0,top,run,base-top,10,0x684d46);
-        box(side,0x75251b32,0,top,run,base-top);
-        box(side,BRASS,0,top,run,2);
-        side.dispose();
-    }
-
     private static void shed(Graphics2D g, int x, int y, int damage, int tick) {
         oval(g,0x70241d28,x+5,y,28,8);
         for (int i=-1; i<=1; i++) {
@@ -766,6 +805,39 @@ final class TownHall {
         } else BuildingDamage.rubble(g,x,y,2,.75);
     }
 
+    private static void donjon(Graphics2D g, Projection p, double progress, int damage, int tick) {
+        var tower=(Graphics2D)g.create();
+        tower.translate(p.x(0,8),p.depth(0,8)*.46);
+        int y=-30;
+        int foundation=Math.clamp((int)(progress*310),0,25);
+        if (foundation>0) {
+            Projection side=p;
+            for (int i=0; i<4; i++, side=side.next()) {
+                if (side.cos<.001) continue;
+                var base=side.face(tower,30);
+                blocks(base,-30,y-foundation,60,foundation,12,0x82736f);
+                base.dispose();
+            }
+        }
+        int courses=Math.clamp((int)((progress-.08)*12),0,8);
+        var stones=(Graphics2D)tower.create();
+        stones.clipRect(-49,y-24-courses*11-16,98,courses*11+32);
+        if (courses>0) towerWalls(stones,p,y-112,y-24,29,0x91857c,tick,damage,true,false);
+        stones.dispose();
+        if (courses==8) {
+            var roof=(Graphics2D)tower.create();
+            int rows=Math.clamp((int)((progress-.76)*548),0,124);
+            if (progress<.985) roof.clipRect(-65,y-94-rows,130,rows);
+            towerRoof(roof,p,36,y-112,91,0x253d71,true);
+            roof.dispose();
+            if (progress>=.96) {
+                diamond(tower,GOLD,0,y-210,8);
+                line(tower,GOLD,2,0,y-209,0,y-227);
+            }
+        }
+        tower.dispose();
+    }
+
     private static void core(Graphics2D g, Projection p, int level, int tick, int phase,
                              int damage, int age, double built, double fort, int bx, int bd) {
         hall(g,p,level,tick,damage);
@@ -781,14 +853,14 @@ final class TownHall {
                 outside.subtract(new java.awt.geom.Area(hole));
                 var solid = (Graphics2D)g.create();
                 solid.clip(outside);
-                Kingdom.donjon(solid,-30,center,fort,damage,idleFrame(tick));
+                donjon(solid,p,fort,damage,tick);
                 solid.dispose();
                 var glass = (Graphics2D)g.create();
                 glass.clip(hole);
                 glass.setComposite(java.awt.AlphaComposite.SrcOver.derive(.12f));
-                Kingdom.donjon(glass,-30,center,fort,damage,idleFrame(tick));
+                donjon(glass,p,fort,damage,tick);
                 glass.dispose();
-            } else Kingdom.donjon(g,-30,center,fort,damage,idleFrame(tick));
+            } else donjon(g,p,fort,damage,tick);
         }
     }
 
@@ -968,7 +1040,7 @@ final class TownHall {
                 int x = p.x(side*68,65);
                 int foot = 40+(int)(depth*.46);
                 oval(g,0x73211928,x+8,foot,38,12);
-                layers.add(new Layer(x,depth,side+1,part -> bastion(part,x,foot,tick,Math.min(1,(fort-.06)*1.6))));
+                layers.add(new Layer(x,depth,side+1,part -> bastion(part,p,x,foot,tick,Math.min(1,(fort-.06)*1.6))));
             }
         }
         layers.sort(java.util.Comparator.comparingInt(Layer::depth));

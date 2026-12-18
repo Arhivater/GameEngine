@@ -73,6 +73,7 @@ public final class CameraInputProbe {
                 assert m.cameraX == ox+Camera.dx(-1,30,0) && m.cameraY == oy+Camera.dy(-1,30,0);
                 game.handle(KeyEvent.VK_UP,Controls.ALT | KeyEvent.VK_UP);
                 assert m.cameraTurn == 0;
+                m.cameraMotion.advance(System.nanoTime()+2*Camera.TURN_NANOS);
                 long begin = 100000000L;
                 m.cameraMotion.start(0,1,begin);
                 m.cameraTurn = 1;

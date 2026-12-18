@@ -32,6 +32,25 @@ class TownHallTest {
         return image;
     }
 
+    static void anchoredCrest(Mission m) {
+        var front = model(m,4,0);
+        var back = model(m,12,0);
+        assert color(front,0xff9a352d)>12 : "The donjon crest must appear on its front";
+        assert color(back,0xff9a352d)==0 : "The donjon crest must not rotate toward the camera";
+        assert color(front,0xff8c2635)>12 : "Front bastion banners";
+        assert color(back,0xff8c2635)==0 : "Back view must not reveal front banners";
+    }
+
+    private static int color(BufferedImage image, int argb) {
+        int found=0;
+        for (int y=0; y<image.getHeight(); y++) {
+            for (int x=0; x<image.getWidth(); x++) {
+                if (image.getRGB(x,y)==argb) found++;
+            }
+        }
+        return found;
+    }
+
     private static void idle(Mission m) {
         var directions = new java.util.ArrayList<HashSet<Integer>>();
         for (int i=0; i<Animation.POSES; i++) directions.add(new HashSet<>());
@@ -235,6 +254,7 @@ class TownHallTest {
         bell(m,bells);
         research(m,place(m,Shop),ENGINEERING);
         transition(m,FORTRESS,stages);
+        anchoredCrest(m);
         bell(m,bells);
         ImageIO.write(stages,"png",new File("build/hall-upgrade.png"));
         ImageIO.write(bells,"png",new File("build/hall-bells.png"));

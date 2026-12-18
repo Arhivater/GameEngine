@@ -432,50 +432,6 @@ final class Kingdom {
         box(g,0x492434,x-w/2,y+4,w,6);
     }
 
-    static void donjon(Graphics2D g, int y, int x, double progress, int damage, int frame) {
-        int foundation = Math.clamp((int)(progress*310), 0, 25);
-        if (foundation > 0) blocks(g, x-31, y-foundation, 62, foundation, 12, 0x82736f);
-        // Fixed courses of masonry are exposed from the base upwards.
-        Graphics2D tower = (Graphics2D)g.create();
-        int courses = Math.clamp((int)((progress-.08)*12), 0, 8);
-        int stoneTop = y-24-courses*11;
-        tower.clipRect(x-36, stoneTop, 90, 11*courses);
-        Depth.flank(tower, x+29, y-112, y-25, 16, 22, 38, 29, AZURE);
-        blocks(tower, x-29, y-112, 58, 88, 11, 0x91857c);
-        box(tower, 0x68231e38, x+7, y-112, 22, 88);
-        for (int i = -1; i <= 1; i++) {
-            box(tower, INK, x+16*i-4, y-95, 8, 24);
-            if (i+1 >= damage) box(tower, GOLD, x+16*i-2, y-91, 4, 17);
-            else poly(tower,0x9eb7bc,x+16*i-3,y-92,x+16*i+3,y-92,x+16*i-2,y-85);
-        }
-        BuildingDamage.hearth(tower,x,y-74,frame+11,damage,.76);
-        diamond(tower, INK, x, y-49, 21);
-        diamond(tower, GOLD, x, y-49, 18);
-        diamond(tower, 0x9a352d, x, y-49, 14);
-        diamond(tower, PAPER, x, y-49, 7);
-        tower.dispose();
-        if (courses == 8) {
-            for (int s : new int[]{-1, 1})
-                line(g, EDGE, 4, x+s*32, y-112, x, y-206);
-            Graphics2D tiles = (Graphics2D)g.create();
-            int rows = Math.clamp((int)((progress-.76)*548), 0, 118);
-            tiles.clipRect(x-60, y-103-rows, 120, rows);
-            roof(tiles, x, y-112, 83, 91, 0x253d71);
-            for (int s : new int[]{-1,1}) {
-                line(tiles, GOLD, 3, x+s*40, y-112, x+s*7, y-203);
-                diamond(tiles, GOLD, x+s*39, y-115, 5);
-            }
-            line(tiles, GOLD, 3, x, y-112, x, y-203);
-            diamond(tiles, GOLD, x, y-146, 9);
-            diamond(tiles, 0xb33d2d, x, y-146, 5);
-            tiles.dispose();
-            if (progress >= .96) {
-                diamond(g, GOLD, x, y-210, 8);
-                line(g, GOLD, 2, x, y-209, x, y-227);
-            }
-        }
-    }
-
     static void scaffold(Graphics2D g, int y, int half, int angle, int tier, double progress) {
         int side = angle == 2 || angle == 3 ? -1 : 1;
         int mast = side * (half-8);
