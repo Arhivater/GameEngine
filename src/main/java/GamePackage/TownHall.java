@@ -798,8 +798,10 @@ final class TownHall {
             box(g,EDGE,x-10,y+23,20,3);
             if (i == 1) BuildingDamage.hearth(g,x,y+19,idleFrame(tick)+face*3,damage,.66);
             if (level == 2 && face%2 == 1) {
-                line(g,BEAM,5,x-12,y+27,x-12,base);
-                line(g,BEAM,4,x-12,y+28,x+12,base);
+                int sill=base-27;
+                line(g,BEAM,5,x-12,y+27,x-12,sill);
+                line(g,BEAM,4,x-12,y+28,x+12,sill);
+                line(g,BEAM,3,x-12,sill,x+12,sill);
             }
         }
         if (face == 0 && timber) {
@@ -986,14 +988,56 @@ final class TownHall {
         }
     }
 
+    private static final int T2_CANOPY_HALF=32;
+    private static final int T2_CANOPY_BACK=74, T2_CANOPY_FRONT=91;
+
+    private static double mix(double a, double b, double t) {
+        return a+(b-a)*t;
+    }
+
+    private static void t2EntranceRoof(Graphics2D g, Projection p) {
+        // The lean-to starts at the outer face of the front crown (v=68 +/- 6).
+        // One footprint for the flashing, tiles and eave; nothing extends into the wall.
+        final int y0=-26, y1=-15;
+        double x0=groundX(p,-T2_CANOPY_HALF,T2_CANOPY_BACK);
+        double x1=groundX(p,T2_CANOPY_HALF,T2_CANOPY_BACK);
+        double x2=groundX(p,T2_CANOPY_HALF,T2_CANOPY_FRONT);
+        double x3=groundX(p,-T2_CANOPY_HALF,T2_CANOPY_FRONT);
+        double b0=y0+(p.cos*T2_CANOPY_BACK+p.sin*T2_CANOPY_HALF)*HALL_PITCH;
+        double b1=y0+(p.cos*T2_CANOPY_BACK-p.sin*T2_CANOPY_HALF)*HALL_PITCH;
+        double b2=y1+(p.cos*T2_CANOPY_FRONT-p.sin*T2_CANOPY_HALF)*HALL_PITCH;
+        double b3=y1+(p.cos*T2_CANOPY_FRONT+p.sin*T2_CANOPY_HALF)*HALL_PITCH;
+        double cross=(x1-x0)*(b3-b0)-(b1-b0)*(x3-x0);
+        if (cross<0) {
+            poly(g,0x594034,x0,b0+3,x1,b1+3,x2,b2+3,x3,b3+3);
+        } else {
+            poly(g,TILE_BLUE,x0,b0,x1,b1,x2,b2,x3,b3);
+            for (int row=0; row<3; row++) {
+                double t=row/3., end=(row+1)/3.;
+                double lx=mix(x0,x3,t), ly=mix(b0,b3,t);
+                double rx=mix(x1,x2,t), ry=mix(b1,b2,t);
+                line(g,0x5478a1,1.3,lx,ly,rx,ry);
+                for (int tile=1; tile<6; tile++) {
+                    double u=(tile+(row%2)*.48)/6;
+                    line(g,0x25466e,1,mix(lx,rx,u),mix(ly,ry,u),
+                            mix(mix(x0,x3,end),mix(x1,x2,end),u),
+                            mix(mix(b0,b3,end),mix(b1,b2,end),u));
+                }
+            }
+        }
+        if (p.cos>0) roofEdge(g,x3,b3,x2,b2,3,0x66442f);
+        if (p.sin>0) roofEdge(g,x0,b0,x3,b3,3,0x66442f);
+        if (p.sin<0) roofEdge(g,x1,b1,x2,b2,3,0x66442f);
+    }
+
     private static void tierTwoGate(Graphics2D g, Projection p, int phase, int tick, int damage) {
         var gate=(Graphics2D)g.create();
-        gate.translate(p.x(0,STONE_GATE_ORIGIN_V),p.depth(0,STONE_GATE_ORIGIN_V)*HALL_PITCH);
-        int eave=-16;
+        gate.translate(p.sin*STONE_GATE_ORIGIN_V,p.cos*STONE_GATE_ORIGIN_V*HALL_PITCH);
+        int eave=-22;
         for (int u:new int[]{-24,24}) {
             var pier=(Graphics2D)gate.create();
-            pier.translate(p.x(u,5),p.depth(u,5)*.46);
-            solidBox(pier,p,7,10,eave+3,42,0xa68a75);
+            pier.translate(p.x(u,8),p.depth(u,8)*HALL_PITCH);
+            solidBox(pier,p,7,4,-18,GROUND_Y,0xa68a75);
             pier.dispose();
         }
         if (p.cos>.001) {
@@ -1007,47 +1051,11 @@ final class TownHall {
                 box(front,BRASS,side<0 ? -20:open,30,20-open,3);
                 torch(front,side*27,31,tick,.78);
             }
-            diamond(front,AZURE,0,eave+8,8);
-            diamond(front,GOLD,0,eave+8,4);
             front.dispose();
         }
         if (damage==3) roofDamage(gate,p,eave,29);
-        else {
-            for (Projection side:new Projection[]{p,p.next().next()}) {
-                if (side.cos<.001) continue;
-                var gable=side.face(gate,16);
-                poly(gable,BEAM,-31,eave,0,eave-28,31,eave);
-                poly(gable,PLASTER,-24,eave-1,0,eave-22,24,eave-1);
-                line(gable,EDGE,2,-30,eave,0,eave-28);
-                line(gable,EDGE,2,0,eave-28,30,eave);
-                gable.dispose();
-            }
-            gabledRoof(gate,p,32,17,eave,28,TILE_BLUE,1);
-        }
         gate.dispose();
-    }
-
-    private static void rearCanopy(Graphics2D g, Projection p, int damage) {
-        var porch=(Graphics2D)g.create();
-        porch.translate(p.sin*76,p.cos*76*HALL_PITCH);
-        int eave=4, pitch=23;
-        for (int u : new int[]{-22,22}) {
-            var post=(Graphics2D)porch.create();
-            post.translate(p.cos*u,-p.sin*u*HALL_PITCH);
-            solidBox(post,p,4,9,eave+3,GROUND_Y,0x936d52);
-            post.dispose();
-        }
-        if (damage<3) {
-            for (var face:new Projection[]{p,p.next().next()}) {
-                if (face.cos<.001) continue;
-                var end=face.face(porch,12);
-                poly(end,BEAM,-28,eave,0,eave-pitch,28,eave);
-                poly(end,0xb47c50,-23,eave,0,eave-pitch+5,23,eave);
-                end.dispose();
-            }
-            gabledRoof(porch,p,29,14,eave,pitch,TILE_BLUE,2);
-        } else roofDamage(porch,p,eave,28);
-        porch.dispose();
+        if (damage<3) t2EntranceRoof(g,p);
     }
 
     private static void perimeterFace(Graphics2D g, Projection p, int face, int level, int phase, int tick,
@@ -1665,11 +1673,10 @@ final class TownHall {
                     part -> perimeterFace(part,side,face,level,phase,tick,built,fort,damage)));
         }
         if (level==2) {
-            layers.add(new Layer(p.x(0,STONE_GATE_ORIGIN_V),p.depth(0,STONE_GATE_ORIGIN_V),3,false,
-                    boxFront(p,0,STONE_GATE_ORIGIN_V,32,17),part -> tierTwoGate(part,p,phase,tick,damage)));
-            var rear=p.next().next();
-            layers.add(new Layer(rear.x(0,76),rear.depth(0,76),3,false,boxFront(rear,0,76,29,14),
-                    part -> rearCanopy(part,rear,damage)));
+            int canopyCenter=(T2_CANOPY_BACK+T2_CANOPY_FRONT)/2;
+            layers.add(new Layer(p.x(0,canopyCenter),p.depth(0,canopyCenter),3,false,
+                    boxFront(p,0,canopyCenter,T2_CANOPY_HALF,T2_CANOPY_FRONT-canopyCenter),
+                    part -> tierTwoGate(part,p,phase,tick,damage)));
         }
         if (level == 1) {
             if (progress>.025) {

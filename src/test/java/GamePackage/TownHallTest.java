@@ -22,10 +22,14 @@ class TownHallTest {
     }
 
     private static BufferedImage model(Mission m, double heading, int tick) {
+        return model(m,heading,tick,-1);
+    }
+
+    private static BufferedImage model(Mission m, double heading, int tick, int phase) {
         var image = new BufferedImage(MODEL_WIDTH,MODEL_HEIGHT,BufferedImage.TYPE_INT_ARGB);
         var g = Art.brush(image);
         g.translate(MODEL_WIDTH/2,290);
-        if (m.keep.alive()) TownHall.draw(g,m.keep,heading,-1,tick);
+        if (m.keep.alive()) TownHall.draw(g,m.keep,heading,phase,tick);
         else TownHall.site(g,m,heading,tick);
         g.dispose();
         for (int x=0; x<MODEL_WIDTH; x++) assert (image.getRGB(x,0) | image.getRGB(x,MODEL_HEIGHT-1)) == 0 : heading+" x"+x+" top "+image.getRGB(x,0)+" bottom "+image.getRGB(x,MODEL_HEIGHT-1);
@@ -150,10 +154,8 @@ class TownHallTest {
             double heading=10+step*.25;
             double a=Math.PI/2-heading*Math.PI/8;
             var frame=model(m,heading,0);
-            int blue=0, copper=0, porch=0;
+            int blue=0, copper=0;
             int center=MODEL_WIDTH/2;
-            int porchX=center+(int)Math.round(-76*Math.sin(a));
-            int porchY=290+(int)Math.round(-76*Math.cos(a)*.46);
             for (int y=140; y<274; y++) for (int x=center-70; x<center+70; x++) {
                 int pixel=frame.getRGB(x,y);
                 int r=pixel>>16&255,g=pixel>>8&255,b=pixel&255;
@@ -161,15 +163,34 @@ class TownHallTest {
                 if (b>g+18 && g>r+15) blue++;
                 if (r>g+38 && g>b+14 && y>=206 && y<265) copper++;
             }
-            if (tier==2) {
-                for (int y=porchY-29; y<=porchY+11; y++) for (int x=porchX-25; x<=porchX+25; x++) {
-                    int pixel=frame.getRGB(x,y);
-                    int r=pixel>>16&255,g=pixel>>8&255,b=pixel&255;
-                    if ((pixel>>>24)>=180 && b>g+18 && g>r+15) porch++;
-                }
-                assert porch>=15 : "Rear T2 canopy missing at "+heading+": "+porch;
-            }
             assert tier==1 ? copper>=100:blue>=150 : "Rear roof missing on T"+tier+" at "+heading;
+        }
+    }
+
+    static void t2SingleEntrance(Mission m) {
+        assert m.keep.hallTier()==2;
+        for (int i=0; i<64; i++) {
+            double heading=i/4.;
+            var closed=model(m,heading,0,-1);
+            var open=model(m,heading,0,1);
+            if (i>=32 || i==0) {
+                assert ContactSheet.hash(closed)==ContactSheet.hash(open)
+                        : "The front gate shows from behind at "+heading;
+            }
+            if (i==16) {
+                assert ContactSheet.hash(closed)!=ContactSheet.hash(open)
+                        : "The main gate must still open";
+                int roofing=0;
+                for (int y=298; y<322; y++)
+                    for (int x=MODEL_WIDTH/2-24; x<MODEL_WIDTH/2+24; x++)
+                        if (closed.getRGB(x,y)==0xff305488) roofing++;
+                assert roofing>120 : "Missing the blue roof over the front gate: "+roofing;
+            }
+            if (i==48) {
+                for (int y=301; y<331; y++)
+                    for (int x=MODEL_WIDTH/2-21; x<MODEL_WIDTH/2+21; x++)
+                        assert closed.getRGB(x,y)!=0xff305488 : "Second canopy on the rear wall";
+            }
         }
     }
 
@@ -379,6 +400,7 @@ class TownHallTest {
         var m = start(80);
         bell(m,bells);
         transition(m,VOIVODESHIP,stages);
+        t2SingleEntrance(m);
         bell(m,bells);
         research(m,place(m,Shop),ENGINEERING);
         transition(m,FORTRESS,stages);
