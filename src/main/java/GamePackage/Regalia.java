@@ -20,7 +20,7 @@ final class Regalia {
 
     static int health(GameEntity e)
     {
-        return Math.clamp(4-(4*e.HitPoints+e.origin.HitPointsMax-1)/e.origin.HitPointsMax,0,3);
+        return Math.clamp(4-(4*e.HitPoints+e.maxHealth()-1)/e.maxHealth(),0,3);
     }
 
     // The jaw follows the head, the base stays between the shoulders.

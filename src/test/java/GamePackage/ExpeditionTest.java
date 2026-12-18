@@ -16,6 +16,15 @@ class ExpeditionTest {
     static Mission relic(int side,int rival) throws IOException
     {
         Mission m=Trials.start(side,rival);
+        if(m.technology.humans(m.TheHuman)) {
+            assert !m.technology.buildingLock(m.TheHuman,Shrine).isEmpty();
+            // Start the relic scenario with its original expedition budget after the T2 prerequisite.
+            m.TheHuman.Gold+=Technology.Tech.VOIVODESHIP.gold;
+            m.TheHuman.Wood+=Technology.Tech.VOIVODESHIP.wood;
+            HumanTierTest.place(m,Field);
+            HumanTierTest.place(m,Barracks);
+            HumanTierTest.research(m,m.keep,Technology.Tech.VOIVODESHIP);
+        }
         GameEntity w=find(m.TheHuman,Worker);
         m.select(m.GameMap.GroundLevel[27][42]);
         assert m.sites.build(Shrine,28,43,0);

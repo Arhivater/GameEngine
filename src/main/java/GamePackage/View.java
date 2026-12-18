@@ -436,7 +436,7 @@ class View extends JPanel {
     void bar(Graphics2D g, int x, int y, int width, GameEntity e)
     {
         box(g,INK,x-1,y-1,width+2,7);
-        box(g,e.owner==game.mission.enemy ? RED:GREEN,x,y,width*e.HitPoints/e.origin.HitPointsMax,5);
+        box(g,e.owner==game.mission.enemy ? RED:GREEN,x,y,width*e.HitPoints/e.maxHealth(),5);
     }
 
     private void tag(Graphics2D g, int x, int y, String name, int c)
@@ -491,7 +491,7 @@ class View extends JPanel {
             standing.scale(1,1/PITCH);
             standing.drawImage(sprites.sprite(e,game.finishing,camera),-Sprites.FOOT_X,-Sprites.FOOT_Y,null);
             standing.dispose();
-            if(selected || e.HitPoints<e.origin.HitPointsMax || e.owner==m.enemy)
+            if(selected || e.HitPoints<e.maxHealth() || e.owner==m.enemy)
                 bar(actor,x-21,y-(int)(72/PITCH),42,e);
             if(e.torch)
             {
@@ -575,7 +575,7 @@ class View extends JPanel {
             int x=e.centerX()*30,y=e.centerY()*30;
 
             int labelY=e==m.keep && Kingdom.human(e) ? y-286:y+92;
-            if(e!=m.keep || !Kingdom.human(e) || m.active()==e || e.HitPoints<e.origin.HitPointsMax) {
+            if(e!=m.keep || !Kingdom.human(e) || m.active()==e || e.HitPoints<e.maxHealth()) {
                 Graphics2D name=camera.upright(map,x,y);
                 tag(name,x,labelY,e.origin.name,e==m.keep ? PAPER:0xff9f78);
                 bar(name,x-61,labelY+8,122,e);

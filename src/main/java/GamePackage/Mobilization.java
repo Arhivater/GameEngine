@@ -44,7 +44,7 @@ final class Mobilization {
     }
 
     boolean call(GameEntity hall) {
-        if (count(hall, false) == 0 || hall.musterReady > m.tick) return false;
+        if (m.technology.upgrading(hall) || count(hall, false) == 0 || hall.musterReady > m.tick) return false;
         int n = 0;
         for (GameEntity e : hall.owner.PlayerEntity)
             if (eligible(e, hall) && e.distanceTo(hall) <= RADIUS) {
@@ -58,7 +58,7 @@ final class Mobilization {
     }
 
     boolean recall(GameEntity hall) {
-        if (count(hall, true) == 0) return false;
+        if (m.technology.upgrading(hall) || count(hall, true) == 0) return false;
         for (GameEntity e : hall.owner.PlayerEntity) {
             if (!e.alive() || e.location != hall.location) continue;
             if (waiting(e, hall)) e.stop();

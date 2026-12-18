@@ -111,7 +111,7 @@ class Sprites {
         g.scale(1.13,1);
         GamePrototype t=p.type;
         boolean tagr=t.Alignment==Race.Tagr || p.look/10==2;
-        boolean captain=t==Captain, guard=t==Guard || t==Militia || captain;
+        boolean captain=t==Captain, guard=t==Shield || t==Guard || t==Militia || captain;
         boolean workBody=t==Worker || t==Militia;
         double angle=p.dir*2*Math.PI/Animation.DIRECTIONS, fx=Math.cos(angle), fy=Math.sin(angle);
         boolean walking=p.motion==WALK && !t.air;
@@ -121,6 +121,11 @@ class Sprites {
         double u=Animation.actionPhase(p.frame);
         double phase=1-2*Math.abs(u-.5);
         double swing=p.motion==ATTACK ? phase*phase:p.motion==WORK ? phase:0;
+        if (t == Trebuchet) {
+            Siege.draw(g,fx,fy,cycle,swing,walking);
+            g.dispose();
+            return outline(image);
+        }
         double cast=p.motion==HEAL ? Math.sin(phase*Math.PI/2):0;
         if(t.air)
         {
@@ -158,7 +163,7 @@ class Sprites {
         }
         double widthScale=1.13, heightScale=1;
         if(human) {
-            widthScale*=t==Guard || t==Warden ? 1.13:1.04;
+            widthScale*=t==Shield ? 1.17:t==Guard || t==Warden ? 1.13:1.04;
             heightScale*=1.10;
         }
         if(tagr) {
@@ -327,6 +332,10 @@ class Sprites {
             for(int i=-2;i<=2;i++) diamond(g,0xc1ffbd,i*7,-26-16*cast+i*2,1.8);
         }
         g.dispose();
+        return outline(image);
+    }
+
+    private static BufferedImage outline(BufferedImage image) {
         // One pixel of dark silhouette keeps equipment visible on lit ground.
         for(int y=1;y<image.getHeight()-1;y++)
             for(int x=1;x<image.getWidth()-1;x++)
@@ -618,10 +627,23 @@ class Sprites {
         if(inspect>0 && main && t.gesture==GamePrototype.Gesture.RIDER)
             line(g,0xe3aa68,1.8,x,y,fx*(p.gesture==1 ? 19:25),-20+7*fy);
         if(shield) {
-            shield(g,ex,ey,x,y,fx,fy,inspect);
+            shield(g,ex,ey,x,y,fx,fy,inspect,t==Shield);
             return;
         }
-        if(!main && bow)
+        if (!main && t == Crossbow) {
+            double u = x+fx*9, v = y+fy*4;
+            double stringX = x-fx*(2+9*swing), stringY = y-fy*(1+4*swing);
+            line(g,INK,6,x-fx*13,y-fy*6,u+fx*4,v+fy*2);
+            line(g,0xb46436,3,x-fx*13,y-fy*6,u+fx*4,v+fy*2);
+            for (int sign : new int[]{-1,1}) {
+                double tipX = u-sign*fy*14-fx*4, tipY = v+sign*fx*7-fy*2;
+                line(g,INK,5,u,v,tipX,tipY);
+                line(g,0xbbc5d6,2,u,v,tipX,tipY);
+                line(g,PAPER,1,tipX,tipY,stringX,stringY);
+            }
+            line(g,GOLD,2,stringX,stringY-2,u+fx*6,v+fy*3-2);
+        }
+        else if(!main && bow)
         {
             double u=x-6*fx, w=11*fy;
             double tension=x-12*fx*swing-facing*(p.gesture==1 ? 9:4)*inspect;
@@ -641,11 +663,11 @@ class Sprites {
     }
 
     private static boolean hasShield(Pose p) {
-        return p.look<140 && (p.type==Captain || p.type==Guard);
+        return p.look<140 && (p.type==Shield || p.type==Captain || p.type==Guard);
     }
 
     private static void shield(Graphics2D g,double elbowX,double elbowY,double wristX,double wristY,
-                               double fx,double fy,double inspect) {
+                               double fx,double fy,double inspect,boolean heavy) {
         double x=elbowX*.32+wristX*.68+fy*1.9+fx*.6;
         double y=elbowY*.32+wristY*.68-.9;
         // The shield tilts slightly outward. Turn its face with the forearm;
@@ -654,6 +676,7 @@ class Sprites {
         double w=1.6+Math.abs(facing)*5.5;
         Graphics2D plate=(Graphics2D)g.create();
         plate.translate(x,y);
+        if (heavy) plate.scale(1.48,1.66);
         plate.rotate(-fx*.13+fy*.08+inspect*.08);
         boolean front=facing>=0;
         poly(plate,INK,-w-1.6,-7.5,0,-10,w+1.6,-7.5,w+1,4,0,11,-w-1,4);
@@ -741,7 +764,7 @@ class Sprites {
         boolean militia=t==Militia;
         t=faceType(t);
         boolean tagr=t.Alignment==Race.Tagr || look/10==2, hood=t.bow() || t==Priest,
-                helm=t==Guard || t==Captain || t==Sapper || t==Warden;
+                helm=t==Shield || t==Guard || t==Captain || t==Sapper || t==Warden;
         boolean scout=t==Scout;
         int variant=look%5;
         int beard=preset<0 ? -1:preset%13;
@@ -1011,7 +1034,7 @@ class Sprites {
 
     BufferedImage portrait(GameEntity e,int tick)
     {
-        return Kingdom.human(e) ? Regalia.face(e,tick):portrait(e.origin,tick,look(e));
+        return e.origin != Trebuchet && Kingdom.human(e) ? Regalia.face(e,tick):portrait(e.origin,tick,look(e));
     }
 
     private BufferedImage portrait(GamePrototype type,int tick,int look)
@@ -1025,6 +1048,13 @@ class Sprites {
         grad(g,0x1d1922,0x272238,0,0,144,144);
         light(g,0xe3e46b23,15,54,102);
         light(g,0x696978a5,130,100,78);
+        if (type == Trebuchet) {
+            g.translate(72,126);
+            g.scale(1.9,1.9);
+            Siege.draw(g,.8,.6,frame*Math.PI/42,0,false);
+            g.dispose();
+            return frames[frame]=PixelArt.finish(image,2);
+        }
         double nod=Math.sin(frame*Math.PI/42);
         g.translate(72,73+nod*1.45);
         double size=4.05;

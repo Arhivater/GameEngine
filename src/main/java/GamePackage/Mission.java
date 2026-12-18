@@ -149,7 +149,7 @@ class Mission {
         if(tick==nextWave && camp.alive()) raid();
         for(int i=producers.size()-1;i>=0;i--)
             if(!producers.get(i).alive() || queue.get(i)==Warden && producers.get(i)!=logistics.altar) sites.cancel(i);
-        if(!queue.isEmpty() && --training<=0) deploy();
+        if(!queue.isEmpty() && !technology.upgrading(producers.peek()) && --training<=0) deploy();
         if(trial) Trials.think(this);
         List<GameEntity> active=new ArrayList<>(TheHuman.PlayerEntity);
         active.addAll(enemy.PlayerEntity);
@@ -228,9 +228,22 @@ class Mission {
                 +queue.stream().filter(t -> t==Worker).count());
     }
 
+    int trainingTime() {
+        return queue.isEmpty() ? 0 : queue.peek().trainTime();
+    }
+
     boolean hire(GamePrototype type)
     {
-        GameEntity producer=type==Priest || type==Warden || type!=Worker && active()!=null && active().origin==Barracks ? active():keep;
+        String lock = technology.recruitLock(active(), type);
+        if (!lock.isEmpty()) {
+            say(lock, 3);
+            return false;
+        }
+        GameEntity producer=type.advancedProducer()!=null || type==Priest || type==Warden || type!=Worker && active()!=null && active().origin==Barracks ? active():keep;
+        if (technology.upgrading(producer)) {
+            say("До окончания улучшения найм в ратуше закрыт.", 3);
+            return false;
+        }
         if(producer==null || producer.owner!=TheHuman || producer.building!=0) return false;
         if((type==Priest || type==Warden) && producer.origin!=Shrine) return false;
         if(type==Warden && !logistics.canRecruit(producer)) return false;
@@ -242,7 +255,7 @@ class Mission {
         else {
             TheHuman.Gold-=type.GoldCost;
             TheHuman.Wood-=type.WoodCost;
-            if(queue.isEmpty()) training=TRAIN;
+            if(queue.isEmpty()) training=type.trainTime();
             queue.add(type);
             producers.add(producer);
             say(name(type)+" в очереди. Пойдёт к флажку.",3);
@@ -287,7 +300,7 @@ class Mission {
             int[] destination=freeSpace(rallyX,rallyY,null,false);
             if(destination!=null) begin(e,new Order(Command.MOVE,destination[0],destination[1],null));
         }
-        training=queue.isEmpty() ? 0:TRAIN;
+        training=trainingTime();
         effect(e,"В строю",0x91fbd2);
     }
 
@@ -423,6 +436,7 @@ class Mission {
     void issue(Command command, int x, int y, GameEntity at, boolean append)
     {
         if(!GameMap.inside(x,y)) return;
+        if (technology.upgrading(active())) return;
         Map field=map();
         boolean seen=field.visible(0,x,y);
         if(at!=null && (at.location!=field || at.owner!=TheHuman && !world.visible(at))) at=null;
@@ -534,6 +548,7 @@ class Mission {
             if(t.location!=e.location || !e.location.visible(e.owner==TheHuman ? 0:1,t.x,t.y) ||
                     !e.location.canFire(e,t) || (!t.mobile() && t.origin!=Lamp) || !e.origin.canHit(t.origin) || t.worker() && e.wave>0) continue;
             int d=e.distanceTo(t);
+            if(e.origin==Trebuchet && d<3) continue;
             if(d<=radius && (best==null || d<radius))
             {
                 best=t;
@@ -654,6 +669,11 @@ class Mission {
             return;
         }
         e.blocked=0;
+        if (e.origin == Trebuchet) {
+            if (e.distanceTo(goal) < 3) return;
+            e.aimX = goal.x;
+            e.aimY = goal.y;
+        }
         e.face(goal);
         e.opponent=goal;
         if(e.worker() && (goal.owner==e.owner || goal.owner==nature)) e.start(WORK,goal==keep ? 12:36);
@@ -751,9 +771,10 @@ class Mission {
         }
         if(t==null || !t.alive()) return;
         if(e.motion==ATTACK && e.location==t.location &&
-                (e.location.elevation==null || world.seen(e.owner==TheHuman ? 0:1,t)) && e.location.canFire(e,t) && e.origin.canHit(t.origin) && e.distanceTo(t)<=e.origin.range)
+                (e.location.elevation==null || world.seen(e.owner==TheHuman ? 0:1,t)) && e.location.canFire(e,t) && e.origin.canHit(t.origin) && e.distanceTo(t)<=e.origin.range
+                && (e.origin != Trebuchet || e.distanceTo(t) >= 3 && t.x == e.aimX && t.y == e.aimY))
         {
-            if(t==keep && (t.HitPoints==Keep.HitPointsMax || t.HitPoints%100<e.origin.damage))
+            if(t==keep && (t.HitPoints==t.maxHealth() || t.HitPoints%100<e.origin.damage))
                 say("Застава под ударом! Вернитесь на защиту!",4);
             e.face(t);
             int damage=battle.strike(e,t);

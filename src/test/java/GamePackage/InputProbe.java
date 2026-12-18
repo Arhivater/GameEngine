@@ -164,6 +164,24 @@ class InputProbe {
         System.out.println("OK • priest Q, manual flying target, self-healing, autocast toggle and impact");
     }
 
+    private static void upgrade(Game g) {
+        var m = HumanTierTest.start(80);
+        g.startMission(m);
+        m.select(m.keep);
+        paint(g);
+        g.key('H');
+        assert m.technology.upgrading(m.keep);
+        paint(g);
+        for (char key : "ZCVMUTJ".toCharArray()) g.key(key);
+        assert m.queue.isEmpty() && m.keep.musterReady == 0 && g.targeting == null;
+        g.key('X');
+        assert !m.technology.upgrading(m.keep) && m.TheHuman.Gold == 4000;
+        g.key('M');
+        assert TownHall.ringing(m.keep) == 0;
+        paint(g);
+        System.out.println("OK • hall upgrade, locked commands, cancellation and mobilization");
+    }
+
  public static void main(String[] args)throws Exception{
  EventQueue.invokeAndWait(()->{
  Game g=new Game();g.timer.stop();
@@ -194,7 +212,7 @@ class InputProbe {
  new KeyEditor(g);
  assert ok[0] && g.screen==Game.Screen.PAUSE && !g.buildingMenu && m.active().order==order;
  System.out.println("OK aerial sprite, shadow, occupancy, surface lamp, auto-search context click, key search isolation");
- lighting(g);match(g);elevation(g);automaticTerrain(g);mobilization(g);rituals(g);KingdomTest.projection(g);healing(g);
+ lighting(g);match(g);elevation(g);automaticTerrain(g);mobilization(g);rituals(g);KingdomTest.projection(g);healing(g);upgrade(g);
  } finally {g.dispose();}
  });
  }

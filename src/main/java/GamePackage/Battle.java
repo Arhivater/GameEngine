@@ -92,11 +92,17 @@ class Battle {
 
     int armor(GameEntity e)
     {
-        int value=e.origin==Captain ? 3:e.origin==Guard && !e.torch ? 2:e.origin==Militia ? 1:0;
-        if(e.mobile())
-            for(GameEntity t:e.owner.PlayerEntity)
-                if(t!=e && t.origin==Guard && !t.torch && e.distanceTo(t)==1) { ++value;break; }
-        return value;
+        if(e.origin==Keep && m.technology.humans(e.owner)) return 2+m.technology.tier(e.owner);
+        int value=e.origin==Shield ? 4:e.origin==Crossbow || e.origin==Trebuchet ? 1:e.origin==Yard ? 3:e.origin==Captain ? 3:e.origin==Guard && !e.torch ? 2:e.origin==Militia ? 1:0;
+        int cover = 0;
+        if (e.mobile() && !e.origin.air) {
+            for (GameEntity t : e.owner.PlayerEntity) {
+                if (t == e || t.location != e.location || t.torch || !t.alive() || e.distanceTo(t) != 1) continue;
+                if (t.origin == Shield) return value + 2;
+                if (t.origin == Guard) cover = 1;
+            }
+        }
+        return value + cover;
     }
 
     int roll(int n)
@@ -111,6 +117,7 @@ class Battle {
         if(roll(100)>=accuracy(e)) return 0;
         int damage=e.origin.minDamage()+roll(e.origin.maxDamage()-e.origin.minDamage()+1);
         if(side(e)==2 && e.origin==Guard && (!t.mobile() || e.location.depth==1)) damage+=m.rules.get(Scenario.Key.GUARD_BONUS);
+        if (e.origin == Trebuchet && !t.mobile()) damage = damage * 8 / 5;
         int dealt=Math.max(1,damage-armor(t));
         if(t.protectedUntil>m.tick) dealt=Math.max(1,dealt*2/3);
         t.inflictDamage(dealt);

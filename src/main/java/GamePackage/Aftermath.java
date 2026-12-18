@@ -80,6 +80,18 @@ final class Aftermath {
                 f.translate(x,y);
                 f.scale(1,1/Game.PITCH);
                 if(t.strike) flourish(f,t,age,mode,m.cameraTurn);
+                else if (t.type == Trebuchet) {
+                    double k = Math.min(1, age/16.);
+                    oval(f,0x85110f20,0,0,32,9);
+                    for (int i=0; i<7; i++) {
+                        double u = (i-3)*7*k, v = -31*(1-k)-k*(1-k)*(38+i*6)+i%3;
+                        line(f,INK,6,u-8,v-3,u+10,v+4);
+                        line(f,0xba7148,3,u-8,v-3,u+10,v+4);
+                    }
+                    oval(f,INK,28*k,-7,8,7);
+                    oval(f,0x93492b,28*k,-7,6,5);
+                    diamond(f,BRASS,28*k,-7,2);
+                }
                 else if(age<m.rules.get(Scenario.Key.BODY)*Mission.SECOND)
                 {
                     double k=Math.min(1,age/(mode==0 ? 12.:5.));
@@ -94,7 +106,7 @@ final class Aftermath {
                     oval(f,0x824934,0,-15,8,7);
                     oval(f,t.type==Worker ? 0xda953b:0x828398,0,-18,8,5);
                     line(f,0xb5a98f,4,-7,-8,-10,5);
-                    if(t.type==Guard || t.type==Captain) diamond(f,0xc59852,8,2,9);
+                    if(t.type==Guard || t.type==Shield || t.type==Captain) diamond(f,0xc59852,8,2,9);
                     if(t.type==Archer) f.drawArc(-6,-18,24,29,270,180);
                 }
                 else {
@@ -119,7 +131,7 @@ final class Aftermath {
         f.rotate(Math.atan2(Camera.dy(turn,t.dx,t.dy)*Game.PITCH,Camera.dx(turn,t.dx,t.dy)));
         f.setComposite(AlphaComposite.SrcOver.derive((float)(1-k)));
         int c=t.type==Priest || t.type==Warden ? 0x8de4ff:GOLD;
-        if(t.type==Archer)
+        if(t.type==Archer || t.type==Crossbow)
         {
             // A shaft from the attack direction, with three fletching and spark patterns.
             int end=(int)(30*k);
@@ -136,7 +148,7 @@ final class Aftermath {
             }
             light(f,0x936accff,0,0,33);
         }
-        else if(t.type==Sapper || t.type==Worker)
+        else if(t.type==Sapper || t.type==Worker || t.type==Trebuchet)
         {
             for(int i=0;i<7;i++) box(f,i%2==0 ? c:0xa27854,k*(i-3)*10,-k*(1-k)*(65+variant*26)+i*2,4,5);
         }

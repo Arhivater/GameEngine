@@ -90,13 +90,13 @@ class Sites {
         m.producers.remove(index);
         m.TheHuman.Wood+=t.WoodCost;
         m.TheHuman.Gold+=t.GoldCost;
-        if(index==0) m.training=m.queue.isEmpty() ? 0:Mission.TRAIN;
+        if(index==0) m.training=m.trainingTime();
     }
 
     void cancel(GameEntity e)
     {
         if(e.building<=0 || e.owner!=m.TheHuman) return;
-        int fraction=e.building==TIME ? 1:2;
+        int fraction=e.building==e.origin.buildTime() ? 1:2;
         e.owner.Gold+=e.origin.GoldCost/fraction;
         e.owner.Wood+=e.origin.WoodCost/fraction;
         e.inflictDamage(e.HitPoints);
@@ -126,6 +126,7 @@ class Sites {
         int low=10,high=0;
         String error="";
         if(worker==null || worker==m.logistics.carrier || !worker.worker() || worker.location!=map || side==0 && m.map()!=map) error="Нужен рабочий на поверхности";
+        else if(!m.technology.buildingLock(owner,t).isEmpty()) error=m.technology.buildingLock(owner,t);
         else if(t==Shaft && (d==null || d.gold==0)) error="Нужна разведанная залежь";
         else if(owner.Gold<t.GoldCost || owner.Wood<t.WoodCost) error="Недостаточно припасов";
         else if(!map.visible(side,u,v) || !map.visible(side,a,b)) error="Нужен обзор подъезда";
@@ -188,7 +189,7 @@ class Sites {
         if(!p.error.isEmpty()) { if(w.owner==m.TheHuman) m.say(p.error,3); return false; }
         GameEntity site=m.spawn(t,m.GameMap,w.owner,p.x,p.y,rotation);
         site.plinth=p.slope;
-        site.building=TIME;
+        site.building=site.origin.buildTime();
         m.GameMap.markWork(p.u,p.v);
         w.owner.Gold-=t.GoldCost;
         w.owner.Wood-=t.WoodCost;
@@ -277,7 +278,7 @@ class Sites {
                     complete(t);
                     e.clearAction();
                     if(t.origin==Shaft && e.orders.isEmpty()) assign(e,t);
-                    if(t.origin==Shrine) clearDoor(e,t);
+                    if(t.origin==Shrine || t.origin==Yard || t.origin==Barracks) clearDoor(e,t);
                     if(e.owner==m.TheHuman) m.say(m.name(t.origin)+" • Строительство завершено",3);
                 }
             }

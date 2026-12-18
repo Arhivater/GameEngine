@@ -328,7 +328,7 @@ class AcceptanceTest {
         assert a.hire(Archer);
         run(a,4);
         assert digger.workTime>0 && search.workTime>0 && carrier==a.logistics.carrier;
-        assert a.sites.reserved()==1 && find(a.TheHuman,Field).building>0;
+        assert a.sites.reserved()==1 && a.TheHuman.PlayerEntity.stream().anyMatch(e -> e.origin == Field && e.building > 0 && e.rotation == 3);
         var copy=resume(a);
         run(a,185);run(copy,185);
         assert java.util.Arrays.equals(SaveGame.encode(a),SaveGame.encode(copy));

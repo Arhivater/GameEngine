@@ -19,7 +19,12 @@ class Hud {
     private GameEntity pageLeader;
     private int page;
     private record Slot(int cell, char key, String title, String detail, String disabled,
-                        Mission.Command command, GamePrototype hire) {}
+                        Mission.Command command, GamePrototype hire, Technology.Tech tech) {
+        Slot(int cell, char key, String title, String detail, String disabled,
+                Mission.Command command, GamePrototype hire) {
+            this(cell, key, title, detail, disabled, command, hire, null);
+        }
+    }
 
     Hud(View view) { this.view=view; }
 
@@ -30,10 +35,31 @@ class Hud {
         if(e==null || e.owner!=m.TheHuman) return slots;
         if(!e.mobile())
         {
+            if (m.technology.upgrading(e)) {
+                slots.add(new Slot(0,'X',"Отменить улучшение","Возврат 100%","",BUILD,null));
+                return slots;
+            }
             if(e.building>0)
             {
-                slots.add(new Slot(0,'X',"Отмена",e.building==Sites.TIME ? "Возврат 100%":"Возврат 50%","",BUILD,null));
+                slots.add(new Slot(0,'X',"Отмена",e.building==e.origin.buildTime() ? "Возврат 100%":"Возврат 50%","",BUILD,null));
                 return slots;
+            }
+            if(m.technology.humans(e.owner)) {
+                for(var tech:Technology.Tech.values()) {
+                    if(tech==Technology.Tech.PROSPECTING || !tech.buildings.contains(e.origin) || m.technology.has(e.owner,tech)) continue;
+                    if(tech==Technology.Tech.FORTRESS && m.technology.tier(e.owner)<2) continue;
+                    String detail=tech.gold+" зол. "+tech.wood+" дер. • "+Mission.seconds(tech.duration)+" с";
+                    int left=m.technology.remaining(e.owner,tech);
+                    String reason=left>0 ? "Осталось "+Mission.seconds(left)+" с":m.technology.blocked(e.owner,e,tech);
+                    slots.add(new Slot(tech.slot,tech.key,tech.title,detail,reason,null,null,tech));
+                }
+            }
+            if (m.technology.humans(e.owner)) {
+                if (e.origin == Barracks) {
+                    recruit(slots, m, e, Crossbow, 10, 'N');
+                    recruit(slots, m, e, Shield, 11, 'P');
+                }
+                if (e.origin == Yard) recruit(slots, m, e, Trebuchet, 0, 'Z');
             }
             switch(e.origin.building) {
                 case OUTPOST,BARRACKS -> {
@@ -96,11 +122,11 @@ class Hud {
         if(workers && !view.game.buildingMenu) slots.add(new Slot(1,'E',Rules.transport[m.faction+1],e.transport!=0 ? "Снять":m.rules.get(Scenario.Key.EQUIP)+" дер.","",EQUIP,null));
         if(workers && view.game.buildingMenu)
         {
-            GamePrototype[] types=m.faction==0 ? new GamePrototype[]{Shaft,Field,Tower,Shop,Shrine,Barracks}:new GamePrototype[]{Shaft,Field,Tower,Shop,Shrine};
+            GamePrototype[] types=m.technology.humans(e.owner) ? new GamePrototype[]{Shaft,Field,Tower,Shop,Shrine,Barracks,Yard}:m.faction==0 ? new GamePrototype[]{Shaft,Field,Tower,Shop,Shrine,Barracks}:new GamePrototype[]{Shaft,Field,Tower,Shop,Shrine};
             for(int i=0;i<types.length;i++)
             {
                 GamePrototype t=types[i];
-                slots.add(new Slot(i,"ZCVFTG".charAt(i),m.name(t),t.GoldCost+" зол.  "+t.WoodCost+" дер.","",BUILD,t));
+                slots.add(new Slot(i,"ZCVFTGY".charAt(i),m.name(t),t.GoldCost+" зол.  "+t.WoodCost+" дер.",m.technology.buildingLock(e.owner,t),BUILD,t));
             }
             return slots;
         }
@@ -143,12 +169,25 @@ class Hud {
         return slots;
     }
 
+    private void recruit(List<Slot> slots, Mission m, GameEntity e, GamePrototype t, int cell, char key) {
+        String reason = m.technology.recruitLock(e, t);
+        if (reason.isEmpty()) {
+            if (m.queue.size() >= 4) reason = "Очередь заполнена";
+            else if (m.sites.used() + m.sites.reserved() + m.rules.cost(t) > m.sites.cap()) reason = "Отряд полон";
+            else if (e.owner.Gold < t.GoldCost || e.owner.Wood < t.WoodCost) reason = "Мало припасов";
+        }
+        slots.add(new Slot(cell, key, t.name, t.GoldCost+" зол. "+t.WoodCost+" дер. • "+
+                Mission.seconds(t.trainTime())+" с", reason, null, t));
+    }
+
     private String id(Slot s)
     {
+        if(s.tech!=null) return s.tech.id;
         if(s.command==LAMP && view.game.mission.world.layer==0) return "surfaceLamp";
         if(s.command==BUILD && s.hire!=null) return "build."+s.hire.id();
         if(s.command==BUILD && !view.game.mission.active().mobile()) return "cancel";
         if(s.command!=null) return s.command.name();
+        if(s.hire.advancedProducer()!=null) return "hire."+s.hire.id();
         if(s.hire==Priest) return "hire4";
         if(s.hire==Warden) return "hire5";
         return "hire"+Math.min(3,s.cell);
@@ -195,9 +234,14 @@ class Hud {
     private void invoke(Slot slot)
     {
         if(!slot.disabled.isEmpty()) view.game.mission.say(slot.disabled,2);
+        else if(slot.tech!=null) {
+            Mission m=view.game.mission;
+            m.technology.start(m.TheHuman,m.active(),slot.tech);
+        }
         else if(slot.command==BUILD)
         {
             Mission m=view.game.mission;
+            if (m.technology.cancelUpgrade(m.active())) return;
             if(m.active().building>0) m.sites.cancel(m.active());
             else {
                 view.game.targeting=null;
@@ -250,7 +294,18 @@ class Hud {
                 g.drawImage(view.sprites.portrait(slot.hire,0),x+3,y+3,CELL-6,CELL-6,null);
                 if(!enabled) box(g,0x94161018,x+3,y+3,CELL-6,CELL-6);
             }
+            else if(slot.tech!=null) {
+                HudGlyph.draw(g,"LEARN",x+CELL/2,y+CELL/2-5,enabled);
+                text(g,slot.tech==Technology.Tech.VOIVODESHIP ? "Т2":slot.tech==Technology.Tech.FORTRESS ? "Т3":slot.tech.id,
+                        x+CELL/2,y+16,13,enabled ? GOLD:MUTE,true,false);
+                int left=m.technology.remaining(e.owner,slot.tech);
+                if(left>0) box(g,GREEN,x+3,y+CELL-6,(CELL-6)*(slot.tech.duration-left)/slot.tech.duration,4);
+            }
             else HudGlyph.draw(g,id,x+CELL/2,y+CELL/2-3,enabled);
+            if (id.equals("cancel") && m.technology.upgrading(e)) {
+                line(g, RED, 5, x+18, y+15, x+46, y+43);
+                line(g, RED, 5, x+46, y+15, x+18, y+43);
+            }
             if(!enabled)
             {
                 g.setColor(color(MUTE));
@@ -298,7 +353,7 @@ class Hud {
         label(g,String.valueOf(m.TheHuman.Gold),64,55,23,PAPER);
         label(g,"Дерево",240,28,16,0xc0e99c);
         label(g,String.valueOf(m.TheHuman.Wood),240,55,23,PAPER);
-        label(g,"Застава   "+Math.max(0,m.keep.HitPoints)+" / "+Keep.HitPointsMax,382,35,20,PAPER);
+        label(g,(m.technology.humans(m.TheHuman) ? "Т"+m.technology.tier(m.TheHuman)+"  ":"Застава   ")+Math.max(0,m.keep.HitPoints)+" / "+m.keep.maxHealth(),382,35,20,PAPER);
         view.bar(g,382,48,214,m.keep);
         diamond(g,BRASS,644,36,8);
         String goal=m.objective();
@@ -382,8 +437,8 @@ class Hud {
             int x=e.centerX()*30,y=e.centerY()*30;
             Graphics2D icon=(Graphics2D)g.create(22,853,158,158);
             grad(icon,0x723623,0x14111c,0,0,158,158);
-            double scale=e.origin==Camp ? .63:e.origin==Keep ? .72:1;
-            icon.translate(79,e==m.keep || e==m.camp ? 102:79);
+            double scale=e.origin==Camp ? .63:e.origin==Keep ? .41:e.origin==Yard ? .52:1;
+            icon.translate(79,e==m.keep ? 109:e==m.camp || e.origin==Yard ? 102:79);
             icon.scale(scale,scale);
             icon.translate(-x,-y);
             if(e.origin.building==Building.NONE || e.origin==Keep && !Kingdom.human(e)) Landscape.icon(icon,e);
@@ -392,11 +447,12 @@ class Hud {
         }
         bevel(g,20,851,162,162,BRASS);
         String name=Trials.name(e.origin,m.battle.side(e));
+        if (e == m.keep && m.technology.humans(e.owner)) name = "Ратуша • Т"+m.technology.tier(e.owner);
         label(g,name,198,885,name.length()>13 ? 16:name.length()>10 ? 19:23,GOLD);
         label(g,e.owner==m.nature ? "Местность":e.origin==Scout ? "Дивные":Rules.factions[m.battle.side(e)],198,916,18,MUTE);
         if(e.owner!=m.nature)
         {
-            label(g,e.HitPoints+" / "+e.origin.HitPointsMax,198,955,21,PAPER);
+            label(g,e.HitPoints+" / "+e.maxHealth(),198,955,21,PAPER);
             view.bar(g,198,971,187,e);
         }
         else label(g,e.origin==Rock ? "Преграда":"Источник",198,963,20,PAPER);
@@ -444,8 +500,28 @@ class Hud {
     private void group(Graphics2D g, Mission m)
     {
         GameEntity e=m.active();
-        if(e==m.keep || e!=null && e.owner==m.TheHuman && (e.origin==Shrine || e.origin.building==Building.BARRACKS))
+        if(e==m.keep || e!=null && e.owner==m.TheHuman && (e.origin==Yard || e.origin==Shrine || e.origin.building==Building.BARRACKS))
         {
+            if (e == m.keep && m.technology.humans(e.owner)) {
+                int tier = m.technology.tier(e.owner);
+                var next = tier == 1 ? Technology.Tech.VOIVODESHIP : Technology.Tech.FORTRESS;
+                String heading = tier == 3 ? "Ратуша Т3 • Крепость" :
+                        "Улучшить ратушу   Т"+tier+" → Т"+(tier+1)+"  ["+view.game.controls.key(next.id)+"]";
+                if (m.technology.upgrading(e)) {
+                    heading = "Ратуша   Т"+tier+" → Т"+(tier+1)+"   ["+view.game.controls.key("cancel")+"] Отмена";
+                    int left = m.technology.remaining(e.owner, next);
+                    box(g, INK, 806, 1005, 335, 7);
+                    box(g, GREEN, 806, 1005, 335*(next.duration-left)/next.duration, 7);
+                }
+                label(g, heading, 806, 997, 19, GOLD);
+                if (tier < 3) {
+                    int left = m.technology.remaining(e.owner, next);
+                    String reason = m.technology.blocked(e.owner, e, next);
+                    String status = left > 0 ? "Улучшение • "+Mission.seconds(left)+" с" :
+                            reason.isEmpty() ? next.gold+" зол.  "+next.wood+" дер.  •  "+Mission.seconds(next.duration)+" с" : reason;
+                    label(g, status, 806, 1044, 17, left > 0 ? GREEN : PAPER);
+                }
+            }
             label(g,"Найм   "+m.queue.size()+" / 4",CARDS,877,24,GOLD);
             if(!m.queue.isEmpty()) label(g,"ЛКМ  Отменить",938,876,18,GREEN);
             if(!m.queue.isEmpty())
@@ -462,9 +538,9 @@ class Hud {
             if(m.queue.isEmpty()) label(g,"Очередь пуста",CARDS,945,21,MUTE);
             else
             {
-                label(g,Mission.seconds(m.training)+" с",835,946,23,PAPER);
+                label(g,m.technology.upgrading(m.producers.peek()) ? "Пауза" : Mission.seconds(m.training)+" с",835,946,23,PAPER);
                 box(g,INK,CARDS,990,348,11);
-                box(g,GREEN,CARDS,990,348*(Mission.TRAIN-m.training)/Mission.TRAIN,10);
+                box(g,GREEN,CARDS,990,348*(m.trainingTime()-m.training)/m.trainingTime(),10);
             }
             label(g,"Рабочих  "+m.workers()+" / 2      Мест  "+m.sites.used()+" + "+m.sites.reserved()+" / "+m.sites.cap(),
                     CARDS,1044,18,PAPER);
@@ -484,14 +560,14 @@ class Hud {
             else if(e!=null && (e.mobile() || e.origin.building==Building.TOWER))
             {
                 first="Урон "+e.origin.minDamage()+"–"+e.origin.maxDamage()+"    Броня "+m.battle.armor(e)+"    Точность "+m.battle.accuracy(e)+"%";
-                second=m.battle.reason(e)+"    •    Дальность "+e.origin.range+
+                second=m.battle.reason(e)+"    •    Дальность "+(e.origin==Trebuchet ? "3–9" : e.origin.range)+
                         (e.origin.weapon==GamePrototype.Weapon.BOTH ? "    Земля и воздух":"    Земля");
             }
             else if(e!=null)
             {
                 if(e.owner==m.TheHuman)
                 {
-                    first=e.building>0 ? "Стройка  "+(100-e.building*100/Sites.TIME)+"%":
+                    first=e.building>0 ? "Стройка  "+(100-e.building*100/e.origin.buildTime())+"%":
                             e.origin==Shaft ? "Рудник • рабочему ПКМ по входу":
                             e.origin==Field ? "+8 мест":e.origin==Lamp ? "Освещает штрек":"Транспорт • 25 дерева";
                     second=e.plinth ? "Цоколь на склоне":"";

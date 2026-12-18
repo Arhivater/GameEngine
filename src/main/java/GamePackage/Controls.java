@@ -9,7 +9,7 @@ import static java.awt.event.KeyEvent.*;
 
 class Controls {
     static final int CTRL=1<<18,SHIFT=1<<19,ALT=1<<20;
-    static final int UNIT=1,MINE=2,BUILD=4,BASE=8,ALTAR=16,PLACE=32,PROJECT=64,ALL=511;
+    static final int UNIT=1,MINE=2,BUILD=4,BASE=8,ALTAR=16,PLACE=32,PROJECT=64,ACADEMY=512,FORGE=1024,ALL=2047;
     static final String[] categories={"Все","Камера и слои","Выбор и группы","Бой","Рабочие и стройка",
             "Найм и исследования","Способности","Общие"};
     record Action(String id,String title,int category,int context,int slot,int key,int second) {}
@@ -77,12 +77,18 @@ class Controls {
         add("cancel","Отменить стройку",4,PROJECT,0,'X');
         int i=0;
         for(GamePrototype type:new GamePrototype[]{GamePrototype.Shaft,GamePrototype.Field,GamePrototype.Tower,
-                GamePrototype.Shop,GamePrototype.Shrine,GamePrototype.Barracks})
+                GamePrototype.Shop,GamePrototype.Shrine,GamePrototype.Barracks,GamePrototype.Yard})
         {
-            add("build."+type.id(),"Строить • "+type.name,4,BUILD,i,"ZCVFTG".charAt(i));i++;
+            add("build."+type.id(),"Строить • "+type.name,4,BUILD,i,"ZCVFTGY".charAt(i));i++;
         }
         String[] names={"Рабочий","Страж","Лучник","Специалист","Служитель","Элита"};
         for(i=0;i<6;i++) add("hire"+i,"Найм • "+names[i],5,i<4 ? BASE:ALTAR,i<4 ? i:i-4,"ZCVEZC".charAt(i));
+        add("hire.crossbow","Найм • Арбалетчик",5,BASE,10,'N');
+        add("hire.shield","Найм • Щитоносец",5,BASE,11,'P');
+        add("hire.trebuchet","Найм • Требушет",5,FORGE,0,'Z');
+        for(var tech:Technology.Tech.values()) {
+            if(tech!=Technology.Tech.PROSPECTING) add(tech.id,tech.title,5,tech.buildings.contains(GamePrototype.Shop) ? FORGE:tech.buildings.contains(GamePrototype.Barracks) ? ACADEMY:BASE,tech.slot,tech.key);
+        }
         reset(false);
         Path path=profile();
         if(Files.exists(path))

@@ -9,7 +9,7 @@ import java.util.ArrayDeque;
  */
 public class GamePrototype {
     public enum Race { Human, Tagr, Nature, Divnye }
-    enum Building { NONE, OUTPOST, BARRACKS, TOWER, ECONOMY, MINE, FOOD, SHRINE, SHOP, LIGHT }
+    enum Building { NONE, OUTPOST, BARRACKS, TOWER, ECONOMY, MINE, FOOD, SHRINE, SHOP, LIGHT, YARD }
     enum Weapon { NONE, GROUND, AIR, BOTH }
     final Race Alignment;
     Building building=Building.NONE;
@@ -75,10 +75,14 @@ public class GamePrototype {
     static final GamePrototype Rider=new GamePrototype(Race.Tagr,"Всадник",160,1,1,55,25,17,1,4);
     static final GamePrototype Barracks=new GamePrototype(Race.Human,"Казарма",420,3,2,65,55,0,0,0);
     static final GamePrototype Militia = new GamePrototype(Race.Human, "Ополченец", 65, 1, 1, 0, 0, 11, 1, 7);
-    static final GamePrototype[] Types={Keep,Camp,Mine,Pine,Rock,Worker,Guard,Archer,Captain,Scout,Grunt,Chief,Flyer,Shaft,Field,Tower,Shop,Shrine,Lamp,Priest,Warden,Sapper,Rider,Barracks,Militia};
+    static final GamePrototype Crossbow = new GamePrototype(Race.Human, "Арбалетчик", 120, 1, 1, 60, 40, 23, 6, 8);
+    static final GamePrototype Shield = new GamePrototype(Race.Human, "Щитоносец", 225, 1, 1, 75, 45, 17, 1, 10);
+    static final GamePrototype Trebuchet = new GamePrototype(Race.Human, "Требушет", 245, 1, 1, 155, 145, 55, 9, 15);
+    static final GamePrototype Yard = new GamePrototype(Race.Human, "Осадный двор", 550, 4, 3, 120, 115, 0, 0, 0);
+    static final GamePrototype[] Types={Keep,Camp,Mine,Pine,Rock,Worker,Guard,Archer,Captain,Scout,Grunt,Chief,Flyer,Shaft,Field,Tower,Shop,Shrine,Lamp,Priest,Warden,Sapper,Rider,Barracks,Militia,Crossbow,Shield,Trebuchet,Yard};
 
     static final String[] ids={"outpost","camp","ore","pine","rock","worker","guard","archer",
-            "rada","iva","tagr","thorn","flyer","shaft","field","tower","shop","shrine","lamp","priest","warden","sapper","rider","barracks","militia"};
+            "rada","iva","tagr","thorn","flyer","shaft","field","tower","shop","shrine","lamp","priest","warden","sapper","rider","barracks","militia","crossbow","shield","trebuchet","yard"};
 
     String id() { return ids[java.util.Arrays.asList(Types).indexOf(this)]; }
 
@@ -92,7 +96,7 @@ public class GamePrototype {
 
     static {
         Priest.healing = new Healing(25, 5, 70, 3, Mission.SECOND);
-        for(GamePrototype type:new GamePrototype[]{Archer,Scout}) type.gesture=Gesture.BOW;
+        for(GamePrototype type:new GamePrototype[]{Archer,Scout,Crossbow}) type.gesture=Gesture.BOW;
         for(GamePrototype type:new GamePrototype[]{Worker,Sapper}) type.gesture=Gesture.TOOL;
         for(GamePrototype type:new GamePrototype[]{Grunt,Chief}) type.gesture=Gesture.AXE;
         for(GamePrototype type:new GamePrototype[]{Priest,Warden}) type.gesture=Gesture.STAFF;
@@ -107,23 +111,37 @@ public class GamePrototype {
         Barracks.building=Building.BARRACKS;
         Keep.building=Building.OUTPOST;
         Mine.building=Building.ECONOMY;
-        Priest.weapon=Archer.weapon=Scout.weapon=Weapon.BOTH;
+        Yard.building = Building.YARD;
+        Crossbow.weapon=Priest.weapon=Archer.weapon=Scout.weapon=Weapon.BOTH;
         Flyer.air=true;
         Keep.addAbility(Ability.GoldStorage);
         Keep.addAbility(Ability.WoodStorage);
         Camp.addAbility(Ability.WoodStorage);
     }
 
-    int minDamage() { return Math.max(0,damage-2); }
-    int maxDamage() { return damage==0 ? 0:damage+2; }
-    int interval() { return bow() ? 24:20; }
+    int minDamage() { return this==Crossbow ? 19:this==Shield ? 14:this==Trebuchet ? 44:Math.max(0,damage-2); }
+    int maxDamage() { return this==Crossbow ? 28:this==Shield ? 21:this==Trebuchet ? 66:damage==0 ? 0:damage+2; }
+    int interval() { return this==Crossbow ? 41:this==Shield ? 34:this==Trebuchet ? 84:bow() ? 24:20; }
+
+    int trainTime() {
+        return this == Trebuchet ? 36 * Mission.SECOND : this == Shield ? 20 * Mission.SECOND :
+                this == Crossbow ? 17 * Mission.SECOND : Mission.TRAIN;
+    }
+
+    int buildTime() {
+        return this == Yard ? 45 * Mission.SECOND : Sites.TIME;
+    }
+
+    GamePrototype advancedProducer() {
+        return this == Trebuchet ? Yard : this == Crossbow || this == Shield ? Barracks : null;
+    }
 
     boolean canHit(GamePrototype target)
     {
         return weapon==Weapon.BOTH || weapon==(target.air ? Weapon.AIR:Weapon.GROUND);
     }
 
-    boolean bow() { return this==Archer || this==Scout; }
+    boolean bow() { return this==Crossbow || this==Archer || this==Scout; }
     boolean canHeal() { return this==Captain || this==Guard || this==Priest; }
 }
 
@@ -201,6 +219,15 @@ class GameEntity {
         owner=o;
         o.PlayerEntity.add(this);
         if(origin.Alignment==GamePrototype.Race.Tagr) facing=shownFacing=6;
+    }
+
+    int maxHealth() {
+        if (origin != GamePrototype.Keep || location.world == null) return origin.HitPointsMax;
+        return switch (location.world.m.technology.tier(owner)) {
+            case 2 -> 660;
+            case 3 -> 920;
+            default -> origin.HitPointsMax;
+        };
     }
 
     boolean mobile() { return origin.ticksToMove>0; }

@@ -259,7 +259,7 @@ class SaveGame {
             m.tick=read(in,0,Integer.MAX_VALUE-Mission.INTERVAL);
             m.wave=read(in,0,m.tick);
             m.nextWave=read(in,m.tick+1,m.tick+Mission.INTERVAL);
-            m.training=read(in,0,Mission.TRAIN);
+            m.training=read(in,0,Trebuchet.trainTime());
             m.delivered=read(in,0,3);
             m.recruited=read(in,0,m.tick);
             m.stage=read(in,0,3);
@@ -285,9 +285,10 @@ class SaveGame {
             for(int i=0;i<queued;++i)
             {
                 GamePrototype type=GamePrototype.type(in.readUTF());
-                if(!Arrays.asList(Mission.Recruits).contains(type) && type!=Priest && type!=Warden && type!=Sapper && type!=Rider && type!=Flyer) throw new IOException();
+                if(!Arrays.asList(Mission.Recruits).contains(type) && type!=Priest && type!=Warden && type!=Sapper && type!=Rider && type!=Flyer && type.advancedProducer()==null) throw new IOException();
                 m.queue.add(type);
             }
+            if (m.training > m.trainingTime()) throw new IOException();
             int count=read(in,2,width*height*2);
             List<Pending> pending=new ArrayList<>();
             int[][] links=new int[count][3];
@@ -298,7 +299,7 @@ class SaveGame {
                 int id=read(in,1,nextId-1);
                 Player player=new Player[]{m.TheHuman,m.enemy,m.nature}[read(in,0,2)];
                 Map map=read(in,0,1)==0 ? m.GameMap:f.cave;
-                int angle=read(in,0,3),building=read(in,0,Sites.TIME);
+                int angle=read(in,0,3),building=read(in,0,type.buildTime());
                 boolean plinth=in.readBoolean(),automatic=in.readBoolean();
                 GameEntity e=m.spawn(type,map,player,read(in,0,width-1),read(in,0,height-1),angle);
                 e.building=building;e.plinth=plinth;e.auto=automatic;
@@ -306,7 +307,7 @@ class SaveGame {
                 all.add(e);
                 if(type==Keep) m.keep=e;
                 if(type==Camp) m.camp=e;
-                e.HitPoints=read(in,1,type.HitPointsMax);
+                e.HitPoints=read(in,1,type==Keep ? 920:type.HitPointsMax);
                 if(muster)
                 {
                     e.militiaUntil=read(in,type==Militia ? m.tick+1:0,type==Militia ? m.tick+Mobilization.DURATION:0);
@@ -420,6 +421,7 @@ class SaveGame {
             else m.rules=new Scenario();
             if(version>=6) m.aftermath.read(in,m);
             if(version>=7) m.technology.read(in,all);
+            if(m.keep.HitPoints>m.keep.maxHealth()) throw new IOException("Неверное здоровье заставы");
             for (GameEntity e : all) {
                 if (e.origin.healing == null) {
                     continue;

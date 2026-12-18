@@ -40,7 +40,7 @@ class Workshop {
             }
             if(Kingdom.human(e))
             {
-                int done=4*(Sites.TIME-e.building)/Sites.TIME;
+                int done=4*(e.origin.buildTime()-e.building)/e.origin.buildTime();
                 if(done>0) blocks(g,x+8,y+h-25-done*14,w-16,16+done*14,11,0x8b6a58);
                 for(int j=0;j<w-15;j+=32)
                 {
@@ -55,7 +55,7 @@ class Workshop {
                 if(done==3) Kingdom.roof(g,cx,y-13,w-8,43,0x653f33);
             }
             box(g,INK,x,y-14,w,10);
-            box(g,GOLD,x+1,y-13,(w-2)*(Sites.TIME-e.building)/Sites.TIME,8);
+            box(g,GOLD,x+1,y-13,(w-2)*(e.origin.buildTime()-e.building)/e.origin.buildTime(),8);
         }
         else if(e.origin==Shaft)
         {
@@ -177,7 +177,7 @@ class Workshop {
             box(g,INK,u-39*dx-13,v-39*dy-12,26,24);
             diamond(g,GOLD,u-39*dx,v-39*dy,6);
         }
-        if(e.HitPoints<e.origin.HitPointsMax/2) torch(g,cx-20,cy,tick,1.3);
+        if(e.HitPoints<e.maxHealth()/2) torch(g,cx-20,cy,tick,1.3);
     }
 
     static void draw(Graphics2D g,Mission m)
