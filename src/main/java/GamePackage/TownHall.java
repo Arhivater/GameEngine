@@ -272,7 +272,7 @@ final class TownHall {
                 else poly(f,0x9eb7bc,x-3,y+3,x+3,y+3,x-2,y+10);
             }
             if (face==0 && crest) {
-                int y=base-25;
+                int y=Math.min(base-25,-76);
                 diamond(f,INK,0,y,21);
                 diamond(f,GOLD,0,y,18);
                 diamond(f,0x9a352d,0,y,14);
@@ -1313,25 +1313,77 @@ final class TownHall {
         cap.dispose();
     }
 
+    private static final int DONJON_HALF=29;
+    private static final int AISLE_OUTER=61, AISLE_LENGTH=57;
+
+    private static void fortressAisle(Graphics2D g, Projection p, int side, int tick, int damage) {
+        final int half=(AISLE_OUTER-DONJON_HALF)/2;
+        final int center=side*(DONJON_HALF+half);
+        final int eave=-75, pitch=36;
+        var wing=(Graphics2D)g.create();
+        wing.translate(p.cos*center,-p.sin*center*HALL_PITCH);
+        Projection face=p;
+        for (int i=0; i<4; i++,face=face.next()) {
+            if (face.cos<.001) continue;
+            // Do not paint the inside face; the aisle is mortared to the donjon.
+            if (i==(side>0 ? 3:1)) continue;
+            boolean end=i%2==0;
+            int width=end ? half:AISLE_LENGTH;
+            var wall=face.face(wing,end ? AISLE_LENGTH:half);
+            blocks(wall,-width,eave,2*width,GROUND_Y-eave,12,i%2==0 ? 0x9e8e7c:0x82766c);
+            if (end) {
+                int high=(i==0 ? -side:side)*half;
+                poly(wall,0x927c6a,-half,eave,half,eave,high,eave-pitch);
+                for (int row=8; row<pitch; row+=8) {
+                    int begin=high+(int)((-half-high)*(1-row/(double)pitch));
+                    int finish=high+(int)((half-high)*(1-row/(double)pitch));
+                    line(wall,0x594e48,1.3,begin,eave-row,finish,eave-row);
+                }
+            }
+            int windows=end ? 1:4;
+            for (int j=0; j<windows; j++) {
+                int at=windows==1 ? 0:(2*j+1-windows)*13;
+                box(wall,INK,at-4,eave+15,8,19);
+                box(wall,GOLD,at-2,eave+18,4,13);
+            }
+            if (damage>1 && i==0) BuildingDamage.hearth(wall,0,eave+48,idleFrame(tick),damage,.65);
+            wall.dispose();
+        }
+        wing.dispose();
+        // One pitched wing begins exactly at the tower's masonry, not at a second ridge.
+        var slope=(Graphics2D)g.create();
+        int u=side*DONJON_HALF;
+        slope.translate(p.cos*u,-p.sin*u*HALL_PITCH);
+        Projection outside=side>0 ? p.next():p.next().next().next();
+        roofSlope(slope,outside,AISLE_OUTER-DONJON_HALF+3,AISLE_LENGTH+2,eave,pitch,TILE_BLUE);
+        slope.dispose();
+    }
+
     private static void donjon(Graphics2D g, Projection p, double progress, int damage, int tick) {
         var tower=(Graphics2D)g.create();
         // The central donjon's axis coincides with the courtyard pivot.
         int y=-30;
-        int foundation=Math.clamp((int)(progress*310),0,25);
-        if (foundation>0) {
-            Projection side=p;
-            for (int i=0; i<4; i++, side=side.next()) {
-                if (side.cos<.001) continue;
-                var base=side.face(tower,30);
-                blocks(base,-30,y-foundation,60,foundation,12,0x82736f);
-                base.dispose();
-            }
-        }
         int courses=Math.clamp((int)((progress-.08)*12),0,8);
-        var stones=(Graphics2D)tower.create();
-        stones.clipRect(-49,y-24-courses*11-16,98,courses*11+32);
-        if (courses>0) towerWalls(stones,p,y-112,y-24,29,0x91857c,tick,damage,true,false);
-        stones.dispose();
+        if (progress>=.65) {
+            // Fixed center footprint and a continuous shaft down to the shared foundation.
+            int top=progress>=.99 ? y-112:y-24-courses*11;
+            towerWalls(tower,p,top,GROUND_Y,DONJON_HALF,0x91857c,tick,damage,true,false);
+        } else {
+            int foundation=Math.clamp((int)(progress*310),0,25);
+            if (foundation>0) {
+                Projection side=p;
+                for (int i=0; i<4; i++, side=side.next()) {
+                    if (side.cos<.001) continue;
+                    var base=side.face(tower,DONJON_HALF);
+                    blocks(base,-DONJON_HALF,y-foundation,DONJON_HALF*2,foundation,12,0x82736f);
+                    base.dispose();
+                }
+            }
+            var stones=(Graphics2D)tower.create();
+            stones.clipRect(-49,y-24-courses*11-16,98,courses*11+32);
+            if (courses>0) towerWalls(stones,p,y-112,y-24,DONJON_HALF,0x91857c,tick,damage,true,false);
+            stones.dispose();
+        }
         if (courses==8) {
             var roof=(Graphics2D)tower.create();
             int rows=Math.clamp((int)((progress-.76)*548),0,124);
@@ -1500,12 +1552,24 @@ final class TownHall {
         int bx = p.x(BELFRY_U,BELFRY_V), bd = p.depth(BELFRY_U,BELFRY_V);
         int gx = p.x(69,-32), gd = p.depth(69,-32);
         var layers = new java.util.ArrayList<Layer>(10);
-        layers.add(new Layer(0,0,3,boxFront(p,0,0,level==1 ? 55:61,level==1 ? 46:57),part -> {
-            hall(part,p,level,tick,damage,phase);
-            if (level==1) cottage(part,p,age,tick,damage);
-            // The central donjon emerges through this roof and is part of the same volume.
-            if (fort>0) donjon(part,p,fort,damage,tick);
-        }));
+        if (level==3) {
+            // The body, left aisle and right aisle are physically adjacent.
+            // Their visibility is resolved independently, with no overlapping longhouse sprite.
+            for (int side : new int[]{-1,1}) {
+                int half=(AISLE_OUTER-DONJON_HALF)/2;
+                int u=side*(DONJON_HALF+half);
+                layers.add(new Layer(p.x(u,0),p.depth(u,0),3,boxFront(p,u,0,half,AISLE_LENGTH),
+                        part -> fortressAisle(part,p,side,tick,damage)));
+            }
+            layers.add(new Layer(0,0,3,boxFront(p,0,0,DONJON_HALF,DONJON_HALF),
+                    part -> donjon(part,p,fort,damage,tick)));
+        } else {
+            layers.add(new Layer(0,0,3,boxFront(p,0,0,level==1 ? 55:61,level==1 ? 46:57),part -> {
+                hall(part,p,level,tick,damage,phase);
+                if (level==1) cottage(part,p,age,tick,damage);
+                if (fort>0) donjon(part,p,fort,damage,tick);
+            }));
+        }
         Projection boundary=p;
         for (int id=0; id<4; id++, boundary=boundary.next()) {
             int face=id;
