@@ -846,8 +846,11 @@ final class TownHall {
         int u = p.x(36,-23);
         int base = (int)Math.round(cottageRoofHeight(36)+p.depth(36,-23)*.46+4);
         int y = base-48;
-        blocks(g,u-10,y,20,48,9,0x8e5147);
-        box(g,INK,u-13,y-4,26,7);
+        var chimney=(Graphics2D)g.create();
+        chimney.translate(u,base);
+        solidBox(chimney,p,9,8,-48,0,0x8e5147);
+        solidBox(chimney,p,11,10,-55,-46,0x5d4035);
+        chimney.dispose();
         for (int i=0; i<4; i++) {
             double k = Math.floorMod(idleFrame(tick)+i*4,Animation.POSES)/(double)Animation.POSES;
             oval(g, ((int)(75-63*k)<<24)|0xd7bd9e,u+k*k*23,y-6-k*38,4+k*6,5+k*5);
@@ -899,27 +902,36 @@ final class TownHall {
         }
     }
 
-    private static void shed(Graphics2D g, int x, int y, int damage, int tick) {
-        oval(g,0x70241d28,x+5,y,28,8);
-        for (int i=-1; i<=1; i++) {
-            int u=x+i*13;
-            box(g,INK,u-7,y-17,14,17);
-            box(g,0x975032,u-6,y-16,12,14);
-            line(g,EDGE,2,u-5,y-14,u+4,y-4);
-            box(g,0x4c3430,u-6,y-5,12,3);
+    private static void solidBox(Graphics2D g, Projection p, int halfU, int halfV,
+                                 int top, int base, int material) {
+        var face=p;
+        for (int i=0; i<4; i++, face=face.next()) {
+            if (face.cos<.001) continue;
+            int width=i%2==0 ? halfU:halfV;
+            var wall=face.face(g,i%2==0 ? halfV:halfU);
+            blocks(wall,-width,top,width*2,base-top,7,shade(material,i%2==0 ? 4:-14));
+            wall.dispose();
         }
+        var cap=(Graphics2D)g.create();
+        cap.translate(0,top);
+        cap.transform(new java.awt.geom.AffineTransform(p.cos,-.46*p.sin,p.sin,.46*p.cos,0,0));
+        box(cap,shade(material,24),-halfU,-halfV,halfU*2,halfV*2);
+        cap.dispose();
+    }
+
+    private static void shed(Graphics2D g, Projection p, int x, int foot, int damage) {
+        // An open timber rack, never a second entrance or a screen-facing awning.
+        var yard=(Graphics2D)g.create();
+        yard.translate(x,foot);
         if (damage<3) {
-            for (int i : new int[]{-1,1}) {
-                box(g,BEAM,x+i*18-2,y-36,4,36);
-                box(g,BRASS,x+i*18-2,y-26,4,3);
+            for (int u : new int[]{-13,13}) {
+                var bundle=(Graphics2D)yard.create();
+                bundle.translate(p.x(u,0),p.depth(u,0)*.46);
+                solidBox(bundle,p,9,15,u<0 ? -13:-20,0,0x966134);
+                bundle.dispose();
             }
-            roof(g,x,y-33,45,19,0x743c30);
-            for (int i=-2; i<=2; i++) {
-                int u=x+9*i;
-                double hem=y-18+1.6*Math.sin(wind(tick)+i*.8);
-                poly(g,i%2==0 ? 0x375c84 : 0xe7bd79,u-5,y-29,u+5,y-29,u+4,hem,u,hem+3,u-5,hem);
-            }
-        } else BuildingDamage.rubble(g,x,y,2,.75);
+        } else BuildingDamage.rubble(yard,0,0,2,.75);
+        yard.dispose();
     }
 
     private static void donjon(Graphics2D g, Projection p, double progress, int damage, int tick) {
@@ -1135,7 +1147,7 @@ final class TownHall {
                     part -> perimeterFace(part,side,face,level,phase,tick,built,fort,damage)));
         }
         if (level == 1) {
-            layers.add(new Layer(gx,gd,1,part -> shed(part,gx,40+(int)(gd*.46),damage,tick)));
+            layers.add(new Layer(gx,gd,1,part -> shed(part,p,gx,40+(int)(gd*.46),damage)));
             if (progress>.025) {
                 int height = (int)((progress-.025)*680);
                 layers.add(new Layer(bx,bd,4,part -> blocks(part,bx-21,40+(int)(bd*.46)-height,42,height,11,0x907361)));
