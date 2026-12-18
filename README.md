@@ -4,7 +4,7 @@
 
 ![Отряд Рады у переправы](docs/battle-day.png)
 
-[Кадры игры](docs/screens.md) · [Маршрут приёмки и границы проверок](docs/checks.md) · [Стандарт графики построек](docs/building-art-standard.md) · [Золотой эталон юнитов](docs/unit-art-standard.md) · [Сборки Windows x64](https://github.com/Arhivater/GameEngine/actions/workflows/tesil-windows.yml?query=branch%3Acodex%2Ftesil-border-watch)
+[Кадры игры](docs/screens.md) · [Маршрут приёмки и границы проверок](docs/checks.md) · [Стандарт графики построек](docs/building-art-standard.md) · [Универсальный стандарт юнитов и эталон Стража Т1](docs/unit-art-standard.md) · [Сборки Windows x64](https://github.com/Arhivater/GameEngine/actions/workflows/tesil-windows.yml?query=branch%3Acodex%2Ftesil-border-watch)
 
 ## Запуск
 
