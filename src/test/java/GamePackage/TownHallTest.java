@@ -133,9 +133,10 @@ class TownHallTest {
     static void rearRoofSurfaces(Mission m) {
         int tier=m.keep.hallTier();
         if (tier==2) {
-            assert TownHall.t2AnnexJoint(1,8,18) && TownHall.t2AnnexJoint(1,50,59);
-            assert !TownHall.t2AnnexJoint(1,-10,7) && !TownHall.t2AnnexJoint(1,57,65);
-            assert !TownHall.t2AnnexJoint(3,8,18);
+            assert TownHall.annexClearOfHallRoof() : "The roof and annex must not intersect";
+            assert TownHall.t2AnnexJoint(1,18,24) && TownHall.t2AnnexJoint(1,56,65);
+            assert !TownHall.t2AnnexJoint(1,-10,19) && !TownHall.t2AnnexJoint(1,61,68);
+            assert !TownHall.t2AnnexJoint(3,18,24);
         }
         for (int step=0; step<=16; step++) {
             double heading=10+step*.25;
