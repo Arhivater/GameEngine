@@ -320,6 +320,7 @@ final class TownHall {
             }
             layer.dispose();
             line(g,trim ? GOLD:BRASS,1.5,x0,y0,x1,y1);
+            if (side.cos>0) roofEdge(g,x0,y0,x1,y1,4,0x684a39);
             if (trim) {
                 line(g,shade(color,29),1.25,0,peak,x0,y0);
                 if (face.index==0) diamond(g,GOLD,(x0+x1)*.34,peak+((y0+y1)/2-peak)*.68,5);
@@ -713,22 +714,55 @@ final class TownHall {
     }
 
     private static void roofSlope(Graphics2D g, Projection side, int span, int length, int top, int height, int color) {
-        // The ridge and eaves project separately. Roof tiles follow the pitch.
-        if (side.cos*height+span*HALL_PITCH <= 0) return;
-        var roof=(Graphics2D)g.create();
-        roof.transform(roofProjection(side,span,top,height));
-        roof.clipRect(-length-1,0,2*length+2,height+2);
-        box(roof,shade(color,-22),-length-1,0,2*length+2,height+2);
-        for (int y=0; y<height; y+=7) {
-            int row = Math.min(7,height-y);
-            int c = shade(color,(int)(side.sin*19)-y%4*3);
-            box(roof,c,-length,y,2*length,row);
-            for (int x=-length+3+y%9; x<length-2; x+=12)
-                box(roof,shade(c,-29),x,y,2,row);
-            line(roof,shade(c,32),1.5,-length,y,length,y);
+        // Cull the tiles, not the solid roof edge. Near edge-on the old
+        // flattened fascia collapsed together with the tile projection.
+        boolean topVisible=side.cos*height+span*HALL_PITCH>0;
+        var projection=roofProjection(side,span,top,height);
+        if (topVisible) {
+            var roof=(Graphics2D)g.create();
+            roof.transform(projection);
+            roof.clipRect(-length-1,0,2*length+2,height);
+            box(roof,shade(color,-22),-length-1,0,2*length+2,height);
+            for (int y=0; y<height; y+=7) {
+                int row = Math.min(7,height-y);
+                int c = shade(color,(int)(side.sin*19)-y%4*3);
+                box(roof,c,-length,y,2*length,row);
+                for (int x=-length+3+y%9; x<length-2; x+=12)
+                    box(roof,shade(c,-29),x,y,2,row);
+                line(roof,shade(c,32),1.5,-length,y,length,y);
+            }
+            roof.dispose();
         }
-        box(roof,EDGE,-length,height,2*length,3);
-        roof.dispose();
+        // Fascias descend vertically in world space. Cover open end grain at
+        // the front or rear gable, even if the corresponding tile slope is edge-on.
+        for (int sign : new int[]{-1,1}) {
+            if (sign*side.sin>=-.0001) continue;
+            var ridge=projection.transform(new java.awt.geom.Point2D.Double(sign*length,0),null);
+            var eave=projection.transform(new java.awt.geom.Point2D.Double(sign*length,height),null);
+            roofEdge(g,ridge.getX(),ridge.getY(),eave.getX(),eave.getY(),4,0x56382c);
+        }
+        if (side.cos>0) {
+            var left=projection.transform(new java.awt.geom.Point2D.Double(-length,height),null);
+            var right=projection.transform(new java.awt.geom.Point2D.Double(length,height),null);
+            roofEdge(g,left.getX(),left.getY(),right.getX(),right.getY(),4,0x684a39);
+        }
+    }
+
+    private static void roofEdge(Graphics2D g, double x0, double y0, double x1, double y1, int thick, int board) {
+        poly(g,board,x0,y0,x1,y1,x1,y1+thick,x0,y0+thick);
+        line(g,BRASS,1.3,x0,y0+.3,x1,y1+.3);
+    }
+
+    private static void gabledRoof(Graphics2D g, Projection p, int span, int length, int eave, int pitch, int tile) {
+        var right=p.next();
+        var left=right.next().next();
+        // Both pitches share a single ridge. The forward face always paints last.
+        var far=right.cos<left.cos ? right:left;
+        var near=far==right ? left:right;
+        roofSlope(g,far,span,length,eave,pitch,tile);
+        roofSlope(g,near,span,length,eave,pitch,tile);
+        double x=p.sin*length, depth=p.cos*length*HALL_PITCH;
+        line(g,BRASS,2,-x,eave-pitch-depth,x,eave-pitch+depth);
     }
 
     private static void wall(Graphics2D g, int face, int half, int top, int level, int tick, int damage, int phase) {
@@ -815,10 +849,7 @@ final class TownHall {
             f.dispose();
         }
         int color = level == 1 ? 0x96462d : TILE_BLUE;
-        roofSlope(g,p.next(),width+5,length+5,top,pitch,color);
-        roofSlope(g,p.next().next().next(),width+5,length+5,top,pitch,color);
-        int x = p.x(0,length+5), y = (int)Math.round(p.depth(0,length+5)*.46);
-        line(g,BRASS,3,-x,top-pitch-y,x,top-pitch+y);
+        gabledRoof(g,p,width+5,length+5,top,pitch,color);
     }
 
     private static int breach(int face) {
@@ -902,6 +933,13 @@ final class TownHall {
         }
     }
 
+    private static final int ANNEX_U=69, ANNEX_V=-32, ANNEX_HALF=25;
+
+    static boolean t2AnnexJoint(int face, int start, int end) {
+        // On the east boundary, the wall's local u points opposite the hall's v.
+        return face==1 && start< -ANNEX_V+ANNEX_HALF && end> -ANNEX_V-ANNEX_HALF;
+    }
+
     private static void stoneBoundary(Graphics2D g, Projection p, int face, int level,
                                       double built, double fort, int damage) {
         // End both runs inside the stone shaft rather than drawing a second
@@ -921,15 +959,21 @@ final class TownHall {
             } else wallRun(g,p,-71,71,face==0 ? 0:gap,face==0 ? 22:broken,5,41-height,41,0xa28e80);
         }
         // This walkable-looking crown is an opaque 3D sill; it has inside and outside faces.
-        wallRun(g,p,left,right,gap,broken,6,-43,-23,0xa18b77);
+        if (level==2 && t2AnnexJoint(face,left,right)) {
+            wallRun(g,p,left,Math.min(right,-ANNEX_V-ANNEX_HALF),gap,broken,6,-43,-23,0xa18b77);
+            wallRun(g,p,Math.max(left,-ANNEX_V+ANNEX_HALF),right,gap,broken,6,-43,-23,0xa18b77);
+        } else wallRun(g,p,left,right,gap,broken,6,-43,-23,0xa18b77);
         for (int u : new int[]{-65,65}) {
-            if (u-7<left || u+7>right || broken>0 && Math.abs(gap-u)<broken+5) continue;
+            if (u-7<left || u+7>right ||
+                    level==2 && t2AnnexJoint(face,u-7,u+7) ||
+                    broken>0 && Math.abs(gap-u)<broken+5) continue;
             int rise=(int)(70*built);
             wallPrism(g,p,u-7,u+7,68,6,40-rise,40,0x806758);
         }
         var teeth=new java.util.ArrayList<Integer>();
         for (int u=-66;u+5<=right;u+=18) {
-            if (u-5<left || broken>0 && Math.abs(gap-u)<broken+4) continue;
+            if (u-5<left || level==2 && t2AnnexJoint(face,u-5,u+5) ||
+                    broken>0 && Math.abs(gap-u)<broken+4) continue;
             teeth.add(u);
         }
         teeth.sort(java.util.Comparator.comparingInt(u->p.depth(u,68)));
@@ -975,12 +1019,32 @@ final class TownHall {
                 line(gable,EDGE,2,0,eave-28,30,eave);
                 gable.dispose();
             }
-            roofSlope(gate,p.next(),32,17,eave,28,TILE_BLUE);
-            roofSlope(gate,p.next().next().next(),32,17,eave,28,TILE_BLUE);
-            line(gate,BRASS,2,p.x(0,-17),eave-28+p.depth(0,-17)*.46,
-                    p.x(0,17),eave-28+p.depth(0,17)*.46);
+            gabledRoof(gate,p,32,17,eave,28,TILE_BLUE);
         }
         gate.dispose();
+    }
+
+    private static void rearCanopy(Graphics2D g, Projection p, int damage) {
+        var porch=(Graphics2D)g.create();
+        porch.translate(p.sin*76,p.cos*76*HALL_PITCH);
+        int eave=4, pitch=23;
+        for (int u : new int[]{-22,22}) {
+            var post=(Graphics2D)porch.create();
+            post.translate(p.cos*u,-p.sin*u*HALL_PITCH);
+            solidBox(post,p,4,9,eave+3,GROUND_Y,0x936d52);
+            post.dispose();
+        }
+        if (damage<3) {
+            for (var face:new Projection[]{p,p.next().next()}) {
+                if (face.cos<.001) continue;
+                var end=face.face(porch,12);
+                poly(end,BEAM,-28,eave,0,eave-pitch,28,eave);
+                poly(end,0xb47c50,-23,eave,0,eave-pitch+5,23,eave);
+                end.dispose();
+            }
+            gabledRoof(porch,p,29,14,eave,pitch,TILE_BLUE);
+        } else roofDamage(porch,p,eave,28);
+        porch.dispose();
     }
 
     private static void perimeterFace(Graphics2D g, Projection p, int face, int level, int phase, int tick,
@@ -1021,9 +1085,6 @@ final class TownHall {
             int open=doorOpening(phase);
             entrance(f,0,40,open,tick);
             if (fort>.25) gatehouse(f,0,40,open,tick,Math.min(1,(fort-.25)*1.6));
-        } else if (face == 2 && level == 2) {
-            roof(f,0,4,73,25,0x784032);
-            for (int i=-1; i<=1; i++) blocks(f,i*18-8,25,16,15,8,0x89523a);
         }
         f.dispose();
     }
@@ -1054,24 +1115,55 @@ final class TownHall {
         }
     }
 
-    private static void cottageBelfryFeet(Graphics2D g, Projection p, int u, int v, int half) {
-        // World-space corner posts meet the actual sloping roof, not a screen height.
-        for (int du : new int[]{-half,half}) for (int dv : new int[]{-half,half}) {
-            int px=p.x(u+du,v+dv);
-            double depth=p.depth(u+du,v+dv)*.46;
-            double deck=-73+depth;
-            double roof=cottageRoofHeight(u+du)+depth+2;
-            line(g,INK,7,px,deck-2,px,roof);
-            line(g,0x965132,5,px,deck-2,px,roof);
-            line(g,EDGE,1.6,px-1,deck,px-1,roof-1);
+    private static void clipCottageSlope(Graphics2D g, Projection p, int u) {
+        // For hardware on the far half of the pitched roof, the visible near
+        // slope is a genuine occluder, not something painted underneath it.
+        if (p.sin*u<=0) return;
+        var near=p.sin>0 ? p.next().next().next():p.next();
+        var roof=roofProjection(near,60,-24,44)
+                .createTransformedShape(new java.awt.geom.Rectangle2D.Double(-52,0,104,46));
+        var visible=new java.awt.geom.Area(new java.awt.Rectangle(-ART_HALF_WIDTH,-290,2*ART_HALF_WIDTH,440));
+        visible.subtract(new java.awt.geom.Area(roof));
+        g.clip(visible);
+    }
+
+    private static void cottageFoot(Graphics2D g, Projection p, int u, int v, int inset) {
+        var foot=(Graphics2D)g.create();
+        clipCottageSlope(foot,p,u);
+        double x=p.cos*u+p.sin*v, depth=(p.cos*v-p.sin*u)*HALL_PITCH;
+        double deck=-73+depth;
+        double height=cottageRoofHeight(u);
+        double roof=height+depth;
+        // A small shoe is cut to the pitch and the post ends precisely on it.
+        int[] us={u-3,u+3,u+3,u-3}, vs={v-3,v-3,v+3,v+3};
+        double[] shoe=new double[8];
+        for (int i=0; i<4; i++) {
+            shoe[2*i]=p.cos*us[i]+p.sin*vs[i];
+            shoe[2*i+1]=cottageRoofHeight(us[i])+(p.cos*vs[i]-p.sin*us[i])*HALL_PITCH-.7;
         }
-        for (int dv : new int[]{-half,half}) {
-            int a=p.x(u-half,v+dv), b=p.x(u+half,v+dv);
-            double aDepth=p.depth(u-half,v+dv)*.46;
-            double bDepth=p.depth(u+half,v+dv)*.46;
-            line(g,INK,5,a,cottageRoofHeight(u-half)+aDepth-3,b,-74+bDepth);
-            line(g,BEAM,3,a,cottageRoofHeight(u-half)+aDepth-3,b,-74+bDepth);
+        poly(foot,0x56352a,shoe);
+        line(foot,INK,6,x,deck-1,x,roof-2.5);
+        line(foot,0x965132,3.8,x,deck-1,x,roof-2.5);
+        if (height>-59) {
+            // Each knee brace belongs to one upright, not a strip across the roof.
+            double bx=p.cos*(u+inset)+p.sin*v, bd=(p.cos*v-p.sin*(u+inset))*HALL_PITCH;
+            line(foot,INK,5,x,Math.min(deck+10,roof-4),bx,-74+bd);
+            line(foot,0x965132,3,x,Math.min(deck+10,roof-4),bx,-74+bd);
+            line(foot,EDGE,1,bx,-74+bd,x,Math.min(deck+10,roof-4));
         }
+        foot.dispose();
+    }
+
+    private static void cottagePlatformSupports(Graphics2D g, Projection p, int u, int v, int half) {
+        var hardware=new java.util.ArrayList<BellFramePart>(5);
+        for (int du:new int[]{-half,half}) for (int dv:new int[]{-half,half}) {
+            int pu=u+du,pv=v+dv;
+            hardware.add(new BellFramePart(p.depth(pu,pv),
+                    () -> cottageFoot(g,p,pu,pv,du<0 ? 9:-9)));
+        }
+        hardware.add(new BellFramePart(p.depth(u-7,v+10),() -> cottageStairwell(g,p,u,v,half)));
+        hardware.sort(java.util.Comparator.comparingDouble(BellFramePart::depth));
+        for (var part:hardware) part.paint.run();
     }
 
     private static final int COTTAGE_BELL_U=-18, COTTAGE_BELL_V=-29;
@@ -1079,16 +1171,7 @@ final class TownHall {
 
     private static void cottageChimney(Graphics2D g, Projection p, int tick) {
         var chimney=(Graphics2D)g.create();
-        if (p.sin>0) {
-            // The flue sits on the positive-u slope. From the other side,
-            // the front roof plane must hide any brickwork projected across it.
-            var near=p.next().next().next();
-            var roof=roofProjection(near,60,-24,44)
-                    .createTransformedShape(new java.awt.geom.Rectangle2D.Double(-52,0,104,46));
-            var visible=new java.awt.geom.Area(new java.awt.Rectangle(-ART_HALF_WIDTH,-290,2*ART_HALF_WIDTH,440));
-            visible.subtract(new java.awt.geom.Area(roof));
-            chimney.clip(visible);
-        }
+        clipCottageSlope(chimney,p,COTTAGE_FLUE_U);
         int u=COTTAGE_FLUE_U, v=COTTAGE_FLUE_V;
         int x=p.x(u,v);
         double depth=p.depth(u,v)*HALL_PITCH;
@@ -1147,8 +1230,7 @@ final class TownHall {
         int towerU=COTTAGE_BELL_U, towerV=COTTAGE_BELL_V;
         int x = p.x(towerU,towerV);
         int foot = (int)(p.depth(towerU,towerV)*.46)-68;
-        cottageStairwell(g,p,towerU,towerV,19);
-        cottageBelfryFeet(g,p,towerU,towerV,19);
+        cottagePlatformSupports(g,p,towerU,towerV,19);
         var tower=(Graphics2D)g.create();
         tower.translate(x,0);
         bellFrame(tower,p,19,foot-5,age,true);
@@ -1332,11 +1414,10 @@ final class TownHall {
             var wall=face.face(wing,end ? AISLE_LENGTH:half);
             blocks(wall,-width,eave,2*width,GROUND_Y-eave,12,i%2==0 ? 0x9e8e7c:0x82766c);
             if (end) {
-                int high=(i==0 ? -side:side)*half;
-                poly(wall,0x927c6a,-half,eave,half,eave,high,eave-pitch);
+                poly(wall,0x927c6a,-half,eave,half,eave,0,eave-pitch);
                 for (int row=8; row<pitch; row+=8) {
-                    int begin=high+(int)((-half-high)*(1-row/(double)pitch));
-                    int finish=high+(int)((half-high)*(1-row/(double)pitch));
+                    int begin=(int)(-half*(1-row/(double)pitch));
+                    int finish=-begin;
                     line(wall,0x594e48,1.3,begin,eave-row,finish,eave-row);
                 }
             }
@@ -1349,14 +1430,10 @@ final class TownHall {
             if (damage>1 && i==0) BuildingDamage.hearth(wall,0,eave+48,idleFrame(tick),damage,.65);
             wall.dispose();
         }
+        // A true double pitch stays readable when an aisle is seen from
+        // the rear or the inner side beside the donjon.
+        gabledRoof(wing,p,half+1,AISLE_LENGTH+2,eave,pitch,TILE_BLUE);
         wing.dispose();
-        // One pitched wing begins exactly at the tower's masonry, not at a second ridge.
-        var slope=(Graphics2D)g.create();
-        int u=side*DONJON_HALF;
-        slope.translate(p.cos*u,-p.sin*u*HALL_PITCH);
-        Projection outside=side>0 ? p.next():p.next().next().next();
-        roofSlope(slope,outside,AISLE_OUTER-DONJON_HALF+3,AISLE_LENGTH+2,eave,pitch,TILE_BLUE);
-        slope.dispose();
     }
 
     private static void donjon(Graphics2D g, Projection p, double progress, int damage, int tick) {
@@ -1550,7 +1627,7 @@ final class TownHall {
         if (e.width()<GamePrototype.Keep.width) foundation(g,p,e.plinth);
         else if (ruin<0) oval(g,0x33171119,0,42,106,38);
         int bx = p.x(BELFRY_U,BELFRY_V), bd = p.depth(BELFRY_U,BELFRY_V);
-        int gx = p.x(69,-32), gd = p.depth(69,-32);
+        int gx = p.x(ANNEX_U,ANNEX_V), gd = p.depth(ANNEX_U,ANNEX_V);
         var layers = new java.util.ArrayList<Layer>(10);
         if (level==3) {
             // The body, left aisle and right aisle are physically adjacent.
@@ -1578,8 +1655,13 @@ final class TownHall {
             layers.add(new Layer(side.x(0,68),d,3,false,boxFront(side,0,68,73,6),
                     part -> perimeterFace(part,side,face,level,phase,tick,built,fort,damage)));
         }
-        if (level==2) layers.add(new Layer(p.x(0,STONE_GATE_ORIGIN_V),p.depth(0,STONE_GATE_ORIGIN_V),3,false,boxFront(p,0,STONE_GATE_ORIGIN_V,32,17),
-                part -> tierTwoGate(part,p,phase,tick,damage)));
+        if (level==2) {
+            layers.add(new Layer(p.x(0,STONE_GATE_ORIGIN_V),p.depth(0,STONE_GATE_ORIGIN_V),3,false,
+                    boxFront(p,0,STONE_GATE_ORIGIN_V,32,17),part -> tierTwoGate(part,p,phase,tick,damage)));
+            var rear=p.next().next();
+            layers.add(new Layer(rear.x(0,76),rear.depth(0,76),3,false,boxFront(rear,0,76,29,14),
+                    part -> rearCanopy(part,rear,damage)));
+        }
         if (level == 1) {
             if (progress>.025) {
                 int height = (int)((progress-.025)*680);
@@ -1588,7 +1670,7 @@ final class TownHall {
         } else {
             oval(g,0x73211928,bx+9,40+bd*.46,35,12);
             oval(g,0x73211928,gx+9,40+gd*.46,36,13);
-            layers.add(new Layer(gx,gd,1,boxFront(p,69,-32,25,25),part -> {
+            layers.add(new Layer(gx,gd,1,boxFront(p,ANNEX_U,ANNEX_V,ANNEX_HALF,ANNEX_HALF),part -> {
                 var annex = (Graphics2D)part.create();
                 annex.translate(0,(int)(gd*.46)-32);
                 if (built < .26) wing(annex,gx,70,tick);

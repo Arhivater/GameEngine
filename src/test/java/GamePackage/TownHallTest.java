@@ -130,6 +130,40 @@ class TownHallTest {
         }
     }
 
+    static void rearRoofSurfaces(Mission m) {
+        int tier=m.keep.hallTier();
+        if (tier==2) {
+            assert TownHall.t2AnnexJoint(1,8,18) && TownHall.t2AnnexJoint(1,50,59);
+            assert !TownHall.t2AnnexJoint(1,-10,7) && !TownHall.t2AnnexJoint(1,57,65);
+            assert !TownHall.t2AnnexJoint(3,8,18);
+        }
+        for (int step=0; step<=16; step++) {
+            double heading=10+step*.25;
+            double a=Math.PI/2-heading*Math.PI/8;
+            var frame=model(m,heading,0);
+            int blue=0, copper=0, porch=0;
+            int center=MODEL_WIDTH/2;
+            int porchX=center+(int)Math.round(-76*Math.sin(a));
+            int porchY=290+(int)Math.round(-76*Math.cos(a)*.46);
+            for (int y=140; y<274; y++) for (int x=center-70; x<center+70; x++) {
+                int pixel=frame.getRGB(x,y);
+                int r=pixel>>16&255,g=pixel>>8&255,b=pixel&255;
+                if ((pixel>>>24)<180) continue;
+                if (b>g+18 && g>r+15) blue++;
+                if (r>g+38 && g>b+14 && y>=206 && y<265) copper++;
+            }
+            if (tier==2) {
+                for (int y=porchY-29; y<=porchY+11; y++) for (int x=porchX-25; x<=porchX+25; x++) {
+                    int pixel=frame.getRGB(x,y);
+                    int r=pixel>>16&255,g=pixel>>8&255,b=pixel&255;
+                    if ((pixel>>>24)>=180 && b>g+18 && g>r+15) porch++;
+                }
+                assert porch>=15 : "Rear T2 canopy missing at "+heading+": "+porch;
+            }
+            assert tier==1 ? copper>=100:blue>=150 : "Rear roof missing on T"+tier+" at "+heading;
+        }
+    }
+
     private static void idle(Mission m) {
         var directions = new java.util.ArrayList<HashSet<Integer>>();
         for (int i=0; i<Animation.POSES; i++) directions.add(new HashSet<>());
@@ -149,6 +183,7 @@ class TownHallTest {
     private static void bell(Mission m, BufferedImage sheet) throws Exception {
         belfryStructure(m);
         courtyardApproach(m);
+        rearRoofSurfaces(m);
         m = SaveGame.decode(SaveGame.encode(m));
         assert TownHall.ringing(m.keep) == -1;
         destruction(SaveGame.decode(SaveGame.encode(m)));
