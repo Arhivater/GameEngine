@@ -40,13 +40,15 @@ class Mission {
     final Logistics logistics;
     final Technology technology=new Technology(this);
     final Mobilization mobilization=new Mobilization(this);
+    // A saved match retains the size its starting settlement was built with.
+    int hallSize = Keep.width;
     int faction,rival=2;
     boolean trial;
     String name(GamePrototype t) { return Trials.name(t,faction); }
     final Battle battle=new Battle(this);
     Map map() { return world.layer==0 ? GameMap:world.cave; }
     Player TheHuman=new Player(0,0,0), enemy=new Player(0,0,0), nature=new Player(0,0,0);
-    GameEntity keep,camp,leader,inspected;
+    GameEntity keep,camp,leader,inspected,ruins;
     int rallyX,rallyY;
     int supplies,nextId=1;
     LinkedList<GamePrototype> queue=new LinkedList<>();
@@ -74,6 +76,11 @@ class Mission {
     }
 
     Mission(boolean populate, TerrainLayout terrain) {
+        this(populate,terrain,Keep.width);
+    }
+
+    Mission(boolean populate, TerrainLayout terrain, int hallSize) {
+        this.hallSize = hallSize;
         layout=null;
         GameMap=new Map(Crossing.WIDTH,Crossing.HEIGHT);
         Crossing.river(GameMap);
@@ -136,6 +143,36 @@ class Mission {
         hintUntil=tick+seconds*SECOND;
     }
 
+    boolean hasKeep() {
+        return keep!=null && keep.alive() && keep.owner==TheHuman;
+    }
+
+    int buildingsLeft() {
+        int count = 0;
+        for (var e : TheHuman.PlayerEntity)
+            if (e.alive() && e.origin.building != Building.NONE) count++;
+        return count;
+    }
+
+    void buildingLost(GameEntity e) {
+        if (inspected == e) inspected = null;
+        if (e == ruins) {
+            ruins = null;
+            return;
+        }
+        for (int i=producers.size()-1; i>=0; i--)
+            if (producers.get(i) == e) sites.cancel(i);
+        technology.buildingLost(e);
+        if (e != keep) return;
+        e.HitPoints = 0;
+        e.destroyedAt = tick;
+        if (Kingdom.human(e)) {
+            ruins = spawn(Ruins,GameMap,nature,e.x,e.y,e.rotation);
+            ruins.plinth = e.plinth;
+        }
+        if (e.owner==TheHuman && buildingsLeft()>0) say("Застава разрушена. Защитите оставшиеся постройки!",5);
+    }
+
     void step()
     {
         if(won || lost) return;
@@ -166,9 +203,9 @@ class Mission {
         if(layout!=null || GameMap.width==Crossing.WIDTH) collectSupplies();
         world.survey();
         sites.step();
-        lost=!keep.alive();
+        lost = !hasKeep() && buildingsLeft() == 0;
         won=!lost && !camp.alive();
-        if(!won && !lost && !trial)
+        if(!won && !lost && !trial && hasKeep())
         {
             boolean raiders=enemy.PlayerEntity.stream().anyMatch(e -> e.wave==1);
             int next=wave==0 || raiders ? 0 : delivered!=3 ? 1 : recruited==0 ? 2 : 3;
@@ -209,6 +246,7 @@ class Mission {
 
     String objective()
     {
+        if (!hasKeep()) return "Защитите базу и разрушьте лагерь";
         if(layout!=null) return "Снесите лагерь на востоке  •  Натиск через "+seconds(nextWave-tick)+" с";
         if(trial) return "Испытание  •  "+Rules.factions[faction]+" / "+Rules.factions[rival];
         return switch(stage) {
@@ -244,7 +282,7 @@ class Mission {
             say("До окончания улучшения найм в ратуше закрыт.", 3);
             return false;
         }
-        if(producer==null || producer.owner!=TheHuman || producer.building!=0) return false;
+        if(producer==null || !producer.alive() || producer.owner!=TheHuman || producer.building!=0) return false;
         if((type==Priest || type==Warden) && producer.origin!=Shrine) return false;
         if(type==Warden && !logistics.canRecruit(producer)) return false;
         if(type==Worker && workers()>=2) say("На заставе уже есть два рабочих.",3);
@@ -284,8 +322,8 @@ class Mission {
     private void deploy()
     {
         GameEntity producer=producers.peek();
-        int u=producer==keep ? keep.x+keep.width():producer.doorX();
-        int v=producer==keep ? keep.y+1:producer.doorY();
+        int u=producer.exitX();
+        int v=producer.exitY();
         if(sites.used()+rules.cost(queue.peek())>sites.cap() || !GameMap.free(u,v,queue.peek().air))
         {
             training=SECOND;
@@ -320,7 +358,8 @@ class Mission {
             if(p==null) break;
             GameEntity raider=spawn(trial ? i==0 ? Archer:i==1 ? Guard:Grunt:Grunt,GameMap,enemy,p[0],p[1],0);
             raider.wave=wave;
-            raider.target=keep;
+            if (hasKeep()) raider.target=keep;
+            else begin(raider,new Order(Command.ADVANCE,keep.x,keep.y,null));
         }
         if(trial) { say("Противник собирает отряд. Защитите заставу.",4);return; }
         say(wave==1 ? "Торн  •  За мной! Наши стада не переживут ещё день без воды."
@@ -334,7 +373,7 @@ class Mission {
         SEARCH("Искать золото"), LAMP("Светильник"), SHORE("Укрепить"), EXIT("Выход"),
         MUSTER("Мобилизация"), BACK_TO_WORK("К работе"),
         CARRY("Тесирит"), INSTALL("Установка"), EQUIP("Транспорт"), LEARN("Методика"), AUTO("Автопоиск"),
-        TORCH("Факел"), POWER("Умение");
+        TORCH("Факел"), POWER("Умение"), REPAIR("Ремонт"), AUTO_REPAIR("Авторемонт");
         final String name;
         Command(String name) { this.name=name; }
     }
@@ -352,7 +391,7 @@ class Mission {
     {
         selected.clear();
         leader=inspected=null;
-        if(e==null) return;
+        if(e==null || !e.alive()) return;
         if(e.owner==TheHuman && e.mobile()) selected.add(leader=e);
         else inspected=e;
     }
@@ -423,9 +462,10 @@ class Mission {
     {
         if(!e.mobile() || !e.alive() || e.owner!=TheHuman) return false;
         return switch(command) {
+            case REPAIR -> Repair.available(this,e,at);
             case GATHER -> e.worker() && e!=logistics.carrier && at!=null && (at.origin==Mine || at.origin==Pine);
-            case RETURN -> e.worker() && e.cargo()!=null;
-            case ATTACK -> at!=null && at.owner==enemy && e.origin.canHit(at.origin);
+            case RETURN -> hasKeep() && e.worker() && e.cargo()!=null;
+            case ATTACK -> at!=null && (at.owner==enemy || at==ruins) && e.origin.canHit(at.origin);
             case ADVANCE,PATROL,HOLD -> e.origin.weapon!=GamePrototype.Weapon.NONE;
             case HEAL -> e == active() && Healing.ability(this, e) != null && e.origin.healing.wounded(e, at);
             case STOP,MOVE -> true;
@@ -450,9 +490,11 @@ class Mission {
             if(active()!=null && active().owner==TheHuman && active().location==map()) battle.prepare(active(),x,y);
             return;
         }
+        if (command == null && Repair.target(active(),at) && (at == ruins || active().cargo() == null)
+                && active() != logistics.carrier) command = Command.REPAIR;
         if(logistics.task(command,x,y,at,append)) return;
         if((command==null || command==Command.GATHER) && seen && sites.context(x,y,at,append)) return;
-        if(command==Command.RALLY && (active()==keep || active()!=null && active().origin==Barracks))
+        if(command==Command.RALLY && active()!=null && active().owner==TheHuman && (active()==keep || active().origin==Barracks))
         {
             if(field!=GameMap || !seen || GameMap.solid(x,y)) { say("Здесь нет прохода.",2); return; }
             rallyX=x; rallyY=y;
@@ -465,11 +507,11 @@ class Mission {
         if(command==null)
         {
             if(at!=null && (at.origin==Mine || at.origin==Pine)) command=Command.GATHER;
-            else if(at!=null && at.owner==enemy) command=Command.ATTACK;
+            else if(at!=null && (at.owner==enemy || at==ruins)) command=Command.ATTACK;
             else if(at==keep && selected.stream().anyMatch(e -> e.cargo()!=null)) command=Command.RETURN;
             else command=Command.MOVE;
         }
-        if(command==Command.ATTACK && (at==null || at.owner!=enemy)) command=Command.ADVANCE;
+        if(command==Command.ATTACK && (at==null || at.owner!=enemy && at!=ruins)) command=Command.ADVANCE;
         boolean travel=command==Command.MOVE || command==Command.ADVANCE || command==Command.PATROL;
         boolean[][] reserved=new boolean[GameMap.width][GameMap.height];
         int accepted=0;
@@ -490,10 +532,16 @@ class Mission {
                 }
                 reserved[u][v]=true;
             }
+            if (!append && command == Command.REPAIR && Repair.repairing(e) && e.order.target() == at) {
+                e.orders.clear();
+                e.order = new Order(command,u,v,at,field.depth);
+                ++accepted;
+                break;
+            }
             if(!append) e.stop();
             if(e.orders.size()>=64) continue;
             GameEntity target=switch(command) {
-                case GATHER,ATTACK,HEAL -> at;
+                case GATHER,ATTACK,HEAL,REPAIR -> at;
                 case RETURN -> keep;
                 default -> null;
             };
@@ -502,10 +550,13 @@ class Mission {
                 begin(e,next);
             else e.orders.add(next);
             ++accepted;
+            if (command == Command.REPAIR) break;
         }
         if(accepted==0)
         {
-            if(command==Command.ATTACK && at.origin.air) say("По воздуху могут бить только стрелки.",3);
+            if (command == Command.REPAIR) say(TheHuman.Wood == 0 ? "Для ремонта нужно дерево." :
+                    "Выберите свою повреждённую постройку без ремонтника.",3);
+            else if(command==Command.ATTACK && at.origin.air) say("По воздуху могут бить только стрелки.",3);
             else if(command==Command.GATHER) say("Рабочему нужна сосна или золотая жила.",3);
             else if(command==Command.RETURN) say("У рабочих нет груза.",3);
             else if(travel && seen && field.solid(x,y)) say("Здесь нет прохода.",2);
@@ -533,7 +584,7 @@ class Mission {
             case ATTACK,RETURN -> e.target=next.target;
             case GATHER -> {
                 e.source=next.target;
-                e.target=e.cargo()==null ? e.source:e.owner==enemy ? camp:keep;
+                e.target=e.cargo()==null ? e.source:e.owner==enemy ? camp:hasKeep() ? keep:null;
             }
             default -> {}
         }
@@ -559,12 +610,28 @@ class Mission {
         return best;
     }
 
+    // A wave can switch to a visible building without learning hidden positions.
+    private GameEntity raidTarget(GameEntity unit) {
+        GameEntity best = null;
+        for (var e : TheHuman.PlayerEntity) {
+            if (e.location != unit.location || e.origin.building == Building.NONE
+                    || !unit.origin.canHit(e.origin) || !world.seen(1,e)) continue;
+            if (best == null || unit.distanceTo(e) < unit.distanceTo(best)) best = e;
+        }
+        return best;
+    }
+
     void chooseAction(GameEntity e)
     {
         if(e.target!=null && !e.target.alive()) e.clearAction();
         if(layout!=null && trial && e.origin==Warden && Expedition.cast(this,e)) return;
         if(mobilization.act(e) || logistics.act(e) || sites.act(e)) return;
-        if(e.wave>0 && keep.alive())
+        if (e.wave>0 && !hasKeep() && (e.order==null || e.order.command==Command.ADVANCE)) {
+            GameEntity target = raidTarget(e);
+            if (target != null && e.order != null) e.clearAction();
+            e.target = target;
+        }
+        if(e.wave>0 && hasKeep())
         {
             if(layout!=null && trial && world.seen(1,keep) && e.order!=null && e.order.command==Command.ADVANCE)
                 e.clearAction();
@@ -591,6 +658,7 @@ class Mission {
             if(order.target==null || order.target.alive()) begin(e,order);
             if(mobilization.act(e) || logistics.act(e) || sites.act(e)) return;
         }
+        if (Repair.act(this,e)) return;
         Healing healing = Healing.ability(this, e);
         if (healing != null && healing.act(this, e)) {
             return;
@@ -754,6 +822,10 @@ class Mission {
     void impact(GameEntity e)
     {
         GameEntity t=e.opponent;
+        if (e.motion == WORK && Repair.repairing(e)) {
+            Repair.impact(this,e);
+            return;
+        }
         if(e.motion==HEAL && (e.origin==Warden || e.origin==Priest && battle.side(e)==1)) { battle.applyPower(e);return; }
         if (e.motion == HEAL && Healing.ability(this, e) != null) {
             e.origin.healing.impact(e);
@@ -774,7 +846,7 @@ class Mission {
                 (e.location.elevation==null || world.seen(e.owner==TheHuman ? 0:1,t)) && e.location.canFire(e,t) && e.origin.canHit(t.origin) && e.distanceTo(t)<=e.origin.range
                 && (e.origin != Trebuchet || e.distanceTo(t) >= 3 && t.x == e.aimX && t.y == e.aimY))
         {
-            if(t==keep && (t.HitPoints==t.maxHealth() || t.HitPoints%100<e.origin.damage))
+            if(t==keep && hasKeep() && (t.HitPoints==t.maxHealth() || t.HitPoints%100<e.origin.damage))
                 say("Застава под ударом! Вернитесь на защиту!",4);
             e.face(t);
             int damage=battle.strike(e,t);
@@ -793,7 +865,7 @@ class Mission {
             if(drop && e.owner==TheHuman) delivered|=gold ? 1:2;
             effect(drop ? t:e,(drop ? "+":"")+picker.maxamount+(gold ? " зол.":" дер."),
                     gold ? 0xffda73:0xd6f297);
-            e.target=drop ? e.source:e.owner==enemy ? camp:keep;
+            e.target=drop ? e.source:e.owner==enemy ? camp:hasKeep() ? keep:null;
             if(drop && (e.source==null || !e.orders.isEmpty()))
             {
                 e.order=null;

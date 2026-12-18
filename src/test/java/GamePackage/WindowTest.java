@@ -87,20 +87,20 @@ public class WindowTest {
             var active=m.active().origin;
             game.key(KeyEvent.VK_TAB);assert m.active().origin!=active;
             left(1490,34);assert m.selected.size()==2 && m.active().worker();
-            mouse(MouseEvent.MOUSE_PRESSED,440,185,1);
-            mouse(MouseEvent.MOUSE_RELEASED,1030,590,1);
+            mouse(MouseEvent.MOUSE_PRESSED,320,165,1);
+            mouse(MouseEvent.MOUSE_RELEASED,1220,783,1);
             assert m.selected.size()==5 : m.selected.size();
             left(1610,34);assert m.active()==m.keep;
             left(1780,103);assert m.world.layer==1;
             left(1780,103);assert m.world.layer==0;
         }
-        pick(m.GameMap.GroundLevel[27][40]);
+        pick(m.GameMap.GroundLevel[m.keep.x-1][40]);
         game.key('K');game.key('C');game.key('R');assert game.angle==1;
         game.keys.add(KeyEvent.VK_SHIFT);game.key('R');game.keys.clear();assert game.angle==0;
         game.key(KeyEvent.VK_ESCAPE);assert game.screen==PLAY && game.placing==null;
         world(25*60+17,39*60+10,3);
         assert m.active().order.command()==Mission.Command.BUILD;
-        pick(m.GameMap.GroundLevel[27][42]);
+        pick(m.GameMap.GroundLevel[m.keep.x-1][42]);
         world(25*60+30,43*60+34,3);
         advance(280);assert m.delivered==3 : m.hint;
         game.key('B');command("hire1");assert m.queue.size()==1;

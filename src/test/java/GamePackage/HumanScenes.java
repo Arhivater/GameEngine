@@ -27,15 +27,15 @@ public class HumanScenes {
     {
         var m=new Mission();
         m.TheHuman.Wood=500;m.TheHuman.Gold=350;
-        var worker=m.GameMap.GroundLevel[27][40];
-        var farmer=m.GameMap.GroundLevel[27][42];
+        var worker=m.GameMap.GroundLevel[m.keep.x-1][40];
+        var farmer=m.GameMap.GroundLevel[m.keep.x-1][42];
         m.select(worker);m.logistics.equip(worker);m.order(25,39,null);
         m.select(farmer);
         if(!m.sites.build(Field,28,43,0)) throw new IllegalStateException(m.hint);
         run(m,290);
         var guard=find(m.TheHuman,Guard);
-        m.add(Archer,33,42);m.add(Guard,34,41);m.add(Archer,34,42);
-        m.add(Sapper,33,43);
+        m.add(Archer,35,42);m.add(Guard,35,41);m.add(Archer,33,42);
+        m.add(Sapper,34,43);
         for(int i=0;i<250 && (worker.location!=m.GameMap || worker.cargo()==null);i++) m.step();
         m.world.survey();m.hintUntil=0;m.select(guard);
         return m;

@@ -9,9 +9,38 @@ import static GamePackage.GamePrototype.*;
 
 public final class CameraTest {
     public static void main(String[] args) throws Exception {
+        moving();
         check(new Mission());
         check(Skirmish.start(128, 1627, 0, 2));
-        System.out.println("Camera OK: 80/128, four directions, facing, depth, fog, layers and v12 saves");
+        System.out.println("Camera OK: 80/128, four directions, facing, depth, fog, layers and v14 saves");
+    }
+
+    private static void moving() {
+        Mission m = new Mission(20, 20);
+        for (var type : Types) {
+            if (type.ticksToMove == 0) continue;
+            var e = new GameEntity(type, m.GameMap, m.TheHuman, 9, 9, 0, true);
+            for (int d = 0; d < 8; d++) {
+                e.start(GameEntity.Motion.WALK, 12);
+                e.cadre = 6;
+                e.movedir = d;
+                e.facing = d * 2;
+                e.shownFacing = (e.facing + 8) % Animation.DIRECTIONS;
+                e.order = new Mission.Order(Mission.Command.MOVE, 9+Map.dx[d], 9+Map.dy[d], null);
+                var order = e.order;
+                for (int turn : new int[]{0, 1, 2, 3, 0, 3, 2, 1}) {
+                    m.cameraTurn = turn;
+                    var camera = new Camera(m, .5);
+                    var feet = camera.local(camera.unitX(e), camera.unitY(e));
+                    var end = camera.local(e.centerX()*30, e.centerY()*30);
+                    int heading = GameEntity.direction(end.x-feet.x, end.y-feet.y);
+                    assert camera.unitFacing(e) == heading : type.name + " " + d + "/" + turn;
+                    assert camera.walkProgress(e) == 6.5/12 && e.cadre == 6;
+                    assert e.order == order && e.movedir == d && e.facing == d*2;
+                    assert e.shownFacing == (e.facing + 8) % Animation.DIRECTIONS;
+                }
+            }
+        }
     }
 
     private static void check(Mission m) throws Exception {

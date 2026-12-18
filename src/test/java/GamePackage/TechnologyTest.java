@@ -41,7 +41,7 @@ class TechnologyTest {
         assert a.technology.allows(a.enemy, SEARCH);
 
         Mission b = Trials.start(0, 2);
-        GameEntity spare = b.spawn(Keep, b.GameMap, b.TheHuman, 5, 5, 0);
+        GameEntity spare = HumanTierTest.place(b, Keep);
         spare.building = 1;
         assert !b.technology.start(b.TheHuman, spare, PROSPECTING);
         spare.building = 0;
@@ -72,7 +72,7 @@ class TechnologyTest {
                 Files.deleteIfExists(dir.resolve("crossing-v6.sav"));
                 Files.delete(dir);
             }
-            System.out.println("OK • v6 unlearned and learned saves, v12 migration without overwriting v6");
+            System.out.println("OK • v6 unlearned and learned saves, v14 migration without overwriting v6");
         }
         System.out.println("OK • prospecting payment, eligibility, independent sides, timing, cancellation and save/load");
     }

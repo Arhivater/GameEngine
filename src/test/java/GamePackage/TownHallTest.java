@@ -20,27 +20,109 @@ class TownHallTest {
         return image;
     }
 
+    private static BufferedImage model(Mission m, int heading, int tick) {
+        var image = new BufferedImage(340,440,BufferedImage.TYPE_INT_ARGB);
+        var g = Art.brush(image);
+        g.translate(170,290);
+        if (m.keep.alive()) TownHall.draw(g,m.keep,heading,-1,tick);
+        else TownHall.site(g,m,heading,tick);
+        g.dispose();
+        for (int x=0; x<340; x++) assert (image.getRGB(x,0) | image.getRGB(x,439)) == 0 : heading+" x"+x+" top "+image.getRGB(x,0)+" bottom "+image.getRGB(x,439);
+        for (int y=0; y<440; y++) assert (image.getRGB(0,y) | image.getRGB(339,y)) == 0 : heading+" y"+y;
+        return image;
+    }
+
+    private static void idle(Mission m) {
+        var directions = new java.util.ArrayList<HashSet<Integer>>();
+        for (int i=0; i<Animation.POSES; i++) directions.add(new HashSet<>());
+        for (int d=0; d<Animation.DIRECTIONS; d++) {
+            var poses = new HashSet<Integer>();
+            for (int i=0; i<Animation.POSES; i++) {
+                int tick = i*3;
+                assert TownHall.idleFrame(tick) == i;
+                int hash = ContactSheet.hash(model(m,d,tick));
+                assert directions.get(i).add(hash) : "angle " + d;
+                assert poses.add(hash) : "idle " + d + "/" + i;
+                if (i == 0) assert hash == ContactSheet.hash(model(m,d,3*Animation.POSES));
+            }
+        }
+    }
+
     private static void bell(Mission m, BufferedImage sheet) throws Exception {
         m = SaveGame.decode(SaveGame.encode(m));
         assert TownHall.ringing(m.keep) == -1;
+        destruction(SaveGame.decode(SaveGame.encode(m)));
+        for (int stage=0; stage<4; stage++) {
+            var sample = SaveGame.decode(SaveGame.encode(m));
+            if (stage>0) {
+                sample.keep.inflictDamage(sample.keep.maxHealth()*stage/4);
+                assert Regalia.health(sample.keep) == stage;
+                collapse(sample);
+            }
+            idle(sample);
+            ringing(sample,stage == 0 ? sheet : null);
+        }
+    }
+
+    private static void destruction(Mission m) {
+        assert m.mobilization.call(m.keep);
+        assert !m.keep.inflictDamage(m.keep.HitPoints);
+        assert TownHall.ringing(m.keep)==-1;
+        sequence(m,false);
+        sequence(m,true);
+    }
+
+    private static void sequence(Mission m, boolean rebuild) {
+        var poses = new java.util.ArrayList<HashSet<Integer>>();
+        for (int d=0; d<Animation.DIRECTIONS; d++) poses.add(new HashSet<>());
+        for (int i=0; i<Animation.POSES; i++) {
+            if (rebuild) m.ruins.workTime=Math.max(1,Math.ceilDiv(i*Repair.duration(m),Animation.POSES));
+            var directions = new HashSet<Integer>();
+            for (int d=0; d<Animation.DIRECTIONS; d++) {
+                int hash = ContactSheet.hash(model(m,d,i));
+                assert directions.add(hash) : "angle " + d + "/" + i + " rebuild " + rebuild;
+                assert poses.get(d).add(hash) : "phase " + d + "/" + i + " rebuild " + rebuild;
+            }
+        }
+    }
+
+    private static void collapse(Mission m) {
+        int start = m.tick;
+        for (int angle=0; angle<Animation.DIRECTIONS; angle++) {
+            var poses = new HashSet<Integer>();
+            for (int i=0; i<Animation.POSES; i++) {
+                m.tick = start+Math.ceilDiv(i*Mission.SECOND,Animation.POSES);
+                assert TownHall.collapseFrame(m.keep) == i;
+                // Freeze idle and the looping damage effects to isolate the impact.
+                assert poses.add(ContactSheet.hash(model(m,angle,31))) : "impact " + angle + "/" + i;
+            }
+        }
+        m.tick = start+Mission.SECOND;
+        assert TownHall.collapseFrame(m.keep) == -1;
+    }
+
+    private static void ringing(Mission m, BufferedImage sheet) throws Exception {
         assert m.mobilization.call(m.keep);
         int start = m.tick;
-        var g = sheet.createGraphics();
-        for (int a = 0; a < 4; a++) {
+        var g = sheet == null ? null : sheet.createGraphics();
+        var directions = new java.util.ArrayList<HashSet<Integer>>();
+        for (int i=0; i<Animation.POSES; i++) directions.add(new HashSet<>());
+        for (int a = 0; a < Animation.DIRECTIONS; a++) {
             var poses = new HashSet<Integer>();
             for (int index = 0; index < Animation.POSES; index++) {
                 int f = Math.ceilDiv(index*Mission.SECOND, Animation.POSES);
                 assert TownHall.bellFrame(f) == index;
                 m.tick = start+f;
                 assert TownHall.ringing(m.keep) == f;
-                var frame = render(m,a);
-                poses.add(ContactSheet.hash(frame));
-                if (a == 1)
-                    g.drawImage(frame, index*280, (m.technology.tier(m.TheHuman)-1)*380, null);
+                var frame = model(m,a,31);
+                int hash = ContactSheet.hash(frame);
+                assert directions.get(index).add(hash) : "bell angle " + a + "/" + index;
+                assert poses.add(hash) : "bell " + a + "/" + index + " HP " + m.keep.HitPoints;
+                if (g != null && a == 4)
+                    g.drawImage(frame, index*340, (m.technology.tier(m.TheHuman)-1)*440, null);
             }
-            assert poses.size() == Animation.POSES : poses.size();
         }
-        g.dispose();
+        if (g != null) g.dispose();
         m = SaveGame.decode(SaveGame.encode(m));
         assert TownHall.ringing(m.keep) == 19;
         assert !m.mobilization.call(m.keep);
@@ -49,25 +131,53 @@ class TownHallTest {
         assert TownHall.ringing(m.keep) == -1;
     }
 
+    private static void footprint(Mission m, int left, int top) {
+        assert m.keep.x == left && m.keep.y == top;
+        assert m.keep.width() == 6 && m.keep.height() == 6;
+        for (int x = 0; x < m.GameMap.width; x++) {
+            for (int y = 0; y < m.GameMap.height; y++) {
+                boolean inside = x >= left && x < left+6 && y >= top && y < top+6;
+                assert (m.GameMap.GroundLevel[x][y] == m.keep) == inside : x + "/" + y;
+            }
+        }
+    }
+
     private static void transition(Mission m, Technology.Tech tech, BufferedImage sheet) throws Exception {
+        int left = m.keep.x, top = m.keep.y;
+        footprint(m,left,top);
         int row = m.technology.tier(m.TheHuman)-1;
         int original = ContactSheet.hash(render(m, 1));
         assert m.technology.start(m.TheHuman, m.keep, tech);
         var g = sheet.createGraphics();
-        var phases = new HashSet<Integer>();
+        var poses = new java.util.ArrayList<HashSet<Integer>>();
+        for (int d=0; d<Animation.DIRECTIONS; d++) poses.add(new HashSet<>());
+        int phase = 0;
         for (int i = 0; i < tech.duration; i++) {
-            if (i% (tech.duration/16) == 0) phases.add(ContactSheet.hash(render(m, 1)));
+            // Sample from the first to the final construction tick with idle frozen.
+            if (i == phase*(tech.duration-1)/(Animation.POSES-1)) {
+                footprint(m,left,top);
+                var directions = new HashSet<Integer>();
+                for (int d=0; d<Animation.DIRECTIONS; d++) {
+                    int hash = ContactSheet.hash(model(m,d,31));
+                    assert directions.add(hash) : tech + " angle " + d + "/" + phase;
+                    assert poses.get(d).add(hash) : tech + " progress " + d + "/" + phase;
+                }
+                phase++;
+            }
             if (i%(tech.duration/5) == 0) g.drawImage(render(m,1), i/(tech.duration/5)*280, row*380, null);
             if (i == tech.duration/2) {
                 var copy = SaveGame.decode(SaveGame.encode(m));
+                footprint(copy,left,top);
                 for (int a = 0; a < 4; a++)
                     assert ContactSheet.hash(render(copy,a)) == ContactSheet.hash(render(m,a));
                 assert copy.technology.cancelUpgrade(copy.keep);
+                footprint(copy,left,top);
                 assert ContactSheet.hash(render(copy,1)) == original;
             }
             m.technology.step();
         }
-        assert phases.size() >= 16 : phases.size();
+        assert phase == Animation.POSES;
+        footprint(m,left,top);
         assert !m.technology.upgrading(m.keep) && !m.technology.cancelUpgrade(m.keep);
         assert m.mobilization.count(m.keep,false)>0;
         g.drawImage(render(m,1), 5*280, row*380, null);
@@ -89,7 +199,7 @@ class TownHallTest {
         assert TownHall.ringing(m.keep) == -1;
         assert !m.technology.start(m.TheHuman, m.keep, PROSPECTING);
         int x = m.rallyX, y = m.rallyY;
-        m.issue(Mission.Command.RALLY,m.keep.x+3,m.keep.y+1,null,false);
+        m.issue(Mission.Command.RALLY,m.keep.exitX(),m.keep.exitY(),null,false);
         assert x == m.rallyX && y == m.rallyY;
         assert m.technology.cancelUpgrade(m.keep) && !m.technology.cancelUpgrade(m.keep);
         assert m.TheHuman.Gold == gold && m.TheHuman.Wood == wood;
@@ -100,8 +210,25 @@ class TownHallTest {
 
     public static void main(String[] args) throws Exception {
         lock();
+        for (int size : new int[]{80,112,128}) {
+            var match = start(size);
+            int x = match.keep.x, y = match.keep.y;
+            footprint(match,x,y);
+            assert match.GameMap.free(match.keep.exitX(),match.keep.exitY());
+            assert match.GameMap.free(match.keep.exitX()+1,match.keep.exitY());
+            match.world.survey(); // The fixture just placed a field and barracks.
+            var copy = MissionTest.resume(match);
+            footprint(copy,x,y);
+            copy.select(copy.keep);
+            copy.rallyX = copy.keep.exitX();
+            copy.rallyY = copy.keep.exitY();
+            assert copy.hire(Guard);
+            MissionTest.run(copy,copy.training);
+            assert copy.queue.isEmpty();
+            assert copy.GameMap.GroundLevel[copy.keep.exitX()][copy.keep.exitY()].origin == Guard;
+        }
         var stages = new BufferedImage(1680,760,BufferedImage.TYPE_INT_RGB);
-        var bells = new BufferedImage(4480,1140,BufferedImage.TYPE_INT_RGB);
+        var bells = new BufferedImage(5440,1320,BufferedImage.TYPE_INT_RGB);
         var m = start(80);
         bell(m,bells);
         transition(m,VOIVODESHIP,stages);
@@ -111,6 +238,6 @@ class TownHallTest {
         bell(m,bells);
         ImageIO.write(stages,"png",new File("build/hall-upgrade.png"));
         ImageIO.write(bells,"png",new File("build/hall-bells.png"));
-        System.out.println("OK • hall lock, refund, resume, construction, bell on T1–T3, four angles and reload");
+        System.out.println("OK • hall lock, refund, resume, construction, idle, bell, damage and destruction on T1–T3, 16 angles × 16 phases and reload");
     }
 }

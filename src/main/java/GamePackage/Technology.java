@@ -180,6 +180,10 @@ final class Technology {
         return true;
     }
 
+    void buildingLost(GameEntity building) {
+        if (studying(building) != null) progress(building.owner).study = null;
+    }
+
     void step() {
         for (Player owner : new Player[]{m.TheHuman, m.enemy}) {
             Progress state = progress(owner);

@@ -111,7 +111,7 @@ final class Camera {
     }
 
     int unitFacing(GameEntity e) {
-        if (!e.origin.air && Gait.moving(e))
+        if (Gait.moving(e))
             return facing(GameEntity.direction(Map.dx[e.movedir],Map.dy[e.movedir]));
         return facing(e.shownFacing);
     }

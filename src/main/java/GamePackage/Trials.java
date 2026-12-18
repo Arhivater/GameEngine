@@ -11,14 +11,18 @@ class Trials {
     }
 
     static Mission start(int faction, int rival, TerrainLayout terrain) {
-        Mission m=new Mission(true,terrain);
+        Mission m=new Mission(false,terrain,faction == 0 ? Keep.width : 3);
         m.trial=true; m.faction=faction; m.rival=rival;
+        Crossing.populate(m);
+        m.world.survey();
+        m.sites.step();
+        int front=m.keep.exitX();
         m.TheHuman.Gold=350; m.TheHuman.Wood=420;
         for(GameEntity e:new java.util.ArrayList<>(m.TheHuman.PlayerEntity))
             if(e.origin==Captain || e.origin==Scout) e.inflictDamage(e.HitPoints);
-        m.select(m.spawn(Guard,m.GameMap,m.TheHuman,32,41,0));
-        m.spawn(Archer,m.GameMap,m.TheHuman,31,40,0);
-        m.spawn(faction==0 ? Sapper:faction==1 ? Flyer:Rider,m.GameMap,m.TheHuman,32,39,0);
+        m.select(m.spawn(Guard,m.GameMap,m.TheHuman,m.hallSize == 3 ? front+1 : front,41,0));
+        m.spawn(Archer,m.GameMap,m.TheHuman,m.hallSize == 3 ? front : front+1,m.keep.exitY()-1,0);
+        m.spawn(faction==0 ? Sapper:faction==1 ? Flyer:Rider,m.GameMap,m.TheHuman,front+1,m.hallSize == 3 ? 39 : 41,0);
         for(GameEntity e:new java.util.ArrayList<>(m.enemy.PlayerEntity))
             if(e.mobile()) e.inflictDamage(e.HitPoints);
         m.spawn(Guard,m.GameMap,m.enemy,51,35,0);
@@ -40,6 +44,7 @@ class Trials {
     // see the face before digging it and see the actual stone before pickup.
     static void think(Mission m)
     {
+        if (m.ruins!=null && m.tick%Mission.SECOND==0) Repair.claim(m);
         if(m.layout!=null) { Expedition.think(m);return; }
         if(m.tick<480 || m.tick%10!=0) return;
         Logistics l=m.logistics;

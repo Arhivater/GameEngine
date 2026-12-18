@@ -52,6 +52,23 @@ final class HudGlyph {
                 if(id.equals("SEARCH") || id.equals("AUTO")) diamond(g,blue,8,7,5);
                 if(id.equals("AUTO")) arrow(g,-1,12,13,12,metal);
             }
+            case "REPAIR" -> {
+                box(g,INK,-19,5,39,16);
+                for (int i=0; i<3; i++) {
+                    box(g,blue,-17+i*12,7,10,5);
+                    box(g,metal,-17+i*12,7,10,1);
+                }
+                box(g,blue,-17,14,16,5);
+                box(g,blue,1,14,17,5);
+                line(g,INK,2,7,6,3,13);
+                line(g,INK,2,3,13,9,17);
+                line(g,INK,8,-15,6,4,-13);
+                line(g,brass,4,-15,6,4,-13);
+                poly(g,INK,-7,-15,0,-22,17,-6,9,2);
+                poly(g,metal,-4,-15,0,-19,14,-6,9,-2);
+                line(g,brass,4,0,-9,6,-15);
+                diamond(g,enabled ? GOLD : metal,15,2,3);
+            }
             case "RETURN","CARRY","EQUIP" -> {
                 poly(g,brass,-13,-8,13,-8,10,4,-9,4);
                 line(g,INK,2,-10,-2,11,-2);

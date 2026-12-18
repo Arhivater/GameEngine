@@ -19,7 +19,7 @@ final class Aftermath {
 
     void fall(Mission m,GameEntity e)
     {
-        if(!Kingdom.human(e) || e.origin==Lamp || !m.world.seen(0,e)) return;
+        if(e==m.keep || !Kingdom.human(e) || e.origin==Lamp || !m.world.seen(0,e)) return;
         add(new Trace(e.x,e.y,e.location.depth,m.tick,e.id,e.origin,0,0,false));
     }
 

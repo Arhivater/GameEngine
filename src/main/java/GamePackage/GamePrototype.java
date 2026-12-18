@@ -49,7 +49,8 @@ public class GamePrototype {
     enum Gesture { SWORD, BOW, TOOL, AXE, STAFF, RIDER }
     Gesture gesture = Gesture.SWORD;
 
-    static final GamePrototype Keep=new GamePrototype(Race.Human,"Застава",480,3,3);
+    static final GamePrototype Keep=new GamePrototype(Race.Human,"Застава",480,6,6);
+    static final GamePrototype Ruins = new GamePrototype(Race.Nature,"Руины",160,Keep.width,Keep.height);
     static final GamePrototype Camp=new TagrCamp();
     static final GamePrototype Mine=new GoldMine();
     static final GamePrototype Pine=new Tree();
@@ -79,10 +80,10 @@ public class GamePrototype {
     static final GamePrototype Shield = new GamePrototype(Race.Human, "Щитоносец", 225, 1, 1, 75, 45, 17, 1, 10);
     static final GamePrototype Trebuchet = new GamePrototype(Race.Human, "Требушет", 245, 1, 1, 155, 145, 55, 9, 15);
     static final GamePrototype Yard = new GamePrototype(Race.Human, "Осадный двор", 550, 4, 3, 120, 115, 0, 0, 0);
-    static final GamePrototype[] Types={Keep,Camp,Mine,Pine,Rock,Worker,Guard,Archer,Captain,Scout,Grunt,Chief,Flyer,Shaft,Field,Tower,Shop,Shrine,Lamp,Priest,Warden,Sapper,Rider,Barracks,Militia,Crossbow,Shield,Trebuchet,Yard};
+    static final GamePrototype[] Types={Keep,Camp,Mine,Pine,Rock,Worker,Guard,Archer,Captain,Scout,Grunt,Chief,Flyer,Shaft,Field,Tower,Shop,Shrine,Lamp,Priest,Warden,Sapper,Rider,Barracks,Militia,Crossbow,Shield,Trebuchet,Yard,Ruins};
 
     static final String[] ids={"outpost","camp","ore","pine","rock","worker","guard","archer",
-            "rada","iva","tagr","thorn","flyer","shaft","field","tower","shop","shrine","lamp","priest","warden","sapper","rider","barracks","militia","crossbow","shield","trebuchet","yard"};
+            "rada","iva","tagr","thorn","flyer","shaft","field","tower","shop","shrine","lamp","priest","warden","sapper","rider","barracks","militia","crossbow","shield","trebuchet","yard","hall-ruins"};
 
     String id() { return ids[java.util.Arrays.asList(Types).indexOf(this)]; }
 
@@ -129,6 +130,7 @@ public class GamePrototype {
     }
 
     int buildTime() {
+        if (this == Keep) return 65 * Mission.SECOND;
         return this == Yard ? 45 * Mission.SECOND : Sites.TIME;
     }
 
@@ -151,12 +153,15 @@ class GameEntity {
     GamePrototype origin;
     Map location;
     int id,HitPoints,transport,rotation,building,workTime,mineId;
-    boolean plinth,auto,torch;
+    boolean plinth,auto,torch,autoRepair;
     int protectedUntil,rootUntil,slowUntil;
     int aimX=-1,aimY=-1;
     final int[] sourceIds=new int[3],strength=new int[3];
-    int width() { return rotation%2==0 ? origin.width:origin.height; }
-    int height() { return rotation%2==0 ? origin.height:origin.width; }
+    private final int hallSide;
+    int width() { return hallSide != 0 ? hallSide : rotation%2==0 ? origin.width:origin.height; }
+    int height() { return hallSide != 0 ? hallSide : rotation%2==0 ? origin.height:origin.width; }
+    int exitX() { return origin == GamePrototype.Keep ? x+width() : doorX(); }
+    int exitY() { return origin == GamePrototype.Keep ? y+height()/2 : doorY(); }
     int doorX() { return Sites.doorX(x,width(),rotation); }
     int doorY() { return Sites.doorY(y,height(),rotation); }
     int x,y,tx,ty;
@@ -174,6 +179,10 @@ class GameEntity {
     int mana;
     Motion motion=Motion.IDLE;
     int hurtUntil,poisonUntil;
+    // The damage band survives a save through HP. Falling debris is transient.
+    int collapseUntil, collapseStage;
+    int destroyedAt = -1;
+    int capturedTier;
     int militiaUntil,musterReady;
     int duration, cooldown, blocked, wave, walkFrame;
     int quietSince=-1;
@@ -194,6 +203,7 @@ class GameEntity {
     {
         rotation=angle;
         origin=basedOn;
+        hallSide = (origin == GamePrototype.Keep || origin == GamePrototype.Ruins) && l.world != null ? l.world.m.hallSize : 0;
         if (origin.healing != null) {
             mana = origin.healing.capacity() / 2;
             auto = true;
@@ -221,9 +231,13 @@ class GameEntity {
         if(origin.Alignment==GamePrototype.Race.Tagr) facing=shownFacing=6;
     }
 
+    int hallTier() {
+        return capturedTier>0 ? capturedTier : location.world.m.technology.tier(owner);
+    }
+
     int maxHealth() {
         if (origin != GamePrototype.Keep || location.world == null) return origin.HitPointsMax;
-        return switch (location.world.m.technology.tier(owner)) {
+        return switch (hallTier()) {
             case 2 -> 660;
             case 3 -> 920;
             default -> origin.HitPointsMax;
@@ -247,7 +261,13 @@ class GameEntity {
             if(location.world!=null) location.world.m.effect(this,"Прервано",Art.RED);
         }
         if(amount>0 && location.world!=null && Kingdom.human(this)) hurtUntil=location.world.m.tick+8;
+        boolean hall = origin==GamePrototype.Keep && amount>0 && Kingdom.human(this);
+        int before = hall ? Regalia.health(this) : 0;
         HitPoints-=amount;
+        if (hall && alive() && Regalia.health(this)>before) {
+            collapseStage = Regalia.health(this);
+            collapseUntil = location.world.m.tick+Mission.SECOND;
+        }
         if(!alive())
         {
             for(int i=0;i<height();++i)
@@ -255,6 +275,8 @@ class GameEntity {
                     location.level(origin.air)[x+j][y+i]=null;
             if(location.world!=null) location.world.m.aftermath.fall(location.world.m,this);
             owner.PlayerEntity.remove(this);
+            if (location.world != null && (origin.building != GamePrototype.Building.NONE || origin == GamePrototype.Ruins))
+                location.world.m.buildingLost(this);
             if(location.world!=null && origin==GamePrototype.Shaft)
                 location.world.gates.removeIf(g -> g.mine==this);
             if(location.world!=null) location.world.m.logistics.drop(this);
@@ -320,6 +342,7 @@ class GameEntity {
 
     void clearAction()
     {
+        if (Repair.repairing(this) && workTime > 0) cooldown = Repair.COOLDOWN;
         order=null;
         aimX=aimY=-1;
         blockedGates.clear();
@@ -387,6 +410,10 @@ class GameEntity {
         {
             ++walkFrame;
             if(transport==1 && cadre>0 && duration>0) wheelDistance+=Gait.distance(facing)/duration;
+        }
+        if (motion==Motion.WORK && Repair.restoring(this)) {
+            Repair.restore(mission,this);
+            return;
         }
         if(cadre>0)
         {

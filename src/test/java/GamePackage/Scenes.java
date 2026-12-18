@@ -47,7 +47,7 @@ public class Scenes {
         m.tick+=3600;m.nextWave+=3600;m.world.survey();
         frame("battle-night",1920,1080);
         m=new Mission();game.startMission(m);
-        m.select(m.GameMap.GroundLevel[27][42]);
+        m.select(m.GameMap.GroundLevel[m.keep.x-1][42]);
         game.center(29*60,43*60+30);
         game.placing=Field;game.buildingMenu=true;
         game.view.mouse=new Point((int)((28*60+15-m.cameraX)*Game.ZOOM),(int)((43*60+20-m.cameraY)*Game.GROUND_Y)+Game.TOP);

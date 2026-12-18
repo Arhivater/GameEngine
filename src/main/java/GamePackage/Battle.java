@@ -92,7 +92,7 @@ class Battle {
 
     int armor(GameEntity e)
     {
-        if(e.origin==Keep && m.technology.humans(e.owner)) return 2+m.technology.tier(e.owner);
+        if(e.origin==Keep && m.technology.humans(e.owner)) return 2+e.hallTier();
         int value=e.origin==Shield ? 4:e.origin==Crossbow || e.origin==Trebuchet ? 1:e.origin==Yard ? 3:e.origin==Captain ? 3:e.origin==Guard && !e.torch ? 2:e.origin==Militia ? 1:0;
         int cover = 0;
         if (e.mobile() && !e.origin.air) {
@@ -139,6 +139,10 @@ class Battle {
     {
         GameEntity e=m.active();
         if(!mayLight(e)) { m.say("Нужен пехотинец или разведчик велиров.",3);return; }
+        if (!e.torch && !m.hasKeep()) {
+            m.say("Застава разрушена.",3);
+            return;
+        }
         if(!e.torch && e.distanceTo(m.keep)>3) {m.say("Свет можно взять у заставы.",3);return;}
         e.torch=!e.torch;
         m.say(!e.torch ? "Свет погашен.":side(e)==1 ? "Солнцесвет поднят.":

@@ -37,6 +37,7 @@ class RouteTest {
         System.out.println("OK • 16 forest seeds, four movement profiles, three reinforced routes from ruins");
         Mission m=new Mission();
         GameEntity guard=find(m.TheHuman,Guard);
+        int startX=guard.x;
         m.select(guard);m.issue(PATROL,37,42,null,false);
         GameEntity air=m.spawn(Flyer,m.GameMap,m.enemy,33,42,0);
         m.world.survey();m.order(33,42,air);
@@ -45,8 +46,8 @@ class RouteTest {
         GameEntity rival=m.add(Grunt,35,42);
         rival.HitPoints=5;
         run(m,12);m=resume(m);guard=m.active();
-        for(int i=0;i<130 && guard.tx!=32;i++) m.step();
-        assert guard.tx==32 && guard.order.command()==PATROL;
+        for(int i=0;i<130 && guard.tx!=startX;i++) m.step();
+        assert guard.tx==startX && guard.order.command()==PATROL;
         m.issue(MOVE,39,41,null,false);run(m,65);
         assert guard.x==39 && guard.y==41;
         m.issue(HOLD,0,0,null,false);
@@ -61,7 +62,7 @@ class RouteTest {
         z.order(40,33,null);run(z,70);
         z.issue(DIG,40,32,null,false);run(z,10);
         assert z.active().workTime==26;
-        z.world.switchTo(0);z.select(z.GameMap.GroundLevel[27][42]);
+        z.world.switchTo(0);z.select(z.GameMap.GroundLevel[z.keep.x-1][42]);
         assert z.sites.build(Field,28,43,3) : z.hint;
         assert z.hire(Archer);
         z.add(Grunt,33,42);

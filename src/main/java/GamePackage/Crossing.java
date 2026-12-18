@@ -44,30 +44,45 @@ class Crossing {
         return false;
     }
 
+    // Level the north lane before applying any authored terrain. The cart must
+    // be able to round the foundation even with the southern plots occupied.
+    static void forecourt(Map surface, int size) {
+        if (size <= 3) return;
+        int left = 29-(size-1)/2;
+        for (int x=left; x<=left+size; x++) {
+            for (int y=42-size; y<43; y++) {
+                surface.altitude[x][y] = 0;
+                surface.floor[x][y] = Map.FLOOR;
+            }
+        }
+    }
+
     static void populate(Mission m) { populate(m,643L); }
 
     static void populate(Mission m,long forestSeed)
     {
-        m.keep=m.add(Keep,28,40);
+        m.keep=m.add(Keep,29-(m.hallSize-1)/2,43-m.hallSize);
+        int front=m.keep.exitX();
         m.camp=m.add(Camp,51,32);
-        m.rallyX=33;
+        m.rallyX=front+2;
         m.rallyY=41;
         m.TheHuman.Wood=120;
         m.TheHuman.Gold=60;
         m.add(Pine,25,43);
         m.add(Pine,24,43);
-        m.add(Worker,27,40);
-        m.add(Worker,27,42);
-        m.select(m.add(Captain,32,41));
-        m.add(Guard,32,42);
-        m.add(Scout,31,40);
+        m.add(Worker,m.keep.x-1,40);
+        m.add(Worker,m.keep.x-1,42);
+        m.select(m.add(Captain,front+1,41));
+        m.add(Guard,front+1,42);
+        m.add(Scout,m.hallSize == 3 ? front : front+2,m.keep.exitY()-1);
         m.add(Chief,51,35);
         m.add(Grunt,50,34);
         m.add(Grunt,54,36);
         for(int[] p:new int[][]{{29,37},{30,37},{35,38},{34,44},{35,44},{44,38},{45,38},
                 {44,44},{45,44},{48,35},{55,30},{49,31},{33,26},{37,54}})
-            m.add(Rock,p[0],p[1]);
-        for(int[] p:new int[][]{{22,36},{23,37},{28,36},{33,36},{36,36},{27,45},{32,45},
+            if (m.GameMap.free(p[0],p[1])) m.add(Rock,p[0],p[1]);
+        int north = m.hallSize == 3 ? 36 : 34;
+        for(int[] p:new int[][]{{22,36},{23,37},{28,north},{33,north},{36,36},{27,m.hallSize==3 ? 45 : 46},{32,45},
                 {37,44},{42,36},{43,37},{46,44},{47,30},{56,35},{57,34},{53,28}})
             if(m.GameMap.free(p[0],p[1]) && m.GameMap.free(p[0],p[1]+1)) m.add(Pine,p[0],p[1]);
 
@@ -84,7 +99,7 @@ class Crossing {
             }
         }
         m.cameraX=32*Landscape.TILE-Game.WORLD_W/2+Landscape.TILE;
-        m.cameraY=41*Landscape.TILE+30-Game.WORLD_H/2;
+        m.cameraY=m.keep.centerY()*30-Game.WORLD_H/2-(Kingdom.human(m.keep) ? TownHall.focus(m.keep) : 0);
         m.say("Ива  •  Рабочему — ПКМ по золоту для стройки. Второму — по сосне. Найм на заставе.",9);
     }
 }

@@ -251,17 +251,20 @@ final class Skirmish {
     {
         m.trial=true;m.faction=side;m.rival=opponent;
         m.TheHuman.Gold=350;m.TheHuman.Wood=420;m.enemy.Wood=360;m.enemy.Gold=150;
-        m.keep=m.add(Keep,west-1,row-1);m.camp=m.add(Camp,east-2,row-1);
-        m.rallyX=west+5;m.rallyY=row;
+        m.hallSize = side == 0 ? Keep.width : 3;
+        m.keep=m.add(Keep,west-(m.hallSize-1)/2,row-m.hallSize/2);
+        int front=m.keep.exitX();
+        m.camp=m.add(Camp,east-2,row-1);
+        m.rallyX=front+3;m.rallyY=row;
         m.cameraX=(west+3)*60+30-Game.WORLD_W/2;
-        m.cameraY=row*60+30-Game.WORLD_H/2;
+        m.cameraY=m.keep.centerY()*30-Game.WORLD_H/2-(Kingdom.human(m.keep) ? TownHall.focus(m.keep) : 0);
         m.add(Pine,west-4,row+2);m.add(Pine,west-5,row+2);
         m.add(Pine,east+4,row+2);m.add(Pine,east+5,row+2);
-        m.add(Worker,west-2,row-1);m.add(Worker,west-2,row+1);
-        m.select(m.add(Guard,west+3,row));
-        m.add(Guard,west+3,row+1);
-        m.add(Archer,west+2,row-1);
-        m.spawn(Trials.specialist(side),m.GameMap,m.TheHuman,west+3,row-2,0);
+        m.add(Worker,m.keep.x-1,row-1);m.add(Worker,m.keep.x-1,row+1);
+        m.select(m.add(Guard,front+1,row-1));
+        m.add(Guard,front+1,row+1);
+        m.add(Archer,front,row-1);
+        m.spawn(Trials.specialist(side),m.GameMap,m.TheHuman,front+1,row-2,0);
         m.spawn(Shrine,m.GameMap,m.enemy,east-2,row+3,0);
         m.spawn(Guard,m.GameMap,m.enemy,east-4,row,0);
         m.spawn(Archer,m.GameMap,m.enemy,east-3,row-1,0);
@@ -343,13 +346,13 @@ final class Skirmish {
         Map map = m.GameMap;
         for (int i = 0; i < 2; i++) {
             int home = i == 0 ? west : east;
-            int x = home + (i == 0 ? 2 : -3);
+            int x = i == 0 ? m.keep.exitX() : east-3;
             var worker = new GameEntity(Worker, map, i == 0 ? m.TheHuman : m.enemy, x, row, 0, true);
             worker.transport = transport;
             var gold = m.sites.deposits.get(i);
             var expansion = m.sites.deposits.get(i + 2);
             for (int[] p : new int[][]{{gold.x + 1, gold.y + 2}, {home + (i == 0 ? -3 : 3), row + 2},
-                    {expansion.x + 1, expansion.y + 2}, {i == 0 ? east - 3 : west + 2, row}}) {
+                    {expansion.x + 1, expansion.y + 2}, {i == 0 ? east - 3 : m.keep.exitX(), row}}) {
                 if (map.setPath(worker, p[0], p[1], null, 0) == null) {
                     if (custom) {
                         throw new IllegalArgumentException("Перекрыт маршрут к (" + p[0] + "," + p[1] + ").");
@@ -383,8 +386,8 @@ final class Skirmish {
             }
         }
         for (GameEntity base : List.of(m.keep, m.camp)) {
-            int x = base == m.keep ? base.x + base.width() : base.x - 1;
-            int y = base.y + 1;
+            int x = base == m.keep ? base.exitX() : base.x - 1;
+            int y = base == m.keep ? base.exitY() : base.y+1;
             var worker = new GameEntity(Worker, surface, base.owner, x, y, 0, true);
             worker.transport = courier.transport;
             boolean reached = false;

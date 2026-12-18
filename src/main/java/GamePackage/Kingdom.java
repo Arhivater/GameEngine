@@ -207,12 +207,14 @@ final class Kingdom {
         var t=e.origin;
         Graphics2D f=(Graphics2D)g.create();
         f.translate(cx,cy);
-        oval(f,0x90121120,11,22,w*.6,h*.5);
-        Depth.contact(f,0,h/2,w/2-4);
-        poly(f,0x56100d1f,-w/2,h/2,w/2,h/2,w/2+68,h/2-46,w/2+26,-h/2,-w/2,-h/2);
-        int slab=e.plinth ? 23:10;
-        blocks(f,-w/2+3,h/2-slab,w-6,slab,9,0x756052);
-        if (t != Keep) box(f,0x362634,-w/2+4,-h/2+5,w-8,h-slab);
+        if (t != Keep) {
+            oval(f,0x90121120,11,22,w*.6,h*.5);
+            Depth.contact(f,0,h/2,w/2-4);
+            poly(f,0x56100d1f,-w/2,h/2,w/2,h/2,w/2+68,h/2-46,w/2+26,-h/2,-w/2,-h/2);
+            int slab=e.plinth ? 23:10;
+            blocks(f,-w/2+3,h/2-slab,w-6,slab,9,0x756052);
+            box(f,0x362634,-w/2+4,-h/2+5,w-8,h-slab);
+        }
         if(t==Field) {
             int lift=e.plinth ? 26:8;
             Depth.terrace(f,w,h,lift);
@@ -234,7 +236,7 @@ final class Kingdom {
 
             hoist.dispose();
         }
-        else if (t == Keep) TownHall.draw(f,e,angle,p,tick);
+        else if (t == Keep) TownHall.draw(f,e,angle*(Animation.DIRECTIONS/4),p,tick);
         else hall(f,e,p,tick,w,h,angle);
         if(t!=Keep && (t!=Shaft || angle!=0))
         {
@@ -263,11 +265,6 @@ final class Kingdom {
                 for(int j=0;j<3;j++) box(f,0xb89c75,u-13-j,v-5+j*4,26+j*2,3);
             }
             diamond(f,GOLD,u,v-31,5);
-        }
-        if(e.HitPoints<e.maxHealth()*.66)
-        {
-            for(int i=0;i<5;i++) line(f,INK,4,-33+i%2*9,-37+9*i,-24-i%2*9,-28+9*i);
-            if(e.HitPoints<e.maxHealth()/3) torch(f,-23,0,tick,1.4);
         }
         f.dispose();
     }
@@ -435,73 +432,51 @@ final class Kingdom {
         box(g,0x492434,x-w/2,y+4,w,6);
     }
 
-    static void battlements(Graphics2D g, GameEntity e, int top, int half, int angle) {
-        var tech = e.location.world.m.technology;
-        int tier = tech.tier(e.owner);
-        var study = tech.studying(e);
-        boolean upgrading = tech.upgrading(e);
-        if (!upgrading && tier == 1) return;
-        int y = top - 8;
-        double progress = upgrading ? 1 - tech.remaining(e.owner, study)/(double)study.duration : 1;
-        int x = Map.dx[angle * 2] * 8;
-        if (tier == 3 || study == Technology.Tech.FORTRESS) {
-            int foundation = Math.clamp((int)(progress*310), 0, 25);
-            if (foundation > 0) blocks(g, x-31, y-foundation, 62, foundation, 12, 0x82736f);
-            // Fixed courses of masonry are exposed from the base upwards.
-            Graphics2D tower = (Graphics2D)g.create();
-            int courses = Math.clamp((int)((progress-.08)*12), 0, 8);
-            int stoneTop = y-24-courses*11;
-            tower.clipRect(x-36, stoneTop, 90, 11*courses);
-            Depth.flank(tower, x+29, y-112, y-25, 16, 22, 38, 29, AZURE);
-            blocks(tower, x-29, y-112, 58, 88, 11, 0x91857c);
-            box(tower, 0x68231e38, x+7, y-112, 22, 88);
-            for (int i = -1; i <= 1; i++) {
-                box(tower, INK, x+16*i-4, y-95, 8, 24);
-                box(tower, GOLD, x+16*i-2, y-91, 4, 17);
+    static void donjon(Graphics2D g, int y, int x, double progress, int damage, int frame) {
+        int foundation = Math.clamp((int)(progress*310), 0, 25);
+        if (foundation > 0) blocks(g, x-31, y-foundation, 62, foundation, 12, 0x82736f);
+        // Fixed courses of masonry are exposed from the base upwards.
+        Graphics2D tower = (Graphics2D)g.create();
+        int courses = Math.clamp((int)((progress-.08)*12), 0, 8);
+        int stoneTop = y-24-courses*11;
+        tower.clipRect(x-36, stoneTop, 90, 11*courses);
+        Depth.flank(tower, x+29, y-112, y-25, 16, 22, 38, 29, AZURE);
+        blocks(tower, x-29, y-112, 58, 88, 11, 0x91857c);
+        box(tower, 0x68231e38, x+7, y-112, 22, 88);
+        for (int i = -1; i <= 1; i++) {
+            box(tower, INK, x+16*i-4, y-95, 8, 24);
+            if (i+1 >= damage) box(tower, GOLD, x+16*i-2, y-91, 4, 17);
+            else poly(tower,0x9eb7bc,x+16*i-3,y-92,x+16*i+3,y-92,x+16*i-2,y-85);
+        }
+        BuildingDamage.hearth(tower,x,y-74,frame+11,damage,.76);
+        diamond(tower, INK, x, y-49, 21);
+        diamond(tower, GOLD, x, y-49, 18);
+        diamond(tower, 0x9a352d, x, y-49, 14);
+        diamond(tower, PAPER, x, y-49, 7);
+        tower.dispose();
+        if (courses == 8) {
+            for (int s : new int[]{-1, 1})
+                line(g, EDGE, 4, x+s*32, y-112, x, y-206);
+            Graphics2D tiles = (Graphics2D)g.create();
+            int rows = Math.clamp((int)((progress-.76)*548), 0, 118);
+            tiles.clipRect(x-60, y-103-rows, 120, rows);
+            roof(tiles, x, y-112, 83, 91, 0x253d71);
+            for (int s : new int[]{-1,1}) {
+                line(tiles, GOLD, 3, x+s*40, y-112, x+s*7, y-203);
+                diamond(tiles, GOLD, x+s*39, y-115, 5);
             }
-            diamond(tower, INK, x, y-49, 21);
-            diamond(tower, GOLD, x, y-49, 18);
-            diamond(tower, 0x9a352d, x, y-49, 14);
-            diamond(tower, PAPER, x, y-49, 7);
-            tower.dispose();
-            if (courses == 8) {
-                for (int s : new int[]{-1, 1})
-                    line(g, EDGE, 4, x+s*32, y-112, x, y-206);
-                Graphics2D tiles = (Graphics2D)g.create();
-                int rows = Math.clamp((int)((progress-.76)*548), 0, 118);
-                tiles.clipRect(x-60, y-103-rows, 120, rows);
-                roof(tiles, x, y-112, 83, 91, 0x253d71);
-                for (int s : new int[]{-1,1}) {
-                    line(tiles, GOLD, 3, x+s*40, y-112, x+s*7, y-203);
-                    diamond(tiles, GOLD, x+s*39, y-115, 5);
-                }
-                line(tiles, GOLD, 3, x, y-112, x, y-203);
-                diamond(tiles, GOLD, x, y-146, 9);
-                diamond(tiles, 0xb33d2d, x, y-146, 5);
-                tiles.dispose();
-                if (progress >= .96) {
-                    diamond(g, GOLD, x, y-210, 8);
-                    line(g, GOLD, 2, x, y-209, x, y-227);
-                }
+            line(tiles, GOLD, 3, x, y-112, x, y-203);
+            diamond(tiles, GOLD, x, y-146, 9);
+            diamond(tiles, 0xb33d2d, x, y-146, 5);
+            tiles.dispose();
+            if (progress >= .96) {
+                diamond(g, GOLD, x, y-210, 8);
+                line(g, GOLD, 2, x, y-209, x, y-227);
             }
         }
-        int width = tier >= 2 ? 2*half : Math.clamp((int)((progress-.05)*4*half), 0, 2*half);
-        if (width > 0) {
-            Graphics2D wall = (Graphics2D)g.create();
-            wall.clipRect(-half, y-2, width, 28);
-            blocks(wall, -half, y, 2*half, 23, 12, 0x9b8270);
-            wall.dispose();
-        }
-        int teeth = tier >= 2 ? 10 : (int)((progress-.50)*20);
-        for (int i = -half; i < half-8 && teeth-- > 0; i += 19) {
-            blocks(g, i, y-14, 12, 16, 8, 0xa69783);
-            box(g, 0xe7c991, i, y-14, 12, 3);
-            box(g, SHADE, i+3, y+5, 5, 9);
-        }
-        if (upgrading) scaffold(g, y, half, angle, tier, progress);
     }
 
-    private static void scaffold(Graphics2D g, int y, int half, int angle, int tier, double progress) {
+    static void scaffold(Graphics2D g, int y, int half, int angle, int tier, double progress) {
         int side = angle == 2 || angle == 3 ? -1 : 1;
         int mast = side * (half-8);
         int height = tier == 1 ? 76 : 146;

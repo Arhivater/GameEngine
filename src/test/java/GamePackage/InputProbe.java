@@ -109,7 +109,7 @@ class InputProbe {
      Map cave=m.world.cave;
      var worker=m.spawn(Worker,cave,m.TheHuman,34,38,0);
      var guard=m.spawn(Guard,cave,m.TheHuman,35,38,0);
-     var escort=m.add(Guard,31,41);
+     var escort=m.add(Guard,m.keep.exitX(),m.keep.exitY());
      m.world.survey();m.world.switchTo(1);m.select(worker);
      g.center(34*Landscape.TILE,38*Landscape.TILE);
      assert StatusPanel.stats(m,guard).contains("75%");
@@ -169,6 +169,14 @@ class InputProbe {
         g.startMission(m);
         m.select(m.keep);
         paint(g);
+        int turn = m.cameraTurn;
+        int original = g.view.hud.hallDirection(m);
+        assert !g.view.hud.rotateHall(new Point(700,300),1);
+        for (int i=1; i<=Animation.DIRECTIONS; i++) {
+            assert g.view.hud.rotateHall(new Point(100,920),1);
+            assert g.view.hud.hallDirection(m) == (original+i)%Animation.DIRECTIONS;
+            assert m.cameraTurn == turn && m.active() == m.keep;
+        }
         g.key('H');
         assert m.technology.upgrading(m.keep);
         paint(g);
@@ -180,6 +188,42 @@ class InputProbe {
         assert TownHall.ringing(m.keep) == 0;
         paint(g);
         System.out.println("OK • hall upgrade, locked commands, cancellation and mobilization");
+        m = HumanTierTest.start(80);
+        g.startMission(m);
+        var worker = MissionTest.find(m.TheHuman,Worker);
+        m.select(worker);
+        m.keep.HitPoints -= 40;
+        paint(g);
+        var repair = Hud.commandCell(g.controls.actions.get("REPAIR").slot());
+        var center = new Point((int)repair.getCenterX(),(int)repair.getCenterY());
+        assert g.view.hud.auto(center) && worker.autoRepair && !worker.auto;
+        paint(g);
+        assert g.view.hud.auto(center) && !worker.autoRepair;
+        g.key('I');
+        assert g.targeting == Mission.Command.REPAIR;
+        g.clickGoal(m.keep.x*60,m.keep.y*60,m.keep,false,false);
+        assert worker.order.command() == Mission.Command.REPAIR;
+        System.out.println("OK • worker repair hotkey and independent auto toggle");
+        worker.stop();
+        m.keep.inflictDamage(1000);
+        g.tick();
+        assert g.screen==Game.Screen.PLAY;
+        g.key('B');
+        assert m.active()==m.ruins;
+        paint(g);
+        assert g.view.hud.rotateHall(new Point(100,920),1);
+        m.select(worker);
+        g.key('I');
+        g.clickGoal(m.keep.x*60,m.keep.y*60,m.ruins,false,false);
+        assert Repair.restoring(worker);
+        for (int i=0; i<60; i++) g.tick();
+        paint(g);
+        assert m.ruins.workTime>0;
+        g.menu();
+        button(g,930,640);
+        button(g,320,635);
+        assert g.mission.trial && g.mission.faction==0 && g.mission.rival==0;
+        System.out.println("OK • ruins portrait, reconstruction and Humans vs Humans");
     }
 
  public static void main(String[] args)throws Exception{
@@ -192,12 +236,12 @@ class InputProbe {
  assert g.hit(View.x(e),View.y(e)+54)!=e;
  var ground=m.spawn(Guard,m.GameMap,m.TheHuman,32,39,0);
  assert g.hit(View.x(ground),View.y(ground)-23)==ground;
- m.select(m.GameMap.GroundLevel[27][40]);g.key('O');assert g.targeting==Mission.Command.LAMP;
+ m.select(m.GameMap.GroundLevel[m.keep.x-1][40]);g.key('O');assert g.targeting==Mission.Command.LAMP;
  g.key(KeyEvent.VK_ESCAPE);g.key('B');g.key('J');
  assert m.technology.remaining(m.TheHuman,Technology.Tech.PROSPECTING)==Technology.Tech.PROSPECTING.duration;
  for(int j=0;j<Technology.Tech.PROSPECTING.duration;j++) g.tick();
  assert m.technology.allows(m.TheHuman,Mission.Command.SEARCH);
- m.select(m.GameMap.GroundLevel[27][40]);m.order(33,38,null);for(int j=0;j<110;j++)g.tick();g.key('L');paint(g);
+ m.select(m.GameMap.GroundLevel[m.keep.x-1][40]);m.order(33,38,null);for(int j=0;j<110;j++)g.tick();g.key('L');paint(g);
  var search=Hud.commandCell(g.controls.actions.get("SEARCH").slot());
  assert g.view.hud.auto(new Point((int)search.getCenterX(),(int)search.getCenterY())) && m.active().auto;
  g.key(KeyEvent.VK_ESCAPE);assert g.screen==Game.Screen.PAUSE;

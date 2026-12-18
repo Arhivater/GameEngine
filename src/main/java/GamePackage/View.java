@@ -116,8 +116,9 @@ class View extends JPanel {
                         ()->startTrial(player,rival));
             }
         }
-        text(g,game.notice.isEmpty() ? "Сохраните свою заставу и разрушьте лагерь за рекой. Тесирит даст доступ к элите.":game.notice,
+        text(g,game.notice.isEmpty() ? "Защитите свои постройки и разрушьте лагерь за рекой. Тесирит даст доступ к элите.":game.notice,
                 640,597,16,game.notice.isEmpty() ? MUTE:RED,true,false);
+        button(g,"Люди против Людей",190,616,286,45,false,()->startTrial(0,0));
         button(g,"Назад",499,616,282,45,false,game::menu);
     }
     Point drag,mouse=new Point(-1,-1);
@@ -210,6 +211,13 @@ class View extends JPanel {
                 }
             }
         };
+        addMouseWheelListener(event -> {
+            if (game.screen == PLAY && hud.rotateHall(point(event), event.getWheelRotation())) {
+                mouse = point(event);
+                event.consume();
+                repaint();
+            }
+        });
         addMouseListener(input);
         addMouseMotionListener(input);
     }
@@ -370,21 +378,36 @@ class View extends JPanel {
             }
             case VICTORY,DEFEAT -> {
                 boolean won=game.screen==VICTORY;
-                panel(g,232,140,816,440);
-                title(g,won ? "Победа":"Поражение",640,226,46,GOLD);
-                ornament(g,640,260,184);
+                var m = game.mission;
+                boolean fallen = !won && m.keep.destroyedAt>=0 && m.tick-m.keep.destroyedAt<=1 && Kingdom.human(m.keep);
+                if (fallen) {
+                    panel(g,232,40,816,540);
+                    title(g,"Поражение",640,105,46,GOLD);
+                    var scene = (Graphics2D)g.create();
+                    scene.translate(640,291);
+                    scene.scale(.62,.62);
+                    int heading = new Camera(m).orientation(m.keep)*(Animation.DIRECTIONS/4);
+                    TownHall.destruction(scene,m.keep,heading,game.ruinFrame());
+                    scene.dispose();
+                } else {
+                    panel(g,232,140,816,440);
+                    title(g,won ? "Победа":"Поражение",640,226,46,GOLD);
+                    ornament(g,640,260,184);
+                }
+                int message = fallen ? 391 : 330;
+                int detail = fallen ? 427 : 380;
                 if(game.mission.trial)
                 {
                     var match=game.mission;
-                    text(g,won ? "Лагерь противника разрушен. Застава устояла.":"Застава разрушена. Противник удержал переправу.",640,330,21,PAPER,true,true);
+                    text(g,won ? "Лагерь противника разрушен. Переправа за вами.":"Все ваши постройки разрушены.",640,message,21,PAPER,true,true);
                     text(g,Rules.factions[match.faction]+" / "+Rules.factions[match.rival]+"   •   "+match.tick/Mission.SECOND+" с"+
-                            (match.layout!=null && !match.layout.authored ? "   •   Код "+match.layout.seed:""),640,380,17,MUTE,true,false);
+                            (match.layout!=null && !match.layout.authored ? "   •   Код "+match.layout.seed:""),640,detail,17,MUTE,true,false);
                 }
                 else {
-                text(g,won ? "Застава устояла. У брода больше нет лагеря тагров.":
-                        "Застава пала. Торн провёл стада к воде.",640,330,21,PAPER,true,true);
+                text(g,won ? "У брода больше нет лагеря тагров.":
+                        "Все постройки пали. Торн провёл стада к воде.",640,message,21,PAPER,true,true);
                 text(g,won ? "Ива вывела стада на нижний берег. Повозки снова идут через мост.":
-                        "Рада отводит людей. В следующий раз встретьте отряд у моста.",640,380,17,MUTE,true,false);
+                        "Рада отводит людей. В следующий раз встретьте отряд у моста.",640,detail,17,MUTE,true,false);
                 }
                 button(g,"Заново",328,464,294,54,true,()->game.startMission(game.mission.restart()));
                 button(g,"В главное меню",658,464,294,54,false,game::menu);
@@ -460,7 +483,8 @@ class View extends JPanel {
         for(GameEntity e:units)
         {
             if(!e.mobile()) {
-                if(map.hitClip(e.centerX()*30-300,e.centerY()*30-300,600,600)) depth.object(map,m,e,units,camera);
+                int reach = e == m.keep ? 760 : 300;
+                if(map.hitClip(e.centerX()*30-reach,e.centerY()*30-reach,2*reach,2*reach)) depth.object(map,m,e,units,camera);
                 continue;
             }
             int x=camera.unitX(e),anchor=camera.unitY(e),y=anchor+19-(e.origin.air ? 54:0)-camera.unitRise(e);
@@ -562,6 +586,7 @@ class View extends JPanel {
         Survey.clipSight(map,m);
         if(m.world.layer==0) ground.firelight(map,m);
         Kingdom.ground(map,m);
+        if (m.ruins!=null && m.world.visible(m.ruins)) depth.ruins(map,m,camera);
         m.aftermath.draw(map,m,game.finishing);
         Workshop.draw(map,m);
         StatusPanel.warning(map,m);
@@ -569,15 +594,27 @@ class View extends JPanel {
 
         drawActors(map,m,camera);
         Workshop.rituals(map,m,camera);
+        if (m.ruins!=null && m.world.visible(m.ruins)) {
+            var site = m.ruins;
+            int x = site.centerX()*30, y = site.centerY()*30;
+            var label = camera.upright(map,x,y);
+            boolean working = site.workTime>0;
+            String name = working ? "Восстановление  "+site.workTime*100/Repair.duration(m)+"%" :
+                    "Руины • Т"+m.keep.hallTier();
+            tag(label,x,y+camera.height(site)/2+33,name,GOLD);
+            bar(label,x-61,y+camera.height(site)/2+41,122,site);
+            label.dispose();
+        }
         for(GameEntity e:new GameEntity[]{m.keep,m.camp})
         {
             if(!e.alive() || !m.world.visible(e)) continue;
             int x=e.centerX()*30,y=e.centerY()*30;
 
-            int labelY=e==m.keep && Kingdom.human(e) ? y-286:y+92;
-            if(e!=m.keep || !Kingdom.human(e) || m.active()==e || e.HitPoints<e.maxHealth()) {
+            boolean hall = e==m.keep && Kingdom.human(e);
+            int labelY = hall ? y+camera.height(e)/2+33 : y+92;
+            if(e.owner==m.enemy || e!=m.keep || !Kingdom.human(e) || m.active()==e || e.HitPoints<e.maxHealth()) {
                 Graphics2D name=camera.upright(map,x,y);
-                tag(name,x,labelY,e.origin.name,e==m.keep ? PAPER:0xff9f78);
+                tag(name,x,labelY,hall ? "Ратуша • Т"+e.hallTier() : e.origin.name,e.owner==m.TheHuman ? PAPER:0xff9f78);
                 bar(name,x-61,labelY+8,122,e);
                 name.dispose();
             }
@@ -685,7 +722,18 @@ class View extends JPanel {
 
     private void worldTag(Graphics2D map,Camera camera,int x,int y,String name,int color) {
         Graphics2D label=camera.upright(map,x,y+12);
-        tag(label,x,y,name,color);
+        Mission m = game.mission;
+        int offset = 0;
+        if (m.world.layer == 0 && m.hasKeep() && Kingdom.human(m.keep)) {
+            Point anchor = camera.local(x,y);
+            Point hall = camera.local(m.keep.centerX()*30,m.keep.centerY()*30);
+            if (depth.covers(m.keep,camera,anchor)) {
+                int side = anchor.x < hall.x ? -1 : 1;
+                offset = hall.x-anchor.x+side*(camera.width(m.keep)/2+48);
+                line(label,0xacc7a375,1.5,x,y,x+offset-side*30,y);
+            }
+        }
+        tag(label,x+offset,y,name,color);
         label.dispose();
     }
 

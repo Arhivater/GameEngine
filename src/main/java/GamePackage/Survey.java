@@ -131,10 +131,14 @@ class Survey {
                     if(t!=null)
                     {
                         int saved=map.silhouettes[i];
-                        if(saved!=0)
+                        if (t==GamePrototype.Ruins) {
+                            PixelArt.blocks(g,u,v,TILE,TILE,14,0x645148);
+                            BuildingDamage.rubble(g,u+30,v+37,2,.83);
+                        }
+                        else if(saved!=0)
                         {
                             var copy=new GameEntity(t,map,(saved&256)!=0 ? m.enemy:m.TheHuman,
-                                    x-(saved&3),y-((saved>>2)&3),(saved>>4)&3,true);
+                                    x-(saved&3)-((saved>>9)&4),y-((saved>>2)&3)-((saved>>10)&4),(saved>>4)&3,true);
                             copy.building=(saved&64)!=0 ? Sites.TIME:0;
                             copy.plinth=(saved&512)!=0;
                             if((saved&128)!=0) copy.HitPoints=1;

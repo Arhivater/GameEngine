@@ -36,7 +36,7 @@ class Landscape {
         riverX=(riverCell+1)*TILE;
         bridges=m.layout==null ? Crossing.bridges:m.layout.bridges;
         int[][] roads=m.layout==null ? Crossing.roads:m.layout.paths.toArray(int[][]::new);
-        scenery=java.util.List.copyOf(m.nature.PlayerEntity);
+        scenery=m.nature.PlayerEntity.stream().filter(e -> e.origin!=Ruins).toList();
         int w=m.GameMap.width,h=m.GameMap.height;
         // Snapshot the initial surface for the background painters.
         TerrainLayout plan=m.terrain();
@@ -92,7 +92,8 @@ class Landscape {
             if(e.origin==Mine) sconces.add(new int[]{e.centerX()*30+35,e.centerY()*30+23});
         }
         g.dispose();
-        for(int side:new int[]{-1,1}) sconces.add(new int[]{keep.centerX()*30+side*54,keep.centerY()*30+48});
+        if (!Kingdom.human(keep))
+            for(int side:new int[]{-1,1}) sconces.add(new int[]{keep.centerX()*30+side*54,keep.centerY()*30+48});
         sconces.add(new int[]{camp.centerX()*30-6,camp.centerY()*30+64});
     }
 
@@ -214,8 +215,8 @@ class Landscape {
         {
             int x=e.centerX()*30,y=e.centerY()*30;
             if(x<ox-250 || y<oy-250 || x>ox+CHUNK+250 || y>oy+CHUNK+250) continue;
-            light(g,0x44ed7532,x,y,244);
             if(e==keep && Kingdom.human(e)) continue;
+            light(g,0x44ed7532,x,y,244);
             if(e==keep) supplies(g,x-68,y+66);
             supplies(g,x+(e==keep ? 65:95),y+(e==keep ? 66:45));
         }
@@ -609,7 +610,7 @@ class Landscape {
     static void building(Graphics2D g, GameEntity e)
     {
         int x=e.centerX()*30,y=e.centerY()*30;
-        oval(g,0x65262a20,x+3,y+37,e.origin.width*31,48);
+        oval(g,0x65262a20,x+3,y+37,e.width()*31,48);
         if(e.origin==Keep)
         {
             tower(g,x,y+34,80,105);

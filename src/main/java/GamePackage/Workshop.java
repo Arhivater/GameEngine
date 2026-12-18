@@ -13,6 +13,17 @@ class Workshop {
 
     static void structure(Graphics2D g,GameEntity e,int tick,Camera camera)
     {
+        if (e.origin == Keep && Kingdom.human(e) && e.building == 0) {
+            Kingdom.house(g,e,tick,camera);
+            return;
+        }
+        int width = camera == null ? e.width()*TILE : camera.width(e);
+        int height = camera == null ? e.height()*TILE : camera.height(e);
+        BuildingDamage.render(g,e,e.centerX()*30,e.centerY()*30,width,height,tick,
+                layer -> paintStructure(layer,e,tick,camera));
+    }
+
+    private static void paintStructure(Graphics2D g, GameEntity e, int tick, Camera camera) {
         int cx=e.centerX()*30,cy=e.centerY()*30;
         int w=camera==null ? e.width()*TILE:camera.width(e),h=camera==null ? e.height()*TILE:camera.height(e);
         int x=cx-w/2,y=cy-h/2,angle=camera==null ? e.rotation:camera.orientation(e);
@@ -177,7 +188,6 @@ class Workshop {
             box(g,INK,u-39*dx-13,v-39*dy-12,26,24);
             diamond(g,GOLD,u-39*dx,v-39*dy,6);
         }
-        if(e.HitPoints<e.maxHealth()/2) torch(g,cx-20,cy,tick,1.3);
     }
 
     static void draw(Graphics2D g,Mission m)

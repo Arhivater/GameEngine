@@ -9,6 +9,71 @@ import static GamePackage.PixelArt.*;
 
 /** Painter order uses the moving feet, or the near edge of a fixed footprint. */
 final class Depth {
+    private static final int HALL_X = 280, HALL_Y = 440;
+    private final BufferedImage hall = new BufferedImage(2*HALL_X,660,BufferedImage.TYPE_INT_ARGB_PRE);
+    private GameEntity paintedHall;
+    private int paintedAngle;
+
+    boolean covers(GameEntity e, Camera camera, Point cursor) {
+        if (paintedHall != e || camera.orientation(e) != paintedAngle) return false;
+        Point anchor = camera.local(e.centerX()*30,e.centerY()*30);
+        int x = cursor.x-anchor.x+HALL_X;
+        int y = (int)Math.round((cursor.y-anchor.y)*Game.PITCH)+HALL_Y;
+        return x>=0 && x<hall.getWidth() && y>=0 && y<hall.getHeight() && (hall.getRGB(x,y)>>>24)>160;
+    }
+
+    void ruins(Graphics2D map, Mission m, Camera camera) {
+        var e = m.keep;
+        int x = e.centerX()*30, y = e.centerY()*30;
+        var g = camera.upright(map,x,y);
+        g.translate(x,y);
+        g.scale(1,1/Game.PITCH);
+        int half = camera.width(e)/2;
+        double scale = half>90 ? 1.48 : 1;
+        g.translate(0,half*Game.PITCH-86*scale);
+        g.scale(scale,scale);
+        int frame = TownHall.ruinFrame(m);
+        int heading = camera.orientation(e)*(Animation.DIRECTIONS/4);
+        TownHall.site(g,m,heading,frame);
+        g.dispose();
+    }
+
+    // Render upright like a unit. Only the courtyard follows the pitch of the ground.
+    private void settlement(Graphics2D g, Mission m, GameEntity e, List<GameEntity> visible, Camera camera) {
+        int x=e.centerX()*30, y=e.centerY()*30;
+        var center=camera.local(x,y);
+        paintedAngle = camera.orientation(e);
+        paintedHall = e;
+        var f = Art.brush(hall);
+        f.setComposite(AlphaComposite.Clear);
+        f.fillRect(0,0,hall.getWidth(),hall.getHeight());
+        f.setComposite(AlphaComposite.SrcOver);
+        f.translate(HALL_X,HALL_Y);
+        int half = camera.width(e)/2;
+        if (half > 90) TownHall.courtyard(f,half,paintedAngle,m.tick,Regalia.health(e));
+        double scale = half > 90 ? 1.48 : 1;
+        var building = (Graphics2D)f.create();
+        building.translate(0,half*Game.PITCH-86*scale);
+        building.scale(scale,scale);
+        TownHall.draw(building,e,paintedAngle*(Animation.DIRECTIONS/4),Kingdom.cycle(e,m.tick),m.tick);
+        building.dispose();
+        int base = camera.foot(e);
+        f.setComposite(AlphaComposite.DstOut);
+        for (var unit : visible) {
+            if (!unit.mobile() || camera.foot(unit)>=base) continue;
+            Point feet=camera.local(camera.unitX(unit),camera.unitY(unit));
+            int u=feet.x-center.x;
+            int v=(int)Math.round((feet.y-center.y+19-camera.unitRise(unit))*Game.PITCH);
+            if (Math.abs(u)>half+42 || v < -HALL_Y) continue;
+            f.setColor(new Color(0,0,0,unit == m.active() ? 77 : 58));
+            for (int i=0; i<6; i++) f.fillOval(u-40+3*i,v-85+3*i,80-6*i,108-6*i);
+        }
+        f.dispose();
+        g.translate(x,y);
+        g.scale(1,1/Game.PITCH);
+        g.drawImage(hall,-HALL_X,-HALL_Y,null);
+    }
+
     private final BufferedImage layer=new BufferedImage(600,680,BufferedImage.TYPE_INT_ARGB_PRE);
 
     private final java.util.LinkedHashMap<Integer,BufferedImage> trees=new java.util.LinkedHashMap<>(64,.75f,true) {
@@ -24,6 +89,11 @@ final class Depth {
         if(e.origin==Lamp) Kingdom.clipLight(floor,e,4);
         Graphics2D g=camera.upright(floor,x,y);
         floor.dispose();
+        if (e.origin == Keep && Kingdom.human(e) && e.building == 0) {
+            settlement(g,m,e,visible,camera);
+            g.dispose();
+            return;
+        }
         int height=e.origin==Pine ? 160:e.origin==Field ? 190:e.origin==Lamp ? 65:320;
         // Cut a local translucent window only where a foreground object covers a unit.
         // Composite the finished object once, so overlapping shingles don't build opacity.

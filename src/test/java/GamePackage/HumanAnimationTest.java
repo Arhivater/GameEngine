@@ -8,7 +8,7 @@ import static GamePackage.GamePrototype.*;
 import static GamePackage.GameEntity.Motion.*;
 
 class HumanAnimationTest {
-    private static boolean border(BufferedImage image) {
+    static boolean border(BufferedImage image) {
         int w = image.getWidth(), h = image.getHeight();
         for (int x = 0; x < w; x++) {
             if ((image.getRGB(x, 0) | image.getRGB(x, h-1)) != 0) return true;

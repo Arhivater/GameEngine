@@ -50,7 +50,7 @@ class RouteMetricsTest {
         travel(m,x,y);
         assert m.active()==m.logistics.carrier && m.active().location.depth==0;
         m.world.switchTo(0);
-        travel(m,p==null ? 31:p.west+2,p==null ? 41:p.row);
+        travel(m,m.keep.exitX(),m.keep.exitY());
         return m.tick-load;
     }
 
@@ -118,7 +118,7 @@ class RouteMetricsTest {
         send(m,w,CARRY,p.mid,p.ruins,1);
         assert m.logistics.carrier==w;
         send(m,w,MOVE,gate,p.landing,0);
-        send(m,w,MOVE,east ? p.east+2:p.west+2,p.row,0);
+        send(m,w,MOVE,east ? p.east+2:m.keep.exitX(),p.row,0);
         assert w==m.logistics.carrier;
         return m.tick;
     }

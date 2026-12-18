@@ -141,7 +141,7 @@ class Sites {
                     if(!e.mobile() && e.origin!=Lamp)
                     {
                         int dx=e==m.keep ? 1:e==m.camp ? -1:Map.dx[6-e.rotation*2],dy=e==m.keep ? 0:Map.dy[6-e.rotation*2];
-                        int ex=e==m.keep ? e.x+e.width():e==m.camp ? e.x-1:e.doorX(),ey=e==m.keep || e==m.camp ? e.y+1:e.doorY();
+                        int ex=e==m.camp ? e.x-1:e.exitX(),ey=e==m.camp ? e.y+1:e.exitY();
                         if(i==ex && j==ey || i==ex+dx && j==ey+dy) error="Здесь подъезд к зданию";
                     }
                 low=Math.min(low,map.altitude[i][j]);
@@ -292,6 +292,10 @@ class Sites {
         if(full)
         {
             GameEntity home=e.owner==m.TheHuman ? m.keep:m.camp;
+            if (!home.alive() || home.owner!=e.owner) {
+                e.stop();
+                return true;
+            }
             if(e.distanceTo(home)>1) m.advance(e,0,0,home,1);
             else { e.opponent=home; e.face(home); e.start(GameEntity.Motion.WORK,12); }
         }
@@ -307,6 +311,10 @@ class Sites {
         Picker cargo=(Picker)e.getAbility("GoldPicker");
         if(cargo.amount>0)
         {
+            if (e.owner == m.TheHuman && !m.hasKeep()) {
+                e.stop();
+                return true;
+            }
             m.effect(e,"+"+cargo.amount+" зол.",Art.GOLD);
             e.owner.Gold+=cargo.amount;
             cargo.amount=0;

@@ -56,7 +56,8 @@ class Map {
         GameEntity e=GroundLevel[x][y];
         objects[side][i]=(byte)(e==null || e.mobile() ? 0:1+java.util.Arrays.asList(GamePrototype.Types).indexOf(e.origin));
         if(side==0) silhouettes[i]=(short)(e==null || e.mobile() ? 0:
-                1024 | x-e.x | (y-e.y)<<2 | e.rotation<<4 | (e.building>0 ? 64:0) |
+                1024 | ((x-e.x)&3) | ((y-e.y)&3)<<2 | e.rotation<<4 | (e.building>0 ? 64:0) |
+                ((x-e.x)&4)<<9 | ((y-e.y)&4)<<10 |
                 (e.HitPoints<e.origin.HitPointsMax/2 ? 128:0) | (world!=null && e.owner==world.m.enemy ? 256:0) |
                 (e.plinth ? 512:0));
     }

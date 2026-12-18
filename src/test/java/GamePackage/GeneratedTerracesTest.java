@@ -6,7 +6,7 @@ class GeneratedTerracesTest {
     private static int distance(Mission m, int side, int index, int transport) {
         Skirmish layout = m.layout;
         Map map = m.GameMap;
-        int x = side == 0 ? layout.west + 2 : layout.east - 3;
+        int x = side == 0 ? m.keep.exitX() : layout.east - 3;
         var worker = new GameEntity(Worker, map, side == 0 ? m.TheHuman : m.enemy, x, layout.row, 0, true);
         worker.transport = transport;
         int[] gold = layout.deposits[side + index];

@@ -56,6 +56,7 @@ class Frontier {
             s.floor[x][36]=Map.FORD;
         }
         for(int x=27;x<=31;x++) for(int y=44;y<=45;y++) s.altitude[x][y]=1;
+        Crossing.forecourt(s,m.hallSize);
         tunnel(33,38,40,38);
         tunnel(40,38,40,34);
         tunnel(36,34,46,34);

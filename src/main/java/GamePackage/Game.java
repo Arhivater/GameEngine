@@ -304,6 +304,12 @@ public class Game extends JFrame {
     {
         targeting=null;
         placing=null; buildingMenu=false;
+        if (!mission.hasKeep()) {
+            center(mission.keep);
+            if (mission.ruins != null && mission.world.visible(mission.ruins)) mission.select(mission.ruins);
+            mission.say(mission.ruins == null || !mission.world.visible(mission.ruins) ? "У вас нет заставы." : "ПКМ по руинам • рабочий восстановит ратушу, бойцы расчистят путь.",4);
+            return;
+        }
         mission.select(mission.keep);
     }
 
@@ -329,8 +335,8 @@ public class Game extends JFrame {
             case TORCH -> mission.battle.torch();
             case POWER -> { if(mission.faction==0) mission.battle.power(); else targeting=command; }
             case EQUIP -> mission.logistics.equip(mission.sites.worker());
-            case MUSTER -> mission.mobilization.call(mission.active());
-            case BACK_TO_WORK -> mission.mobilization.recall(mission.active());
+            case MUSTER -> { if (mission.hasKeep() && mission.active()==mission.keep) mission.mobilization.call(mission.keep); }
+            case BACK_TO_WORK -> { if (mission.hasKeep() && mission.active()==mission.keep) mission.mobilization.recall(mission.keep); }
             case LEARN -> mission.technology.start(mission.TheHuman,mission.active(),Technology.Tech.PROSPECTING);
             case AUTO -> {
                 if (Healing.ability(mission, mission.active()) != null) {
@@ -360,7 +366,7 @@ public class Game extends JFrame {
         }
         branch.clear();
         Mission.Command command=context ? null:targeting;
-        if(context && (mission.active()==mission.keep || mission.active()!=null && mission.active().origin==Barracks)) command=RALLY;
+        if(context && mission.active()!=null && mission.active().owner==mission.TheHuman && (mission.active()==mission.keep || mission.active().origin==Barracks)) command=RALLY;
         mission.issue(command,x/TILE,y/TILE,at,shift || !context && append);
         targeting=null;
     }
@@ -380,11 +386,17 @@ public class Game extends JFrame {
         return screen==PLAY ? Math.clamp(elapsed/(double)(1000000000L/Mission.SECOND),0,.999):0;
     }
 
+    int ruinFrame() {
+        return (int)Math.min(Animation.POSES-1,elapsed/100000000L);
+    }
+
     private void updateClock()
     {
         long now=System.nanoTime();
+        int previous = ruinFrame();
         elapsed+=Math.min(now-clock,250000000L)*(screen==PLAY ? mission.battle.speed:1);
         clock=now;
+        if (screen==DEFEAT && previous!=ruinFrame()) view.repaint();
         if(screen==MENU && elapsed>=50000000L)
         {
             elapsed=0;
@@ -435,7 +447,9 @@ public class Game extends JFrame {
     void center(GameEntity e)
     {
         mission.world.switchTo(e.location.depth);
-        center(e.centerX()*30,e.centerY()*30);
+        int offset = e == mission.keep && Kingdom.human(e) ? TownHall.focus(e) : 0;
+        center(e.centerX()*30+Camera.dx(-mission.cameraTurn,0,-offset),
+                e.centerY()*30+Camera.dy(-mission.cameraTurn,0,-offset));
     }
 
     void center(int x, int y)
@@ -480,6 +494,9 @@ public class Game extends JFrame {
         if(rect.width<6 && rect.height<6)
         {
             GameEntity e=hit(a.x,a.y);
+            var hall = mission.keep;
+            if (e == null && hall != null && hall.alive() && mission.world.visible(hall)
+                    && view.depth.covers(hall,camera,start)) e = hall;
             if(shift && e!=null && e.owner==mission.TheHuman && e.mobile())
             {
                 if(mission.selected.contains(e)) mission.remove(e);

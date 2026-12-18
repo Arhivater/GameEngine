@@ -26,13 +26,15 @@ class ExpeditionTest {
             HumanTierTest.research(m,m.keep,Technology.Tech.VOIVODESHIP);
         }
         GameEntity w=find(m.TheHuman,Worker);
-        m.select(m.GameMap.GroundLevel[27][42]);
+        m.select(m.GameMap.GroundLevel[m.keep.x-1][42]);
         assert m.sites.build(Shrine,28,43,0);
         m.select(w);
         m.logistics.equip(w);
         assert w.transport==side+1;
-        m.order(33,38,null);run(m,120);
-        assert w.location.depth==1 && m.GameMap.GroundLevel[w.x][w.y]!=w;
+        m.order(33,38,null);
+        run(m,120);
+        for (int i=0; i<60 && w.location.depth==0; i++) m.step();
+        assert w.location.depth==1 && m.GameMap.GroundLevel[w.x][w.y]!=w : side+" "+w.x+","+w.y+" "+w.order+" "+m.hint;
         m.world.switchTo(1);
         m.order(40,38,null);run(m,90);m.order(40,33,null);run(m,70);
         assert w.x==40 && w.y==33;
@@ -86,7 +88,11 @@ class ExpeditionTest {
         shrine=m.logistics.altar;
         shrine.inflictDamage(1000);run(m,1);
         assert m.logistics.freeRelic() && elite.alive();
-        // Keep the live elite, transfer the physical stone in an isolated capture fixture.
+        // Isolate the transfer from the garrison now standing beside the larger hall.
+        if (m.keep.width() == Keep.width) {
+            m.selectArmy(false);
+            m.issue(MOVE,22,42,null,false);
+        }
         GameEntity rival=find(m.enemy,Shrine);
         GameEntity other=find(m.enemy,Worker);
         other.stop();
@@ -100,7 +106,7 @@ class ExpeditionTest {
         run(m,16);assert other==m.logistics.carrier;
         other.order=new Mission.Order(INSTALL,rival.doorX(),rival.doorY(),rival,0);
         for(int i=0;i<550 && m.logistics.altar==null;i++) m.step();
-        assert m.logistics.altar==rival : "rival at "+other.x+","+other.y+" "+m.hint;
+        assert m.logistics.altar==rival : "rival at "+other.x+","+other.y+" hp "+other.HitPoints+" "+other.order+" "+m.hint;
         assert elite==m.logistics.elite && !m.logistics.canRecruit(rival);
         elite.inflictDamage(999);assert m.logistics.canRecruit(rival);
         System.out.println("OK • "+Rules.transport[side+1]+" • loss, recovery, delivery, installation and unique elite after capture");
@@ -132,7 +138,7 @@ class ExpeditionTest {
     {
         Mission m=bypass();
         m.world.switchTo(0);m.order(45,28,null);
-        m.select(m.GameMap.GroundLevel[27][42]);m.order(25,39,null);
+        m.select(m.GameMap.GroundLevel[m.keep.x-1][42]);m.order(25,39,null);
         assert m.hire(Guard);run(m,200);
         assert m.hire(Guard);run(m,220);
         assert m.hire(Archer);run(m,390);
@@ -141,6 +147,7 @@ class ExpeditionTest {
             m.issue(MOVE,p[0],p[1],null,true);
         m.issue(null,46,31,null,true);
         run(m,60);
+        for (int i=0; i<60 && m.selected.stream().anyMatch(e->e.location.depth==0); i++) m.step();
         assert m.selected.stream().allMatch(e->e.location.depth==1);
         m=resume(m);
         run(m,540);m.world.switchTo(0);

@@ -11,7 +11,7 @@ import static GamePackage.GameEntity.Motion.*;
 class Sprites {
     static final int FOOT_X=68, FOOT_Y=84;
     private record Pose(GamePrototype type, int dir, GameEntity.Motion motion, int frame, int look, int finish,
-                        int grade, int gesture, int stage, boolean burdened, int face, boolean selfHeal) {}
+                        int grade, int gesture, int stage, boolean burdened, int face, boolean selfHeal, boolean repair) {}
     private final java.util.LinkedHashMap<Pose,BufferedImage> cache=new java.util.LinkedHashMap<>(256,.75f,true) {
         protected boolean removeEldestEntry(java.util.Map.Entry<Pose,BufferedImage> e) { return size()>720; }
     };
@@ -19,7 +19,7 @@ class Sprites {
 
     BufferedImage sprite(GamePrototype type, int direction, GameEntity.Motion motion, int frame)
     {
-        return cache.computeIfAbsent(new Pose(type,direction,motion,motion==WALK && !type.air ? frame*(Animation.WALK_SAMPLES/Animation.POSES):frame,0,0,0,0,0,false,-1,false),Sprites::draw);
+        return cache.computeIfAbsent(new Pose(type,direction,motion,motion==WALK && !type.air ? frame*(Animation.WALK_SAMPLES/Animation.POSES):frame,0,0,0,0,0,false,-1,false,false),Sprites::draw);
     }
 
     static int look(GameEntity e)
@@ -66,7 +66,7 @@ class Sprites {
             if(e.torch) look+=40;
         }
         boolean burdened=motion==WALK && e.transport!=0;
-        return cache.computeIfAbsent(new Pose(e.origin,direction,motion,frame,look,finish,grade,gesture,stage,burdened,facePreset(e),e.patient==e),Sprites::draw);
+        return cache.computeIfAbsent(new Pose(e.origin,direction,motion,frame,look,finish,grade,gesture,stage,burdened,facePreset(e),e.patient==e, motion==WORK && Repair.repairing(e)),Sprites::draw);
     }
 
     private static boolean healing(Pose p) {
@@ -544,7 +544,7 @@ class Sprites {
             line(g,0xab683c,4,x,y,x+fy*6,y-19);
             diamond(g,0xff9a32,x+fy*6,y-21,6);
         }
-        else if(p.look>=100 && main && (t==Worker || t==Sapper))
+        else if(!p.repair && p.look>=100 && main && (t==Worker || t==Sapper))
         {
             var tool=(Graphics2D)g.create();
             tool.translate(x,y);
@@ -609,7 +609,21 @@ class Sprites {
             double v=y+Math.sin(angle)*len+fy*Math.cos(angle)*len*.52;
             line(g,INK,5,x,y,u,v);
             line(g,tagr || t==Worker ? 0xc68a54:0xe1f2eb,2.7,x,y,u,v);
-            if(tagr || t==Worker)
+            if (p.repair) {
+                var hammer = (Graphics2D)g.create();
+                hammer.translate(u,v);
+                hammer.rotate(Math.atan2(v-y,u-x));
+                box(hammer,INK,-5,-9,10,18);
+                box(hammer,0x596378,-3,-7,6,14);
+                box(hammer,0xd1e4ed,-3,-7,6,3);
+                box(hammer,BRASS,-4,-2,8,4);
+                hammer.dispose();
+                if (swing > .65) {
+                    for (int i = -1; i<=1; i++)
+                        line(g,GOLD,1.8,u+i*5,v-5,u+i*10,v-8-swing*4);
+                }
+            }
+            else if(tagr || t==Worker)
             {
                 double d=fx<0 ? -1:1;
                 poly(g,INK,u-d*4,v-3,u+d*7,v-7,u+d*8,v+6,u-d*4,v+3);

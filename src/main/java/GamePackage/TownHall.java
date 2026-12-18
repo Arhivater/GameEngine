@@ -9,10 +9,51 @@ import static GamePackage.PixelArt.*;
 /** The bell hangs on the same corner of the longhouse at every fortification level. */
 final class TownHall {
     private static final int TILE_BLUE = 0x305488, PLASTER = 0xdfae77;
-    private static final int[] TOWER_X = {-59, -64, 59, 64};
+
+    static int focus(GameEntity e) {
+        return (int)Math.round((e.width() == GamePrototype.Keep.width ? 125 : 98)/Game.PITCH);
+    }
+
+    static void courtyard(Graphics2D g, int half, int turn, int tick, int damage) {
+        tick = idleFrame(tick)*3;
+        var ground = (Graphics2D)g.create();
+        ground.scale(1,Game.PITCH);
+        ground.rotate((turn-1)*Math.PI/2);
+        int edge = half-5;
+        box(ground,INK,-edge,-edge,2*edge,2*edge);
+        blocks(ground,-edge+3,-edge+3,2*edge-6,2*edge-6,19,0x776659);
+        for (int side=0; side<4; side++) {
+            for (int x=-150; x<=150; x+=20) {
+                if (side == 0 && Math.abs(x)<44) continue;
+                box(ground,0x4c3940,x-9,edge-12,19,10);
+                box(ground,0xc79966,x-9,edge-12,18,3);
+            }
+            if (side == 0) {
+                for (int i=0; i<5; i++) {
+                    int w = 36+i*3;
+                    box(ground,INK,-w,edge-41+i*9,2*w,10);
+                    box(ground,0xb28964,-w+1,edge-41+i*9,2*w-2,7);
+                    box(ground,0xffcf84,-w+1,edge-41+i*9,2*w-2,2);
+                }
+            }
+            ground.rotate(Math.PI/2);
+        }
+        ground.dispose();
+        for (int s : new int[]{-1,1}) {
+            for (int t : new int[]{-1,1}) {
+                int x=s*(edge-17);
+                int y=(int)(t*(edge-17)*Game.PITCH);
+                oval(g,0x6815101a,x+4,y,20,7);
+                blocks(g,x-11,y-22,22,22,8,0x9d8166);
+                box(g,INK,x-14,y-26,28,6);
+                box(g,BRASS,x-13,y-25,26,2);
+                if (damage<3) torch(g,x,y-24,tick,1);
+            }
+        }
+    }
 
     static int ringing(GameEntity hall) {
-        if (hall.musterReady == 0) return -1;
+        if (!hall.alive() || hall.musterReady == 0) return -1;
         int age = hall.location.world.m.tick - (hall.musterReady - Mobilization.COOLDOWN);
         return age >= 0 && age < 4*Mission.SECOND ? age : -1;
     }
@@ -21,34 +62,135 @@ final class TownHall {
         return age < 0 ? -1 : (age % Mission.SECOND)*Animation.POSES/Mission.SECOND;
     }
 
-    private static void bell(Graphics2D g, int x, int y, int age) {
+    // The axle runs along local v. Revolve the brass profile around the
+    // tilted axis, then project each ring through the same view as its tower.
+    private record BellPoint(double x, double y, double depth) {}
+    private record Facet(double depth, int color, double[] vertices) {}
+
+    private static BellPoint point(Projection p, double tilt, double u, double v, double down) {
+        double x = u*Math.cos(tilt)-down*Math.sin(tilt);
+        double h = u*Math.sin(tilt)+down*Math.cos(tilt);
+        double depth = p.cos*v-p.sin*x;
+        return new BellPoint(p.cos*x+p.sin*v,h+.38*depth,depth-.38*h);
+    }
+
+    private static void tongue(Graphics2D g, BellPoint tip) {
+        line(g,INK,4,0,1,tip.x,tip.y);
+        line(g,BRASS,1.5,0,1,tip.x,tip.y);
+        oval(g,INK,tip.x,tip.y,4,4);
+        oval(g,0xffcb64,tip.x,tip.y,2.7,2.7);
+    }
+
+    private static void casting(Graphics2D g, Projection p, double tilt, double clapper) {
+        int sides = 16;
+        int[] heights = {1,4,6,14,18,20};
+        int[] radii = {3,6,6,8,12,12};
+        int[] colors = {0xd8872b,0xffcc53,0xb96c20,0xd3872c,0xffcc63};
+        var facets = new java.util.ArrayList<Facet>(sides*5);
+        var ring = new BellPoint[sides];
+        for (int level=0; level<heights.length; level++) {
+            var next = new BellPoint[sides];
+            for (int i=0; i<sides; i++) {
+                double a = i*2*Math.PI/sides;
+                next[i] = point(p,tilt,radii[level]*Math.cos(a),radii[level]*Math.sin(a),heights[level]);
+            }
+            if (level>0) {
+                for (int i=0; i<sides; i++) {
+                    int j = (i+1)%sides;
+                    var a = ring[i];
+                    var b = ring[j];
+                    var c = next[j];
+                    var d = next[i];
+                    double angle = (i+.5)*2*Math.PI/sides;
+                    double diffuse = .78*Math.sin(angle)-.55*Math.cos(angle+tilt);
+                    int tint = shade(colors[level-1],(int)(52*diffuse)+(i==5 ? 43 : 0));
+                    facets.add(new Facet((a.depth+b.depth+c.depth+d.depth)*.25,tint,
+                            new double[]{a.x,a.y,b.x,b.y,c.x,c.y,d.x,d.y}));
+                }
+            }
+            ring = next;
+        }
+        var tip = point(p,clapper,0,0,25);
+        tongue(g,tip);
+        facets.sort(java.util.Comparator.comparingDouble(Facet::depth));
+        for (var face : facets) poly(g,face.color,face.vertices);
+        var rim = point(p,tilt,0,0,20);
+        if (rim.depth>0) {
+            double[] mouth = new double[sides*2];
+            for (int i=0; i<sides; i++) {
+                mouth[i*2] = .84*ring[i].x+.16*rim.x;
+                mouth[i*2+1] = .84*ring[i].y+.16*rim.y;
+            }
+            poly(g,0x522728,mouth);
+            line(g,INK,3,rim.x,rim.y,tip.x,tip.y);
+            oval(g,GOLD,tip.x,tip.y,3,3);
+        }
+    }
+
+    private static void bell(Graphics2D g, Projection p, int x, int y, int age) {
         var bell = (Graphics2D)g.create();
-        bell.translate(x, y);
+        bell.translate(x,y);
         int frame = bellFrame(age);
         double a = frame*2*Math.PI/Animation.POSES;
-        double decay = age < 0 ? 0 : Math.min(1,(4*Mission.SECOND-age)/(double)Mission.SECOND);
-        double pulse = Math.sin(a)*decay;
-        double clapper = Math.sin(a-.84)*decay;
-        bell.rotate(.67*pulse);
-        line(bell,INK,4,0,9,-7*clapper,23);
-        oval(bell,0xffd469,-7*clapper,23,3,3);
-        poly(bell,INK,-5,0,5,0,10,14,14,20,-14,20,-10,14);
-        poly(bell,0xbb6a24,-4,1,4,1,8,15,12,18,-12,18,-8,15);
-        poly(bell,0xffd867,-3,2,1,2,-1,15,-7,15);
-        line(bell,0xffed9b,2,-10,17,10,17);
+        double decay = age<0 ? 0 : Math.min(1,(4*Mission.SECOND-age)/(double)Mission.SECOND);
+        var left = point(p,0,0,-17,0);
+        var right = point(p,0,0,17,0);
+        line(bell,INK,6,left.x,left.y,right.x,right.y);
+        line(bell,EDGE,3,left.x,left.y,right.x,right.y);
+        casting(bell,p,.66*Math.sin(a)*decay,.72*Math.sin(a-.69)*decay);
+        var pin = right.depth>left.depth ? right : left;
+        oval(bell,INK,pin.x,pin.y,3.8,3.8);
+        oval(bell,BRASS,pin.x,pin.y,2.3,2.3);
         bell.dispose();
         if (age < Mission.SECOND/4 || age >= 4*Mission.SECOND-Mission.SECOND/4) return;
         int t = Math.floorMod(frame-Animation.POSES/4,Animation.POSES/2);
-        int r = 22+4*t;
-        light(g, ((100-9*t)<<24)|0xffb33e, x, y+15, r+12);
-        g.setColor(color(((234-23*t)<<24)|0xffde80));
-        g.setStroke(new BasicStroke(3));
-        for (int start : new int[]{-34,146}) g.drawArc(x-r,y+14-r,r*2,r*2,start,68);
+        double r = 18+3*t;
+        int c = ((211-25*t)<<24)|0xffde80;
+        for (int side : new int[]{-1,1}) {
+            double u = side*r*p.cos;
+            double v = -side*r*p.sin*.38;
+            double length = Math.hypot(u,v);
+            double dx = u/length, dy = v/length;
+            double at = x+dx*r, height = y+14+dy*r*.72;
+            var arc = new java.awt.geom.QuadCurve2D.Double(at-6*dx-10*dy,height-6*dy+10*dx,
+                    at+3*dx,height+3*dy,at-6*dx+10*dy,height-6*dy-10*dx);
+            g.setColor(color(c));
+            g.setStroke(new BasicStroke(2,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
+            g.draw(arc);
+        }
     }
 
-    private static void belfry(Graphics2D g, int x, int foot, int age, int tick, int level) {
+    private static void brokenRoof(Graphics2D g, int x, int y) {
+        box(g,INK,x-28,y,56,10);
+        box(g,BEAM,x-26,y+1,52,6);
+        box(g,EDGE,x-26,y+1,52,2);
+        for (int s : new int[]{-1,1}) {
+            int tip = y-(s<0 ? 17 : 9);
+            line(g,INK,8,x+22*s,y,x+13*s,tip);
+            line(g,0x965132,5,x+22*s,y,x+13*s,tip);
+            line(g,0xe2af69,3,x+13*s,tip,x+10*s,tip-3);
+            box(g,BRASS,x+21*s-1,y+3,3,3);
+        }
+        line(g,INK,4,x,y+6,x,y+12);
+    }
+
+    private static void truss(Graphics2D g, Projection p, int x, int top, int span) {
+        // Only timber occupies the opening. The roof and the landscape show through.
+        int rail = p.x(0,span-4);
+        for (int s : new int[]{-1,1}) {
+            int rear = x+s*(span-4)+(int)Math.round(4*p.sin);
+            line(g,0x36212a,4,rear,top+2,rear,top+35);
+            line(g,BEAM,4,rear,top+26,rear-s*9,top+35);
+            line(g,EDGE,2,x+rail*s,top+2,x+rail*s,top+9+s*p.cos*6);
+        }
+        line(g,INK,5,x-span-2,top,x+span+2,top);
+        line(g,0x76402c,2,x-span,top+2,x+span,top+2);
+        line(g,0x67241621,3,x-span,top+5,x+span,top+5);
+    }
+
+    private static void belfry(Graphics2D g, Projection p, int x, int foot, int age, int tick, int level, int damage) {
         int y = -132;
-        Depth.flank(g,x+21,y,foot,14,16,30,21,TILE_BLUE);
+        flank(g,p,x,y,foot,21);
         if (level == 1) {
             box(g,BEAM,x-21,y,42,foot-y);
             for (int i=y; i<foot-6; i+=7) box(g,shade(0x995031,i%11),x-20,i,40,5);
@@ -62,10 +204,9 @@ final class TownHall {
         box(g,0x641d182c,x+7,y,14,foot-y);
         for (int i = y+20; i < foot-12; i+=32) {
             box(g,INK,x-7,i,8,18);
-            box(g,0xffb540,x-5,i+3,4,12);
+            if (damage < 2 || i > y+55) box(g,0xffb540,x-5,i+3,4,12);
         }
-        box(g,INK,x-27,y-39,54,39);
-        box(g,0x593337,x-17,y-35,34,32);
+        truss(g,p,x,y-40,22);
         for (int s : new int[]{-1,1}) {
             int u = x+s*22;
             line(g,BEAM,7,u,y-40,u,y+1);
@@ -75,18 +216,22 @@ final class TownHall {
         }
         box(g,INK,x-33,y-2,66,9);
         box(g,EDGE,x-32,y-1,64,3);
-        roof(g,x,y-43,62,47,level == 1 ? 0x844734 : 0x284675);
         if (level >= 2) banner(g,x,y+9,53,tick);
-        if (level == 3) {
-            for (int s : new int[]{-1,1}) {
-                line(g,GOLD,3,x+s*30,y-43,x+s*6,y-90);
-                diamond(g,GOLD,x+s*30,y-46,4);
+        if (damage == 3) brokenRoof(g,x,y-43);
+        else {
+            roof(g,x,y-43,62,47,level == 1 ? 0x844734 : 0x284675);
+            if (level == 3) {
+                for (int s : new int[]{-1,1}) {
+                    line(g,GOLD,3,x+s*30,y-43,x+s*6,y-90);
+                    diamond(g,GOLD,x+s*30,y-46,4);
+                }
             }
+            line(g,GOLD,3,x,y-65,x,y-112);
+            pennant(g,x,y-111,tick);
+            diamond(g,0xffda73,x,y-116,5);
         }
-        line(g,GOLD,3,x,y-65,x,y-112);
-        Landscape.flag(g,x,y-111,0x2362a6,tick);
-        diamond(g,0xffda73,x,y-116,5);
-        bell(g,x,y-32,age);
+        BuildingDamage.hearth(g,x-4,y+35,idleFrame(tick)+7,damage,.72);
+        bell(g,p,x,y-32,age);
     }
 
     private static void wing(Graphics2D g, int x, int foot, int tick) {
@@ -101,7 +246,7 @@ final class TownHall {
         blocks(g,x-11,y-76,22,57,9,0x8e5147);
         box(g,INK,x-14,y-78,28,8);
         for (int i=0; i<4; i++) {
-            double u = Math.floorMod(tick+17*i,68)/68.;
+            double u = Math.floorMod(idleFrame(tick)+i*4,Animation.POSES)/(double)Animation.POSES;
             oval(g, ((int)(75-63*u)<<24)|0xd7bd9e, x+u*u*22, y-82-u*43, 4+u*7, 5+u*5);
         }
         roof(g,x,y,69,43,0x864532);
@@ -151,8 +296,34 @@ final class TownHall {
         for (int j=0;j<4;j++) box(g,shade(0xb78d63,-j*11),x-24-j*2,y+j*4,48+j*4,3);
     }
 
+    static int idleFrame(int tick) {
+        return Math.floorMod(tick/3, Animation.POSES);
+    }
+
+    private static double wind(int tick) {
+        return 2*Math.PI*idleFrame(tick)/Animation.POSES;
+    }
+
+    private static void pennant(Graphics2D g, int x, int y, int tick) {
+        line(g,BEAM,4,x,y-5,x,y+35);
+        line(g,GOLD,2,x,y-4,x,y+35);
+        diamond(g,GOLD,x,y-5,4);
+        double t = wind(tick);
+        for (int i=0; i<36; i++) {
+            double k = i/35.;
+            double fold = t-6*k;
+            double v = y + k*(5*Math.sin(fold)+2);
+            int notch = Math.max(0,i-26);
+            int c = shade(AZURE,(int)(32*Math.cos(fold)));
+            line(g,c,1.5,x+i,v,x+i,v+10-notch);
+            line(g,c,1.5,x+i,v+10+notch,x+i,v+20);
+            line(g,0x689ccd,1,x+i,v,x+i,v+1);
+        }
+        diamond(g,GOLD,x+12,y+11+1.6*Math.sin(t-2),5);
+    }
+
     private static void banner(Graphics2D g, int x, int y, int length, int tick) {
-        double wave = Math.sin(tick*.12+x)*2.5;
+        double wave = Math.sin(wind(tick)+x)*2.5;
         line(g,GOLD,3,x-12,y,x+12,y);
         poly(g,INK,x-11,y+2,x+11,y+2,x+9+wave,y+length-6,x+wave,y+length,x-10+wave,y+length-6);
         poly(g,0x18477f,x-9,y+2,x+9,y+2,x+7+wave,y+length-8,x+wave,y+length-3,x-8+wave,y+length-8);
@@ -161,12 +332,12 @@ final class TownHall {
         line(g,GOLD,2,x,y+10,x+wave*.6,y+length-11);
     }
 
-    private static void gallery(Graphics2D g, int x, int tick, double built, boolean fortress) {
+    private static void gallery(Graphics2D g, Projection p, int x, int tick, double built, boolean fortress, int damage) {
         var wing = (Graphics2D)g.create();
         int top = fortress ? -109 : -65;
         int height = (int)((78-top+79)*built);
         wing.clipRect(x-48,78-height,96,height);
-        Depth.flank(wing,x+25,top,70,12,16,30,25,TILE_BLUE);
+        flank(wing,p,x,top,70,25);
         blocks(wing,x-25,top,50,70-top,11,0xac9881);
         box(wing,0x681b1630,x+9,top,16,70-top);
         for (int s : new int[]{-1,1}) {
@@ -183,7 +354,10 @@ final class TownHall {
         }
         box(wing,INK,x-30,top-5,60,15);
         for (int i=-2; i<=2; i++) blocks(wing,x+i*12-5,top-11,10,19,9,0xc3ac8e);
-        if (fortress) {
+        if (damage == 3) {
+            line(wing,BEAM,6,x-20,top-12,x-9,top-22);
+            line(wing,EDGE,3,x-22,top-12,x-10,top-24);
+        } else if (fortress) {
             roof(wing,x,top-14,67,48,0x264778);
             for (int s : new int[]{-1,1})
                 line(wing,GOLD,2,x+s*32,top-14,x+s*6,top-62);
@@ -225,79 +399,6 @@ final class TownHall {
         gate.dispose();
     }
 
-    private static void homestead(Graphics2D g, int angle, int age, int tick, int phase) {
-        int side = Integer.signum(TOWER_X[angle]);
-        int x = side*34;
-        blocks(g,-85,8,170,36,9,0x716056);
-        for (int s : new int[]{-1, 1}) {
-            int u = s*74;
-            oval(g,0x30292b,u,16,19,11);
-            for (int i=0; i<5; i++) {
-                int v = u+(i%3-1)*8;
-                int h = 2-i*5;
-                oval(g,0x24352b,v,h,10,13);
-                oval(g,0x49623c,v-2,h-4,9,8);
-                oval(g,0x7d893e,v-4,h-7,5,3);
-            }
-            if (s*side > 0) {
-                box(g,BEAM,u-10,15,20,18);
-                box(g,EDGE,u-9,16,18,3);
-                line(g,0xbd8049,3,u-8,29,u+7,17);
-            }
-        }
-        box(g,INK,x-22,-121,44,47);
-        for (int s : new int[]{-1,1}) {
-            line(g,BEAM,7,x+s*20,-120,x+s*20,-79);
-            line(g,EDGE,2,x+s*20-2,-120,x+s*20-2,-79);
-        }
-        roof(g,x,-123,59,25,0x854032);
-        Landscape.flag(g,x,-161,AZURE,tick);
-        int door = switch (angle) { case 0 -> 49; case 2 -> -49; default -> 0; };
-        int bottom = angle == 1 ? 44 : 33;
-        Depth.flank(g,56,-23,bottom,19,24,44,56,0x8c4433);
-        box(g,BEAM,-59,-29,115,bottom+29);
-        for (int j=-23; j<bottom-5; j+=7) box(g,shade(0xb86737,j%19),-56,j,111,5);
-        for (int s : new int[]{-1,1}) {
-            line(g,INK,7,s*53,-22,s*53,bottom);
-            line(g,EDGE,3,s*53,-22,s*53,bottom);
-            box(g,BEAM,s*34-12,-12,24,31);
-            for (int k : new int[]{-1,1}) box(g,GOLD,s*34+k*4-3,-7,6,16);
-            box(g,EDGE,s*34-13,12,26,4);
-        }
-        for (int s : new int[]{-1,1})
-            line(g,BEAM,6,x+s*18,-85,x+s*18,-45);
-        roof(g,0,-29,143,50,0x96462d);
-        box(g,BEAM,x-26,-85,52,5);
-        int u = -side*40;
-        blocks(g,u-10,-93,20,36,9,0x8e5147);
-        box(g,INK,u-13,-97,26,7);
-        for (int i=0; i<4; i++) {
-            double k = Math.floorMod(tick+17*i,68)/68.;
-            oval(g, ((int)(75-63*k)<<24)|0xd7bd9e,u+k*k*23,-99-k*38,4+k*6,5+k*5);
-        }
-        if (angle != 3) {
-            box(g,INK,door-17,bottom-39,34,40);
-            for (int j=-2; j<=2; j++)
-                if (phase < 0 || Math.abs(j) > 1) box(g,0x844431,door+j*6-2,bottom-37,5,37);
-            roof(g,door,bottom-45,61,23,0x693331);
-            diamond(g,GOLD,door,bottom-44,9);
-            diamond(g,AZURE,door,bottom-44,6);
-            torch(g,door-20,bottom-5,tick,.68);
-            for (int i=0;i<5;i++) box(g,shade(0xac7753,-7*i),door-20-i,bottom+i*5,40+i*2,4);
-        } else banner(g,0,-18,45,tick);
-        for (int s : new int[]{-1,1}) {
-            if (s*door > 0) continue;
-            for (int i=0; i<6; i++) {
-                int a = s*(38+i*8), b = 56+(i%3)*2;
-                poly(g,INK,a-5,78,a-5,b,a,b-7,a+5,b,a+5,78);
-                box(g,0x9d5736,a-3,b,6,18);
-                line(g,EDGE,2,a-2,b,a-2,73);
-            }
-            line(g,BEAM,5,s*32,68,s*83,68);
-        }
-        bell(g,x,-114,age);
-    }
-
     private static void bastion(Graphics2D g, int x, int foot, int tick, double built) {
         var tower = (Graphics2D)g.create();
         int high = foot-137;
@@ -331,7 +432,7 @@ final class TownHall {
         }
         box(tower,INK,x-16,high+58,32,5);
         int y = high+61;
-        int drift = (int)(3*Math.sin(tick*.12+x));
+        int drift = (int)(3*Math.sin(wind(tick)+x));
         poly(tower,GOLD,x-13,y,x+13,y,x+13+drift,y+49,x+drift,y+62,x-13+drift,y+49);
         poly(tower,0x8c2635,x-11,y,x+11,y,x+11+drift,y+47,x+drift,y+57,x-11+drift,y+47);
         line(tower,0xde6040,3,x-8,y+3,x-8+drift,y+44);
@@ -341,82 +442,538 @@ final class TownHall {
         tower.dispose();
     }
 
-    static void draw(Graphics2D g, GameEntity e, int angle, int phase, int tick) {
-        blocks(g,-85,41,170,41,8,0x6a5654);
-        for (int s : new int[]{-1,1}) {
-            line(g,BEAM,5,s*84,52,s*84,79);
-            box(g,EDGE,s*84-3,72,6,6);
+    // Local u runs across the front, v points out through the main gate.
+    private record Projection(double cos, double sin) {
+        static Projection at(int heading) {
+            double a = Math.PI/2 - Math.floorMod(heading, Animation.DIRECTIONS)*2*Math.PI/Animation.DIRECTIONS;
+            return new Projection(Math.cos(a), Math.sin(a));
         }
-        int x = TOWER_X[angle];
-        int side = Integer.signum(x);
-        boolean near = angle == 0 || angle == 3;
-        var tech = e.location.world.m.technology;
-        int tier = tech.tier(e.owner);
-        var study = tech.studying(e);
-        double progress = tech.upgrading(e) ? 1-tech.remaining(e.owner,study)/(double)study.duration : 0;
-        double gallery = tier >= 2 ? 1 : Math.clamp((progress-.12)*1.6,0,1);
-        double fort = tier == 3 ? 1 : tier == 2 ? progress : 0;
-        int level = tier + (progress >= .65 ? 1 : 0);
-        int age = ringing(e);
-        if (tier == 1 && progress < .24) {
-            homestead(g,angle,age,tick,phase);
-            if (progress > .025) {
-                int height = (int)((progress-.025)*680);
-                blocks(g,x-21,(near ? 71 : 13)-height,42,height,11,0x907361);
+
+        int x(int u, int v) {
+            return (int)Math.round(cos*u + sin*v);
+        }
+
+        int depth(int u, int v) {
+            return (int)Math.round(cos*v - sin*u);
+        }
+
+        Projection next() {
+            return new Projection(-sin, cos);
+        }
+
+        Graphics2D face(Graphics2D g, int distance) {
+            var f = (Graphics2D)g.create();
+            f.translate(distance*sin, distance*cos*.46);
+            f.transform(new java.awt.geom.AffineTransform(cos, -.46*sin, 0, 1, 0, 0));
+            return f;
+        }
+    }
+
+    private static void foundation(Graphics2D g, Projection p, boolean plinth) {
+        int lift = plinth ? 23 : 10;
+        oval(g,0x85121120,9,47,114,48);
+        var floor = (Graphics2D)g.create();
+        floor.translate(0,39);
+        floor.transform(new java.awt.geom.AffineTransform(p.cos,-.46*p.sin,p.sin,.46*p.cos,0,0));
+        blocks(floor,-87,-87,174,174,13,0x76625a);
+        floor.dispose();
+        for (int i=0; i<4; i++, p=p.next()) {
+            if (p.cos < .001) continue;
+            var edge = p.face(g,87);
+            blocks(edge,-87,38,174,lift,9,0x756052);
+            edge.dispose();
+        }
+    }
+
+    private static void roofSlope(Graphics2D g, Projection side, int span, int length, int top, int height, int color) {
+        // The ridge and eaves project separately. Roof tiles follow the pitch.
+        double drop = height + span*side.cos*.46;
+        if (side.cos*height + span*.46 <= 0) return;
+        var roof = (Graphics2D)g.create();
+        roof.translate(0,top-height);
+        roof.transform(new java.awt.geom.AffineTransform(side.cos,-side.sin*.46,
+                side.sin*span/height,drop/height,0,0));
+        box(roof,INK,-length-3,-3,2*length+6,height+9);
+        for (int y=0; y<height; y+=7) {
+            int row = Math.min(7,height-y);
+            int c = shade(color,(int)(side.sin*19)-y%4*3);
+            box(roof,c,-length,y,2*length,row);
+            for (int x=-length+3+y%9; x<length-2; x+=12)
+                box(roof,shade(c,-29),x,y,2,row);
+            line(roof,shade(c,32),1.5,-length,y,length,y);
+        }
+        box(roof,EDGE,-length,height,2*length,3);
+        roof.dispose();
+    }
+
+    private static void wall(Graphics2D g, int face, int half, int top, int level, int tick, int damage) {
+        int base = 41;
+        boolean timber = level == 1;
+        if (timber) {
+            box(g,BEAM,-half,top,2*half,base-top);
+            for (int y=top; y<base-4; y+=7)
+                box(g,shade(0xb86737,y%19),-half,y,2*half,5);
+        } else {
+            blocks(g,-half,top,half*2,base-top,12,level == 3 ? 0xb5a290:0x967965);
+            if (level == 2) box(g,PLASTER,-half,top,2*half,53);
+        }
+        for (int s : new int[]{-1,1}) {
+            int u = (half-3)*s;
+            line(g,BEAM,7,u,top,u,base);
+            line(g,EDGE,2,u-2,top,u-2,base);
+        }
+        box(g,0x61201626,-half,top,2*half,8);
+        for (int u=-half+8; u<half-6; u+=14) {
+            box(g,BEAM,u,top,5,6);
+            box(g,BRASS,u,top,5,2);
+        }
+        int windows = face == 0 ? 2 : face == 2 ? 3 : 4;
+        for (int i=0; i<windows; i++) {
+            int x = (2*i+1-windows)*(face == 0 ? 35 : 13);
+            int y = top+13;
+            box(g,0x75221924,x-10,y-2,21,30);
+            box(g,INK,x-8,y,16,24);
+            if (damage > i) {
+                poly(g,0x7796a2,x-6,y+3,x+6,y+3,x+5,y+7,x+2,y+5,x-3,y+11,x-4,y+6);
+                poly(g,0xffc674,x-6,y+20,x-6,y+14,x-2,y+19,x+1,y+17,x+5,y+20);
+                line(g,BEAM,2,x+6,y+10,x+3,y+12);
+            } else {
+                box(g,0xffb748,x-6,y+3,12,17);
+                box(g,0xffdb82,x-6,y+3,12,5);
+                light(g,0x51ffad36,x,y+13,13+(int)Math.round(Math.sin(wind(tick)+i)));
+                line(g,BEAM,2,x,y,x,y+21);
+                line(g,BEAM,2,x-7,y+10,x+7,y+10);
             }
-            Kingdom.battlements(g,e,-22,69,angle);
+            box(g,EDGE,x-10,y+23,20,3);
+            if (i == 1) BuildingDamage.hearth(g,x,y+19,idleFrame(tick)+face*3,damage,.66);
+            if (level == 2 && face%2 == 1) {
+                line(g,BEAM,5,x-12,y+27,x-12,base);
+                line(g,BEAM,4,x-12,y+28,x+12,base);
+            }
+        }
+        if (face%2 == 0) {
+            if (face == 0 && !timber) gable(g,0,top);
+            else {
+                int peak = top-(timber ? 44 : 64);
+                poly(g,BEAM,-half,top,0,peak,half,top);
+                poly(g,timber ? 0xaf5b32 : PLASTER,-half+8,top,0,peak+8,half-8,top);
+                for (int s : new int[]{-1,1})
+                    line(g,EDGE,3,0,peak,half*s,top);
+                line(g,BEAM,5,0,peak,0,top);
+                if (face == 0) {
+                    diamond(g,INK,0,top-16,13);
+                    diamond(g,BRASS,0,top-16,10);
+                    diamond(g,AZURE,0,top-16,7);
+                    diamond(g,PAPER,0,top-16,3);
+                }
+                if (face == 2) banner(g,0,top-19,45,tick);
+            }
+        }
+    }
+
+    private static void hall(Graphics2D g, Projection p, int level, int tick, int damage) {
+        int width = level == 1 ? 55 : 61;
+        int length = level == 1 ? 46 : 57;
+        int top = level == 1 ? -24 : -75;
+        int pitch = level == 1 ? 44 : 64;
+        for (int face=0; face<4; face++, p=p.next()) {
+            if (p.cos < .001) continue;
+            var f = p.face(g,face%2 == 0 ? length : width);
+            wall(f,face,face%2 == 0 ? width : length,top,level,tick,damage);
+            f.dispose();
+        }
+        int color = level == 1 ? 0x96462d : TILE_BLUE;
+        roofSlope(g,p.next(),width+5,length+5,top,pitch,color);
+        roofSlope(g,p.next().next().next(),width+5,length+5,top,pitch,color);
+        int x = p.x(0,length+5), y = (int)Math.round(p.depth(0,length+5)*.46);
+        line(g,BRASS,3,-x,top-pitch-y,x,top-pitch+y);
+    }
+
+    private static int breach(int face) {
+        return face == 0 ? 46 : face == 1 ? 18 : -18;
+    }
+
+    private static void perimeter(Graphics2D g, Projection p, int level, int phase, int tick,
+                                  double built, double fort, int damage) {
+        for (int face=0; face<4; face++, p=p.next()) {
+            if (p.cos < .001) continue;
+            var f = p.face(g,71);
+            var intact = f.getClip();
+            int gap = breach(face);
+            if (damage >= 2) {
+                int r = damage == 2 ? 13 : 23;
+                int bottom = damage == 2 ? 12 : 34;
+                var wall = new java.awt.geom.Area(new java.awt.Rectangle(-90,-80,180,140));
+                var hole = new java.awt.Polygon(
+                        new int[]{gap-r,gap+r,gap+r,gap+r-7,gap+r-7,gap-5,gap-5,gap-r+4,gap-r+4,gap-r},
+                        new int[]{-65,-65,-30,-30,bottom,bottom,bottom-9,bottom-9,-18,-18},10);
+                wall.subtract(new java.awt.geom.Area(hole));
+                f.clip(wall);
+            }
+            if (level == 1) {
+                for (int i=-72; i<=72; i+=9) {
+                    if (face == 0 && Math.abs(i)<32) continue;
+                    if (damage >= 2 && Math.abs(i-gap) < 10*damage) {
+                        if (i%2 == 0) line(f,BEAM,6,i,41,i+6,33);
+                        continue;
+                    }
+                    poly(f,INK,i-5,42,i-5,21,i,15,i+5,21,i+5,42);
+                    box(f,0x9d5736,i-3,21,6,19);
+                    box(f,EDGE,i-2,22,2,13);
+                }
+            }
+            if (built > 0) {
+                for (int sign : new int[]{-1,1}) {
+                    int h = (int)(built*70);
+                    blocks(f,sign*65-7,41-h,14,h,11,0x806758);
+                    box(f,EDGE,sign*65-7,41-h,14,3);
+                }
+                int width = (int)(144*built);
+                blocks(f,-72,-43,width,20,10,0xa18b77);
+                for (int i=-72; i<-72+width-9; i+=18) {
+                    blocks(f,i,-55,11,14,7,0xb7a58d);
+                    box(f,0xffd58f,i,-55,11,2);
+                    box(f,INK,i+3,-39,5,10);
+                }
+            }
+            if (fort > .06) {
+                int h = Math.clamp((int)((fort-.06)*163),0,81);
+                blocks(f,-72,41-h,144,h,12,0xa28e80);
+                if (h>54) {
+                    for (int i=-48; i<=48; i+=24) {
+                        box(f,INK,i-3,-22,6,18);
+                        box(f,BRASS,i-1,-18,2,12);
+                    }
+                }
+            }
+            f.setClip(intact);
+            if (damage > 0) BuildingDamage.rubble(f,gap,46,damage,.95);
+            if (damage >= 2) {
+                for (int i=-2; i<=2; i++)
+                    blocks(f,gap+9*i,33+Math.abs(i)*2,10,7,6,level == 1 ? BEAM : 0x947f6d);
+                line(f,INK,6,gap-8,39,gap+13,29);
+                line(f,EDGE,3,gap-8,38,gap+13,28);
+                BuildingDamage.hearth(f,gap,31,idleFrame(tick)+face*5+4,damage,.85);
+            }
+            if (face == 0) {
+                int open = phase<0 ? 1 : phase==1 || phase==2 ? 13 : 6;
+                if (level == 1) {
+                    f.translate(0,12);
+                    f.scale(.76,.7);
+                }
+                entrance(f,0,40,open,tick);
+                if (fort>.25) gatehouse(f,0,40,open,tick,Math.min(1,(fort-.25)*1.6));
+            } else if (face == 2 && level == 2) {
+                roof(f,0,4,73,25,0x784032);
+                for (int i=-1; i<=1; i++) blocks(f,i*18-8,25,16,15,8,0x89523a);
+            }
+            f.dispose();
+        }
+    }
+
+    private static void cottage(Graphics2D g, Projection p, int age, int tick, int damage) {
+        int u = p.x(36,-23);
+        int y = (int)(p.depth(36,-23)*.46)-89;
+        blocks(g,u-10,y,20,45,9,0x8e5147);
+        box(g,INK,u-13,y-4,26,7);
+        for (int i=0; i<4; i++) {
+            double k = Math.floorMod(idleFrame(tick)+i*4,Animation.POSES)/(double)Animation.POSES;
+            oval(g, ((int)(75-63*k)<<24)|0xd7bd9e,u+k*k*23,y-6-k*38,4+k*6,5+k*5);
+        }
+        int x = p.x(-18,-29);
+        int foot = (int)(p.depth(-18,-29)*.46)-68;
+        truss(g,p,x,foot-45,20);
+        line(g,BEAM,5,x-22,foot-5,x+22,foot-5);
+        for (int s : new int[]{-1,1}) {
+            line(g,BEAM,7,x+s*20,foot-44,x+s*20,foot+10);
+            line(g,EDGE,2,x+s*20-2,foot-45,x+s*20-2,foot+10);
+        }
+        if (damage == 3) brokenRoof(g,x,foot-48);
+        else {
+            roof(g,x,foot-48,59,25,0x854032);
+            pennant(g,x,foot-86,tick);
+        }
+        bell(g,p,x,foot-39,age);
+    }
+
+    // Local heights stay upright. Camera depth controls the order of the
+    // wings, their contact shadows and the visible side of each tower.
+    private record Layer(int x, int depth, int delay, java.util.function.Consumer<Graphics2D> paint) {
+        void draw(Graphics2D g, int ruin) {
+            if (ruin <= delay) {
+                paint.accept(g);
+                return;
+            }
+            // Each part drops to its own footing. Keep the floor and debris stationary.
+            double t = Math.min(1,(ruin-delay)/9.);
+            int base = 41+(int)(depth*.46);
+            if (t < 1) {
+                var part = (Graphics2D)g.create();
+                part.clipRect(-170,-290,340,290+base+(x == 0 ? 37 : 5));
+                part.translate(x,base+360*t*t);
+                part.rotate((x < 0 ? -1 : 1)*t*.26);
+                part.translate(-x,-base);
+                paint.accept(part);
+                part.dispose();
+            }
+            if (t>.38) {
+                double size = Math.min(1,(t-.38)*2);
+                BuildingDamage.rubble(g,x,base,3,size*(x == 0 ? 1.65 : .94));
+                double fade = (Animation.POSES-1-ruin)/7.;
+                if (fade>0) BuildingDamage.hearth(g,x-4,base-12,ruin+delay,3,Math.min(1,fade)*size);
+            }
+        }
+    }
+
+    private static void flank(Graphics2D g, Projection p, int x, int top, int base, int half) {
+        double angle = 4*Math.atan2(p.sin,p.cos);
+        int run = (int)Math.round(15*Math.sin(angle));
+        if (run == 0) return;
+        var side = (Graphics2D)g.create();
+        side.translate(x,0);
+        if (run < 0) side.scale(-1,1);
+        run = Math.abs(run);
+        side.translate(half-1,0);
+        side.shear(0,-.55);
+        blocks(side,0,top,run,base-top,10,0x684d46);
+        box(side,0x75251b32,0,top,run,base-top);
+        box(side,BRASS,0,top,run,2);
+        side.dispose();
+    }
+
+    private static void shed(Graphics2D g, int x, int y, int damage, int tick) {
+        oval(g,0x70241d28,x+5,y,28,8);
+        for (int i=-1; i<=1; i++) {
+            int u=x+i*13;
+            box(g,INK,u-7,y-17,14,17);
+            box(g,0x975032,u-6,y-16,12,14);
+            line(g,EDGE,2,u-5,y-14,u+4,y-4);
+            box(g,0x4c3430,u-6,y-5,12,3);
+        }
+        if (damage<3) {
+            for (int i : new int[]{-1,1}) {
+                box(g,BEAM,x+i*18-2,y-36,4,36);
+                box(g,BRASS,x+i*18-2,y-26,4,3);
+            }
+            roof(g,x,y-33,45,19,0x743c30);
+            for (int i=-2; i<=2; i++) {
+                int u=x+9*i;
+                double hem=y-18+1.6*Math.sin(wind(tick)+i*.8);
+                poly(g,i%2==0 ? 0x375c84 : 0xe7bd79,u-5,y-29,u+5,y-29,u+4,hem,u,hem+3,u-5,hem);
+            }
+        } else BuildingDamage.rubble(g,x,y,2,.75);
+    }
+
+    private static void core(Graphics2D g, Projection p, int level, int tick, int phase,
+                             int damage, int age, double built, double fort, int bx, int bd) {
+        hall(g,p,level,tick,damage);
+        if (level == 1) cottage(g,p,age,tick,damage);
+        perimeter(g,p,level,phase,tick,built,fort,damage);
+        if (fort > 0) {
+            int center = p.x(0,8);
+            int bellY = (int)(bd*.24)-150;
+            if (age >= 0 && bd < 0 && Math.abs(bx-center)<58) {
+                // Only the foreground tower fades. The bell remains at its world anchor.
+                var hole = new java.awt.geom.Ellipse2D.Double(bx-25,bellY-25,50,50);
+                var outside = new java.awt.geom.Area(new java.awt.Rectangle(-90,-262,180,270));
+                outside.subtract(new java.awt.geom.Area(hole));
+                var solid = (Graphics2D)g.create();
+                solid.clip(outside);
+                Kingdom.donjon(solid,-30,center,fort,damage,idleFrame(tick));
+                solid.dispose();
+                var glass = (Graphics2D)g.create();
+                glass.clip(hole);
+                glass.setComposite(java.awt.AlphaComposite.SrcOver.derive(.12f));
+                Kingdom.donjon(glass,-30,center,fort,damage,idleFrame(tick));
+                glass.dispose();
+            } else Kingdom.donjon(g,-30,center,fort,damage,idleFrame(tick));
+        }
+    }
+
+    static int collapseFrame(GameEntity hall) {
+        int left = hall.collapseUntil-hall.location.world.m.tick;
+        if (left<=0 || hall.collapseStage!=Regalia.health(hall)) return -1;
+        return (Mission.SECOND-left)*Animation.POSES/Mission.SECOND;
+    }
+
+    // Fragments travel in the local coordinates of the struck wall. Height
+    // follows a ballistic arc, then a short bounce and a fading dust plume.
+    private static void collapse(Graphics2D g, Projection p, int level, int damage, int frame) {
+        double time = (frame+.5)/Animation.POSES;
+        boolean glass = damage == 1;
+        for (int face=0; face<4; face++, p=p.next()) {
+            if (p.cos < .001) continue;
+            int window = face == 0 ? -35 : face == 2 ? -26 : -39;
+            int start = glass ? window : breach(face);
+            int high = glass ? level == 1 ? -5 : -52 : level == 1 ? 19 : -50;
+            int depth = glass ? level == 1 ? 51 : 60 : 71;
+            for (int i=0; i<5+damage*3; i++) {
+                double t = Math.clamp((time-i%3*.04)*1.45,0,1.3);
+                double arc = Math.min(t,1);
+                int u = start+(int)Math.round(((i*19+face*13)%43-21)*(.36+.78*t));
+                int v = depth+(int)Math.round((80-depth+i%6)*arc);
+                double floor = 43+p.depth(u,v)*.46;
+                double bounce = Math.max(0,1-Math.abs(t-1.15)/.15);
+                double y = floor-(43-high)*(1-arc*arc)-62*arc*(1-arc)-6*bounce;
+                var chip = (Graphics2D)g.create();
+                chip.translate(p.x(u,v),y);
+                chip.rotate(i+(i%2==0 ? 1 : -1)*arc*(4+i%5));
+                int size = glass ? 2 : 3+i%3;
+                int c = glass ? 0x9bd5de : level == 1 ? 0xa6643a : 0x9c8171;
+                poly(chip,INK,-size-1,-size,size,-size-1,size+1,size,-size,size+1);
+                poly(chip,c,-size,-size,size,-size+1,size-1,size,-size+1,size);
+                line(chip,glass ? PAPER : 0xeec191,1.5,-size,-size,size-1,-size+1);
+                chip.dispose();
+            }
+            if (time>.49) {
+                double t = (time-.49)/.51;
+                int alpha = (int)((glass ? 85 : 149)*Math.sin(t*Math.PI));
+                for (int i=-2; i<=2; i++) {
+                    int u = start+(int)(i*(5+12*t));
+                    oval(g,(alpha<<24)|0xba9974,p.x(u,82),42+p.depth(u,82)*.46-t*(29-i*i*3),
+                            5+12*t,4+10*t);
+                }
+            }
+        }
+    }
+
+    static void draw(Graphics2D g, GameEntity e, int heading, int phase, int clock) {
+        paint(g,e,heading,phase,clock,-1);
+    }
+
+    private static void wreckage(Graphics2D g, Projection p, int tier, int frame) {
+        var debris = (Graphics2D)g.create();
+        debris.setComposite(java.awt.AlphaComposite.SrcOver.derive(Math.min(1,(frame-6)/5f)));
+        int beam = tier==1 ? 0x9e5432 : 0x365583;
+        for (int i=0; i<6; i++) {
+            int u = i*22-57, v = i%2==0 ? 31 : -37;
+            int x = p.x(u,v), y = 36+(int)(p.depth(u,v)*.46);
+            int dx = p.x(u+23,v-25)-x;
+            int dy = (int)((p.depth(u+23,v-25)-p.depth(u,v))*.46)-11;
+            line(debris,INK,9,x,y,x+dx,y+dy);
+            line(debris,beam,5,x,y,x+dx,y+dy);
+            line(debris,tier==1 ? EDGE : BRASS,2,x,y-2,x+dx,y+dy-2);
+        }
+        if (tier==1) {
+            for (int i=-3; i<=3; i++) {
+                int x = p.x(i*16,66), y = 40+(int)(p.depth(i*16,66)*.46);
+                int h = 12+(i+3)*11%22;
+                line(debris,INK,11,x,y,x+i*2,y-h);
+                line(debris,BEAM,7,x,y,x+i*2,y-h);
+                line(debris,EDGE,3,x+i*2-3,y-h,x+i*2+3,y-h+3);
+            }
+        } else {
+            for (int side : new int[]{-1,1}) {
+                int x = p.x(side*62,60), y = 40+(int)(p.depth(side*62,60)*.46);
+                int h = tier==3 ? 32+side*7 : 18;
+                if (tier==3) {
+                    oval(debris,INK,x,y,23,10);
+                    blocks(debris,x-22,y-h,44,h,9,0xa18b72);
+                    oval(debris,BRASS,x,y-h,22,9);
+                    oval(debris,INK,x,y-h,16,6);
+                    blocks(debris,x-22,y-h-12,13,12,8,0x897465);
+                    diamond(debris,0x981f26,x,y-h+12,6);
+                } else blocks(debris,x-13,y-h,26,h,10,0xa58b70);
+            }
+        }
+        int x = p.x(-49,-35), y = 26+(int)(p.depth(-49,-35)*.46);
+        poly(debris,INK,x-15,y-4,x-2,y-14,x+12,y-10,x+6,y+9,x-10,y+7);
+        poly(debris,0xbb6a24,x-13,y-4,x-1,y-11,x+10,y-9,x+5,y+7,x-9,y+5);
+        line(debris,GOLD,3,x+9,y-9,x+4,y+7);
+        debris.dispose();
+    }
+
+    static int ruinFrame(Mission m) {
+        return Math.min(Animation.POSES-1,(m.tick-m.keep.destroyedAt)/2);
+    }
+
+    static void site(Graphics2D g, Mission m, int heading, int frame) {
+        if (m.ruins.workTime==0) {
+            destruction(g,m.keep,heading,frame);
             return;
         }
-        int foot = near ? 71 : 13;
-        if (!near) {
-            blocks(g,x-21,foot,42,55,11,0x806054);
-            for (int i = -1; i <= 1; i++) {
-                box(g,BEAM,x+i*13-5,33,10,35);
-                box(g,EDGE,x+i*13-4,33,3,35);
+        int phase = m.ruins.workTime*Animation.POSES/Repair.duration(m);
+        double built = (phase+1.)/Animation.POSES;
+        destruction(g,m.keep,heading,Animation.POSES-1);
+        var house = (Graphics2D)g.create();
+        int rise = (int)(built*(m.keep.hallTier()==1 ? 275 : 375));
+        house.clipRect(-170,100-rise,340,rise);
+        paint(house,m.keep,heading,-1,m.tick,-1);
+        house.dispose();
+        // Lift the work platform with the top course, including the last roof courses.
+        int deck = 77-(int)(rise*.74);
+        int half = 79-phase*2;
+        for (int s : new int[]{-1,1}) {
+            int post = s*(half-4);
+            line(g,INK,7,post,47,post,deck-9);
+            line(g,EDGE,3,post,47,post,deck-9);
+            line(g,BEAM,5,post,deck+24,post-s*21,deck);
+        }
+        box(g,INK,-half,deck,2*half,8);
+        box(g,EDGE,-half,deck,2*half,3);
+        Kingdom.scaffold(g,-30,69,heading*4/Animation.DIRECTIONS,m.keep.hallTier(),built);
+    }
+
+    static void destruction(Graphics2D g, GameEntity e, int heading, int frame) {
+        paint(g,e,heading,-1,frame*3,frame);
+    }
+
+    private static void paint(Graphics2D g, GameEntity e, int heading, int phase, int clock, int ruin) {
+        var p = Projection.at(heading);
+        int tick = idleFrame(clock)*3;
+        int damage = ruin<0 && !e.alive() ? 0 : Regalia.health(e);
+        var tech = e.location.world.m.technology;
+        int tier = e.hallTier();
+        var study = tech.studying(e);
+        double progress = tech.upgrading(e) ? 1-tech.remaining(e.owner,study)/(double)study.duration : 0;
+        double built = tier >= 2 ? 1 : Math.clamp((progress-.12)*1.6,0,1);
+        double fort = tier == 3 ? 1 : tier == 2 ? progress : 0;
+        int level = tier + (progress >= (tier == 1 ? .24 : .65) ? 1 : 0);
+        int age = ruin < 0 ? ringing(e) : -1;
+        foundation(g,p,e.plinth);
+        int bx = p.x(-70,-67), bd = p.depth(-70,-67);
+        int gx = p.x(69,-32), gd = p.depth(69,-32);
+        var layers = new java.util.ArrayList<Layer>(5);
+        layers.add(new Layer(0,0,3,part -> core(part,p,level,tick,phase,damage,age,built,fort,bx,bd)));
+        if (level == 1) {
+            layers.add(new Layer(gx,gd,1,part -> shed(part,gx,40+(int)(gd*.46),damage,tick)));
+            if (progress>.025) {
+                int height = (int)((progress-.025)*680);
+                layers.add(new Layer(bx,bd,4,part -> blocks(part,bx-21,40+(int)(bd*.46)-height,42,height,11,0x907361)));
             }
-            roof(g,x,32,49,21,level == 1 ? 0x844734 : TILE_BLUE);
+        } else {
+            oval(g,0x73211928,bx+9,40+bd*.46,35,12);
+            oval(g,0x73211928,gx+9,40+gd*.46,36,13);
+            layers.add(new Layer(gx,gd,1,part -> {
+                var annex = (Graphics2D)part.create();
+                annex.translate(0,(int)(gd*.46)-32);
+                if (built < 1) wing(annex,gx,70,tick);
+                if (fort < .85) gallery(annex,p,gx,tick,built,false,damage);
+                if (fort>.1) gallery(annex,p,gx,tick,Math.min(1,(fort-.1)*1.35),true,damage);
+                annex.dispose();
+            }));
+            layers.add(new Layer(bx,bd,4,part -> {
+                var tower = (Graphics2D)part.create();
+                int offset = (int)(bd*.24);
+                tower.translate(0,offset);
+                belfry(tower,p,bx,40+(int)(bd*.46)-offset,age,tick,level,damage);
+                tower.dispose();
+            }));
         }
-        if (!near) belfry(g,x,foot,age,tick,level);
-        if (near && gallery < 1) wing(g,-x,21,tick);
-        int center = -side*10;
-        Depth.flank(g,center+54,-49,65,21,30,65,54,level == 1 ? 0x774039 : TILE_BLUE);
-        blocks(g,center-59,-50,118,116,13,0x907361);
-        box(g,PLASTER,center-59,-46,118,62);
-        for (int i=-2; i<=2; i++) {
-            int u = center+23*i;
-            line(g,BEAM,6,u,-45,u,65);
-            line(g,EDGE,2,u-2,-44,u-2,65);
-            box(g,INK,u+4,-28,12,25);
-            box(g,0xffbd5a,u+6,-25,8,18);
-            line(g,BEAM,2,u+4,-15,u+16,-15);
-        }
-        box(g,BEAM,center-60,9,120,7);
-        roof(g,center,-50,138,76,level == 1 ? 0x774039:TILE_BLUE);
-        gable(g,center,-34);
-        if (!near && gallery < 1) wing(g,-x,69,tick);
-        if (gallery > 0) gallery(g,-x,tick,gallery,false);
-        if (fort > .1) gallery(g,-x,tick,Math.min(1,(fort-.1)*1.35),true);
-        if (near) belfry(g,x,foot,age,tick,level);
         if (fort > .06) {
-            double built = Math.min(1,(fort-.06)*1.6);
-            blocks(g,-85,62-(int)(built*104),170,(int)(built*104),14,0xa28e80);
-            for (int s : new int[]{-1,1})
-                bastion(g,s*72,s == side && near ? 78:62,tick,built);
-        }
-        Kingdom.battlements(g,e,-22,69,angle);
-        int door = switch (angle) { case 0 -> 56; case 1 -> 0; case 2 -> -56; default -> 0; };
-        if (angle != 3) {
-            int open = phase<0 ? 1 : phase==1 || phase==2 ? 13 : 6;
-            int y = angle == 1 ? 76 : 62;
-            entrance(g,door,y,open,tick);
-            if (fort > .25) gatehouse(g,door,y,open,tick,Math.min(1,(fort-.25)*1.6));
-        }
-        else {
-            roof(g,0,27,83,31,0x794336);
-            for (int i=-1; i<=1; i++) {
-                box(g,INK,i*16-5,39,10,17);
-                box(g,GOLD,i*16-3,41,6,13);
+            for (int side : new int[]{-1,1}) {
+                int depth = p.depth(side*68,65);
+                int x = p.x(side*68,65);
+                int foot = 40+(int)(depth*.46);
+                oval(g,0x73211928,x+8,foot,38,12);
+                layers.add(new Layer(x,depth,side+1,part -> bastion(part,x,foot,tick,Math.min(1,(fort-.06)*1.6))));
             }
         }
+        layers.sort(java.util.Comparator.comparingInt(Layer::depth));
+        for (var layer : layers) layer.draw(g,ruin);
+        if (ruin>=7) wreckage(g,p,level,ruin);
+        int falling = ruin < 0 ? collapseFrame(e) : ruin;
+        if (falling >= 0) collapse(g,p,level,damage,falling);
+        if (ruin < 0 && tech.upgrading(e)) Kingdom.scaffold(g,-30,69,p.sin<0 ? 2 : 0,tier,progress);
     }
 }

@@ -92,7 +92,7 @@ class AcceptanceTest {
 
     static Mission site()
     {
-        Mission a=new Mission(false);
+        Mission a=new Mission(false,null,3); // Compact settlement with the original adjacent construction lots.
         a.keep=a.add(Keep,28,40);a.camp=a.add(Camp,51,32);
         a.rallyX=32;a.rallyY=41;
         for(int x=20;x<30;x++) for(int y=34;y<48;y++) { a.GameMap.altitude[x][y]=0; a.GameMap.floor[x][y]=Map.FLOOR; }
@@ -169,7 +169,7 @@ class AcceptanceTest {
         }
         Mission a=new Mission();
         var w=find(a.TheHuman,Worker);
-        a.select(w);a.issue(Mission.Command.MOVE,27,39,null,false);
+        a.select(w);a.issue(Mission.Command.MOVE,w.x,w.y-1,null,false);
         var first=w.order;
         a.issue(null,25,39,null,true);
         assert first==w.order && w.orders.size()==1 && w.orders.peek().command()==Mission.Command.BUILD : first+" "+w.orders+" "+a.hint;
@@ -201,8 +201,8 @@ class AcceptanceTest {
         for(int i=0;i<2;i++)
         {
             Mission a=new Mission();
-            a.select(a.GameMap.GroundLevel[27][42]);a.order(25,39,null);
-            a.select(a.GameMap.GroundLevel[27][40]);
+            a.select(a.GameMap.GroundLevel[a.keep.x-1][42]);a.order(25,39,null);
+            a.select(a.GameMap.GroundLevel[a.keep.x-1][40]);
             if(i==1) a.order(32,30,null);
             run(a,190);
             if(i==1)

@@ -9,7 +9,7 @@ import static java.awt.event.KeyEvent.*;
 
 class Controls {
     static final int CTRL=1<<18,SHIFT=1<<19,ALT=1<<20;
-    static final int UNIT=1,MINE=2,BUILD=4,BASE=8,ALTAR=16,PLACE=32,PROJECT=64,ACADEMY=512,FORGE=1024,ALL=2047;
+    static final int UNIT=1,MINE=2,BUILD=4,BASE=8,ALTAR=16,PLACE=32,PROJECT=64,ACADEMY=512,FORGE=1024,INFANTRY=2048,ALL=4095;
     static final String[] categories={"Все","Камера и слои","Выбор и группы","Бой","Рабочие и стройка",
             "Найм и исследования","Способности","Общие"};
     record Action(String id,String title,int category,int context,int slot,int key,int second) {}
@@ -58,7 +58,8 @@ class Controls {
         unit("GATHER",6,'G',UNIT);
         unit("RETURN",7,'R',UNIT);
         unit("HEAL",8,'Q',UNIT);
-        unit("TORCH",9,'O',UNIT);
+        unit("TORCH",9,'O',INFANTRY);
+        unit("REPAIR",9,'I',UNIT);
         unit("BUILD",10,'K',UNIT);
         unit("EQUIP",11,'E',UNIT);
         unit("POWER",11,'Y',128);
@@ -104,6 +105,7 @@ class Controls {
             case LEARN,RALLY -> 5;
             default -> 4;
         };
+        if ((context & UNIT) != 0 && command != Mission.Command.REPAIR) context |= INFANTRY;
         add(name,command.name,category,context,slot,key);
     }
 

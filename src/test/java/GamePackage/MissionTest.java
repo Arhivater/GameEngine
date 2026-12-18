@@ -26,8 +26,8 @@ public class MissionTest {
 
     static void gather(Mission m)
     {
-        m.select(m.GameMap.GroundLevel[27][40]); m.order(25,39,null);
-        m.select(m.GameMap.GroundLevel[27][42]); m.order(25,43,m.GameMap.GroundLevel[25][43]);
+        m.select(m.GameMap.GroundLevel[m.keep.x-1][40]); m.order(25,39,null);
+        m.select(m.GameMap.GroundLevel[m.keep.x-1][42]); m.order(25,43,m.GameMap.GroundLevel[25][43]);
     }
 
     private static void paths()
@@ -78,7 +78,7 @@ public class MissionTest {
         assert m.sites.deposit(32,28,0)!=null && m.sites.deposit(32,28,1)==null;
         m.select(find(m.TheHuman,Worker));
         assert m.sites.build(Shaft,25,39,0);
-        m.select(m.GameMap.GroundLevel[27][42]);
+        m.select(m.GameMap.GroundLevel[m.keep.x-1][42]);
         assert !m.sites.build(Shaft,25,39,0) && m.TheHuman.Wood==90;
         run(m,40);assert find(m.TheHuman,Shaft).building>0;
         m=resume(m);
@@ -88,7 +88,7 @@ public class MissionTest {
         assert m.TheHuman.Gold==80;
         var site=find(m.TheHuman,Shaft);site.inflictDamage(1000);
         run(m,2);
-        m.select(m.GameMap.GroundLevel[27][42]);
+        m.select(m.GameMap.GroundLevel[m.keep.x-1][42]);
         assert m.sites.build(Shaft,24,38,0) : m.hint;
         Mission test=new Mission();test.select(find(test.TheHuman,Worker));test.order(25,39,null);
         run(test,87);

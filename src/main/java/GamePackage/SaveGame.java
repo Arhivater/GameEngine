@@ -9,8 +9,8 @@ import java.util.zip.CRC32;
 import static GamePackage.GamePrototype.*;
 
 class SaveGame {
-    static final int MAGIC=0x54455349, VERSION=12;
-    final Path directory,slot,legacy,previous,v3,v5,v6,v7,v8,v9,v10,v11;
+    static final int MAGIC=0x54455349, VERSION=14;
+    final Path directory,slot,legacy,previous,v3,v5,v6,v7,v8,v9,v10,v11,v12,v13;
 
     SaveGame(Path directory)
     {
@@ -24,7 +24,9 @@ class SaveGame {
         v9=directory.resolve("crossing-v9.sav");
         v10=directory.resolve("crossing-v10.sav");
         v11=directory.resolve("crossing-v11.sav");
-        slot=directory.resolve("crossing-v12.sav");
+        v12=directory.resolve("crossing-v12.sav");
+        v13=directory.resolve("crossing-v13.sav");
+        slot=directory.resolve("crossing-v14.sav");
         legacy=directory.resolve("mission.sav");
     }
 
@@ -47,7 +49,7 @@ class SaveGame {
 
     boolean legacyOnly()
     {
-        return !Files.exists(slot) && !Files.exists(v11) && !Files.exists(v10) && !Files.exists(v9) && !Files.exists(v8) && !Files.exists(v7) && !Files.exists(v6) && !Files.exists(v5) && !Files.exists(previous) && !Files.exists(v3) && (Files.exists(legacy) || Files.exists(directory.resolve("crossing-v2.sav")));
+        return !Files.exists(slot) && !Files.exists(v13) && !Files.exists(v12) && !Files.exists(v11) && !Files.exists(v10) && !Files.exists(v9) && !Files.exists(v8) && !Files.exists(v7) && !Files.exists(v6) && !Files.exists(v5) && !Files.exists(previous) && !Files.exists(v3) && (Files.exists(legacy) || Files.exists(directory.resolve("crossing-v2.sav")));
     }
 
     boolean fullScreen()
@@ -85,6 +87,7 @@ class SaveGame {
             for(int n:new int[]{MAGIC,VERSION,Rules.GEOMETRY,
                     m.layout==null ? 0:m.layout.authored ? m.layout.terraced ? 3:2:Skirmish.GENERATION,m.layout==null ? 0:m.layout.seed,m.nextId,m.GameMap.width,m.GameMap.height})
                 out.writeInt(n);
+            out.writeInt(m.keep.width());
             out.writeUTF(m.terrain()==null ? "":m.terrain().source());
             for(int n:new int[]{m.rallyX,m.rallyY,m.supplies,m.tick,m.wave,m.nextWave,m.training,m.delivered,
                     m.recruited,m.stage,m.cameraX,m.cameraY,m.TheHuman.Gold,m.TheHuman.Wood})
@@ -104,6 +107,8 @@ class SaveGame {
             out.writeInt(m.queue.size());
             for(GamePrototype type:m.queue) out.writeUTF(type.id());
             List<GameEntity> all=m.entities();
+            // The ruined hall keeps its ID for pending orders, but owns no map cells.
+            if (!m.keep.alive()) all.add(m.keep);
             java.util.IdentityHashMap<GameEntity,Integer> ids=new java.util.IdentityHashMap<>();
             for(int i=0;i<all.size();i++) ids.put(all.get(i),i);
             out.writeInt(all.size());
@@ -115,6 +120,9 @@ class SaveGame {
                 out.writeBoolean(e.plinth);out.writeBoolean(e.auto);
                 out.writeInt(e.x); out.writeInt(e.y); out.writeInt(e.HitPoints);
                 out.writeInt(e.militiaUntil);out.writeInt(e.musterReady);
+                if (e == m.keep && e.owner==m.enemy) out.writeInt(e.capturedTier);
+                if (e == m.keep && !e.alive()) out.writeInt(e.destroyedAt);
+                if (e.origin == Ruins) out.writeInt(e.workTime);
                 if(!e.mobile()) continue;
                 out.writeInt(e.hurtUntil);out.writeInt(e.poisonUntil);
                 out.writeBoolean(e.torch);out.writeInt(e.transport);
@@ -175,6 +183,8 @@ class SaveGame {
                     out.writeInt(ids.getOrDefault(e.patient, -1));
                 }
             }
+            for (GameEntity e : all)
+                if (e.origin == Worker || e.origin == Militia) out.writeBoolean(e.autoRepair);
             out.writeLong(checksum(data.toByteArray(),data.size()));
         }
         return data.toByteArray();
@@ -208,7 +218,7 @@ class SaveGame {
 
     Mission load() throws IOException
     {
-        Path source=Files.exists(slot) ? slot:Files.exists(v11) ? v11:Files.exists(v10) ? v10:Files.exists(v9) ? v9:Files.exists(v8) ? v8:Files.exists(v7) ? v7:Files.exists(v6) ? v6:Files.exists(v5) ? v5:Files.exists(previous) ? previous:v3;
+        Path source=Files.exists(slot) ? slot:Files.exists(v13) ? v13:Files.exists(v12) ? v12:Files.exists(v11) ? v11:Files.exists(v10) ? v10:Files.exists(v9) ? v9:Files.exists(v8) ? v8:Files.exists(v7) ? v7:Files.exists(v6) ? v6:Files.exists(v5) ? v5:Files.exists(previous) ? previous:v3;
         if(Files.size(source)>2000000) throw new IOException();
         byte[] bytes=Files.readAllBytes(source);
         return decode(bytes,source.equals(v10));
@@ -249,10 +259,13 @@ class SaveGame {
             int seed=version==3 ? 0:in.readInt();
             int nextId=in.readInt(),width=in.readInt(),height=in.readInt();
             if(width!=height || generator>=2 && width!=112 || generator==0 && width!=Crossing.WIDTH) throw new IOException();
+            int hallSize = version >= 14 ? in.readInt() : 3;
+            if (hallSize != 3 && hallSize != Keep.width) throw new IOException("Размер ратуши");
             String source=version>=9 ? in.readUTF():"";
             TerrainLayout terrain=source.isEmpty() ? generator==3 ? TerrainLayout.terraces():null:TerrainLayout.parse(source);
-            Mission m=generator==0 ? new Mission(false,terrain):
+            Mission m=generator==0 ? new Mission(false,terrain,hallSize):
                     new Mission(generator>=2 ? new Skirmish(generator==3,terrain):new Skirmish(width,seed,terrain));
+            m.hallSize = hallSize;
             m.rallyX=read(in,0,width-1);
             m.rallyY=read(in,0,height-1);
             m.supplies=read(in,0,(1<<m.caches().length)-1);
@@ -301,19 +314,34 @@ class SaveGame {
                 Map map=read(in,0,1)==0 ? m.GameMap:f.cave;
                 int angle=read(in,0,3),building=read(in,0,type.buildTime());
                 boolean plinth=in.readBoolean(),automatic=in.readBoolean();
-                GameEntity e=m.spawn(type,map,player,read(in,0,width-1),read(in,0,height-1),angle);
+                int x = read(in,0,width-1), y = read(in,0,height-1);
+                int hp = read(in,version>=14 && type==Keep ? 0 : 1,type==Keep ? 920:type.HitPointsMax);
+                if (type==Keep && (m.keep!=null || player==m.nature || map!=m.GameMap
+                        || x+m.hallSize>width || y+m.hallSize>height)) throw new IOException("Неверная застава");
+                GameEntity e = hp==0 ? new GameEntity(type,map,player,x,y,angle,true)
+                        : m.spawn(type,map,player,x,y,angle);
                 e.building=building;e.plinth=plinth;e.auto=automatic;
                 e.id=id;
                 all.add(e);
                 if(type==Keep) m.keep=e;
                 if(type==Camp) m.camp=e;
-                e.HitPoints=read(in,1,type==Keep ? 920:type.HitPointsMax);
+                e.HitPoints=hp;
                 if(muster)
                 {
                     e.militiaUntil=read(in,type==Militia ? m.tick+1:0,type==Militia ? m.tick+Mobilization.DURATION:0);
                     e.musterReady=read(in,0,type==Keep || type==Camp ? m.tick+Mobilization.COOLDOWN:0);
                 }
                 else if(type==Militia) throw new IOException();
+                if (type==Keep && player==m.enemy) {
+                    if (version<14) throw new IOException();
+                    e.capturedTier=read(in,1,3);
+                }
+                if (hp==0) e.destroyedAt=read(in,0,m.tick);
+                if (type==Ruins) {
+                    if (version<14 || m.ruins!=null || player!=m.nature || map!=m.GameMap) throw new IOException();
+                    m.ruins=e;
+                    e.workTime=read(in,0,Integer.MAX_VALUE);
+                }
                 if(!e.mobile()) continue;
                 if(version>=6) { e.hurtUntil=in.readInt();e.poisonUntil=in.readInt(); }
                 e.torch=in.readBoolean();e.transport=read(in,0,e.worker() ? 3:0);
@@ -367,7 +395,7 @@ class SaveGame {
                 while(orders-->0) readOrder(in,e,false,count,pending);
             }
             m.nextId=nextId;
-            if(m.keep==null || m.camp==null) throw new IOException();
+            if(m.keep==null || m.camp==null || m.buildingsLeft()==0) throw new IOException();
             for(int i=0;i<count;i++)
             {
                 GameEntity e=all.get(i);
@@ -421,6 +449,11 @@ class SaveGame {
             else m.rules=new Scenario();
             if(version>=6) m.aftermath.read(in,m);
             if(version>=7) m.technology.read(in,all);
+            if (m.keep.owner==m.enemy && (!m.trial || m.rival!=m.faction || !Kingdom.human(m.keep)))
+                throw new IOException("Неверная сторона ратуши");
+            if (m.ruins!=null && (m.keep.alive() || !Kingdom.human(m.keep) || m.keep.x!=m.ruins.x
+                    || m.keep.y!=m.ruins.y || m.keep.rotation!=m.ruins.rotation
+                    || m.ruins.workTime>=Repair.duration(m))) throw new IOException("Неверные руины ратуши");
             if(m.keep.HitPoints>m.keep.maxHealth()) throw new IOException("Неверное здоровье заставы");
             for (GameEntity e : all) {
                 if (e.origin.healing == null) {
@@ -438,6 +471,10 @@ class SaveGame {
                         throw new IOException("Недопустимая цель лечения");
                     }
                 }
+            }
+            if (version >= 13) {
+                for (GameEntity e : all)
+                    if (e.origin == Worker || e.origin == Militia) e.autoRepair = in.readBoolean();
             }
             if(in.available()!=8 || in.readLong()!=checksum(bytes,bytes.length-8)) throw new IOException();
             f.survey();

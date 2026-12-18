@@ -47,7 +47,7 @@ class Hud {
             if(m.technology.humans(e.owner)) {
                 for(var tech:Technology.Tech.values()) {
                     if(tech==Technology.Tech.PROSPECTING || !tech.buildings.contains(e.origin) || m.technology.has(e.owner,tech)) continue;
-                    if(tech==Technology.Tech.FORTRESS && m.technology.tier(e.owner)<2) continue;
+                    if(tech==Technology.Tech.FORTRESS && e.hallTier()<2) continue;
                     String detail=tech.gold+" зол. "+tech.wood+" дер. • "+Mission.seconds(tech.duration)+" с";
                     int left=m.technology.remaining(e.owner,tech);
                     String reason=left>0 ? "Осталось "+Mission.seconds(left)+" с":m.technology.blocked(e.owner,e,tech);
@@ -132,6 +132,16 @@ class Hud {
         }
         if(workers && m.faction==1)
             slots.add(new Slot(5,'O',"Светильник",m.rules.get(Scenario.Key.LAMP_COST)+" дер.","",LAMP,null));
+        if (Repair.worker(e)) {
+            String detail = "+5 ОЗ/с • 1 дер./с • до 6 с • ПКМ авто " + (e.autoRepair ? "вкл." : "выкл.");
+            String lock = e.cooldown > 0 ? "Откат "+Mission.seconds(e.cooldown)+" с" :
+                    e == m.logistics.carrier ? "Несёт тесирит" : e.owner.Wood < 1 ? "Нужно дерево" : "";
+            if (m.ruins!=null && m.world.visible(m.ruins)) {
+                detail = "Руины • восстановить за "+Mission.seconds(Repair.duration(m)-m.ruins.workTime)+" с";
+                if (e.cooldown==0 && e!=m.logistics.carrier) lock = "";
+            }
+            slots.add(new Slot(9,'I',"Ремонт",detail,lock,REPAIR,null));
+        }
         if(workers) slots.add(new Slot(8,'K',"Строить","Здания","",BUILD,null));
         boolean fighters=m.selected.stream().anyMatch(t -> t.origin.weapon!=GamePrototype.Weapon.NONE);
         slots.add(new Slot(0,'M',"Идти","Без боя","",MOVE,null));
@@ -147,10 +157,10 @@ class Hud {
         {
             slots.add(new Slot(5,'G',"Собрать","Жила или сосна","",GATHER,null));
             boolean cargo=m.selected.stream().anyMatch(u -> u.cargo()!=null);
-            slots.add(new Slot(7,'R',"Сдать груз","На заставу",cargo ? "":"Нет груза",RETURN,null));
+            slots.add(new Slot(7,'R',"Сдать груз","На заставу",!m.hasKeep() ? "Нет заставы" : cargo ? "":"Нет груза",RETURN,null));
         }
         if(!workers && m.battle.mayLight(e))
-            slots.add(new Slot(5,'O',e.torch ? "Погасить":"Взять свет","У заставы",!e.torch && e.distanceTo(m.keep)>3 ? "Далеко от заставы":"",TORCH,null));
+            slots.add(new Slot(5,'O',e.torch ? "Погасить":"Взять свет","У заставы",!e.torch && !m.hasKeep() ? "Застава разрушена" : !e.torch && e.distanceTo(m.keep)>3 ? "Далеко от заставы":"",TORCH,null));
         if(e.origin==Warden || e.origin==Priest && m.faction==1) slots.add(new Slot(8,'Y',m.faction==0 ? "Защита":m.faction==1 ? "Корни":"Буря",m.faction==0 ? "Радиус 4":"Указать цель",e.cooldown>0 ? "Откат "+Mission.seconds(e.cooldown)+" с":"",POWER,null));
         int cd=m.selected.stream().filter(u -> u.origin==e.origin && u.origin.canHeal()).mapToInt(u -> u.cooldown).min().orElse(-1);
         Healing healing = Healing.ability(m, e);
@@ -208,6 +218,12 @@ class Hud {
 
     boolean auto(Point p)
     {
+        Mission m = view.game.mission;
+        if (Repair.worker(m.active()) && m.active().owner == m.TheHuman && !view.game.buildingMenu
+                && m.world.layer == 0 && area("REPAIR").contains(p)) {
+            Repair.toggle(m);
+            return true;
+        }
         for(Slot slot:slots(view.game.mission))
             if (area(id(slot)).contains(p) && (slot.command == SEARCH && slot.disabled.isEmpty()
                     || slot.command == HEAL && Healing.ability(view.game.mission, view.game.mission.active()) != null))
@@ -328,6 +344,11 @@ class Hud {
             box(g,0xd018141e,x+CELL-keyWidth-3,y+CELL-17,keyWidth,14);
             text(g,key,x+CELL-keyWidth/2-3,y+CELL-5,11,enabled ? PAPER:MUTE,true,false);
             bevel(g,x,y,CELL,CELL,trim);
+            if (slot.command == REPAIR && e.autoRepair) {
+                frame(g,GOLD,x+2,y+2,CELL-4,CELL-4);
+                diamond(g,GOLD,x+10,y+10,5);
+                diamond(g,INK,x+10,y+10,2);
+            }
             view.buttons.add(new View.Button(area,()->click(id)));
         }
     }
@@ -353,8 +374,10 @@ class Hud {
         label(g,String.valueOf(m.TheHuman.Gold),64,55,23,PAPER);
         label(g,"Дерево",240,28,16,0xc0e99c);
         label(g,String.valueOf(m.TheHuman.Wood),240,55,23,PAPER);
-        label(g,(m.technology.humans(m.TheHuman) ? "Т"+m.technology.tier(m.TheHuman)+"  ":"Застава   ")+Math.max(0,m.keep.HitPoints)+" / "+m.keep.maxHealth(),382,35,20,PAPER);
-        view.bar(g,382,48,214,m.keep);
+        if (m.hasKeep()) {
+            label(g,(m.technology.humans(m.TheHuman) ? "Т"+m.keep.hallTier()+"  ":"Застава   ")+m.keep.HitPoints+" / "+m.keep.maxHealth(),382,35,20,PAPER);
+            view.bar(g,382,48,214,m.keep);
+        } else label(g,"Построек   "+m.buildingsLeft(),382,39,20,GOLD);
         diamond(g,BRASS,644,36,8);
         String goal=m.objective();
         int font=20;
@@ -374,7 +397,7 @@ class Hud {
         Controls keys=view.game.controls;
         view.button(g,keys.key("army")+"  Бойцы",1260,14,138,43,false,()->view.game.chooseArmy(false));
         view.button(g,keys.key("workers")+"  Рабочие",1410,14,145,43,false,()->view.game.chooseArmy(true));
-        view.button(g,keys.key("base")+"  Застава",1567,14,151,43,m.active()==m.keep,view.game::chooseKeep);
+        view.button(g,keys.key("base")+(m.hasKeep() ? "  Застава" : "  База"),1567,14,151,43,m.active()==m.keep,view.game::chooseKeep);
         view.button(g,"Esc  Пауза",1733,14,166,43,false,()->view.game.showScreen(Game.Screen.PAUSE));
 
         g.drawImage(view.belt,0,BOTTOM,null);
@@ -392,6 +415,8 @@ class Hud {
         if(view.game.buildingMenu && view.game.placing==null) hint="Выберите здание   •   Esc  Отмена";
         if(view.game.targeting!=null)
             hint=view.game.targeting.name+"   •   ЛКМ по цели   /   Shift в очередь   /   Esc отмена";
+        if (view.game.targeting == REPAIR)
+            hint = "Ремонт • выберите повреждённую постройку или руины своей ратуши";
         if (view.game.targeting == HEAL) {
             hint = "Лечение  •  Выберите себя или раненого союзника  /  Esc отмена";
         }
@@ -422,9 +447,47 @@ class Hud {
         }
     }
 
+    private static final Rectangle PORTRAIT = new Rectangle(22,853,158,158);
+    private GameEntity inspectedHall;
+    private int hallOffset;
+
+    boolean rotateHall(Point point, int steps) {
+        Mission m = view.game.mission;
+        if (m == null || m.keep == null || m.active() == null || m.active()!=m.keep && m.active()!=m.ruins || !Kingdom.human(m.keep)
+                || !PORTRAIT.contains(point)) return false;
+        if (inspectedHall != m.active()) hallOffset = 0;
+        inspectedHall = m.active();
+        hallOffset = Math.floorMod(hallOffset+steps,Animation.DIRECTIONS);
+        return true;
+    }
+
+    int hallDirection(Mission m) {
+        int base = new Camera(m).orientation(m.keep)*(Animation.DIRECTIONS/4);
+        return (base + (inspectedHall == m.active() ? hallOffset : 0)) % Animation.DIRECTIONS;
+    }
+
+    private void inspectHall(Graphics2D g, Mission m) {
+        int heading = hallDirection(m);
+        var stage = (Graphics2D)g.create(18,BOTTOM-466,344,456);
+        grad(stage,0x243145,0x302226,0,0,344,456);
+        bevel(stage,0,0,344,456,BRASS);
+        text(stage,(m.keep.alive() ? "Ратуша" : "Руины")+"   •   Т"+m.keep.hallTier()+"   •   "+m.keep.width()+"×"+m.keep.height(),172,30,19,GOLD,true,false);
+        stage.translate(172,302);
+        if (m.ruins!=null) TownHall.site(stage,m,heading,TownHall.ruinFrame(m));
+        else TownHall.draw(stage,m.keep,heading,Kingdom.cycle(m.keep,m.tick),m.tick);
+        stage.translate(-172,-302);
+        text(stage,"Колесо мыши   •   Ракурс "+(heading+1)+" / "+Animation.DIRECTIONS,
+                172,438,16,PAPER,true,false);
+        stage.dispose();
+    }
+
     private void portrait(Graphics2D g, Mission m)
     {
         GameEntity e=m.active();
+        if (inspectedHall != e) {
+            inspectedHall = null;
+            hallOffset = 0;
+        }
         if(e==null)
         {
             label(g,"Переправа",32,911,29,GOLD);
@@ -437,20 +500,30 @@ class Hud {
             int x=e.centerX()*30,y=e.centerY()*30;
             Graphics2D icon=(Graphics2D)g.create(22,853,158,158);
             grad(icon,0x723623,0x14111c,0,0,158,158);
-            double scale=e.origin==Camp ? .63:e.origin==Keep ? .41:e.origin==Yard ? .52:1;
+            double scale=e.origin==Camp ? .63:e.origin==Keep ? .39:e.origin==Yard ? .52:1;
             icon.translate(79,e==m.keep ? 109:e==m.camp || e.origin==Yard ? 102:79);
             icon.scale(scale,scale);
-            icon.translate(-x,-y);
-            if(e.origin.building==Building.NONE || e.origin==Keep && !Kingdom.human(e)) Landscape.icon(icon,e);
-            else Workshop.structure(icon,e,m.tick);
+            if (e == m.ruins) {
+                icon.translate(0,20);
+                icon.scale(.47,.47);
+                TownHall.site(icon,m,hallDirection(m),TownHall.ruinFrame(m));
+                if (PORTRAIT.contains(view.mouse)) inspectHall(g,m);
+            } else if (e == m.keep && Kingdom.human(e)) {
+                TownHall.draw(icon,e,hallDirection(m),Kingdom.cycle(e,m.tick),m.tick);
+                if (PORTRAIT.contains(view.mouse)) inspectHall(g,m);
+            } else {
+                icon.translate(-x,-y);
+                if(!BuildingDamage.structure(e.origin)) Landscape.icon(icon,e);
+                else Workshop.structure(icon,e,m.tick);
+            }
             icon.dispose();
         }
         bevel(g,20,851,162,162,BRASS);
         String name=Trials.name(e.origin,m.battle.side(e));
-        if (e == m.keep && m.technology.humans(e.owner)) name = "Ратуша • Т"+m.technology.tier(e.owner);
+        if (e == m.keep && m.technology.humans(e.owner)) name = "Ратуша • Т"+e.hallTier();
         label(g,name,198,885,name.length()>13 ? 16:name.length()>10 ? 19:23,GOLD);
         label(g,e.owner==m.nature ? "Местность":e.origin==Scout ? "Дивные":Rules.factions[m.battle.side(e)],198,916,18,MUTE);
-        if(e.owner!=m.nature)
+        if(e.owner!=m.nature || e==m.ruins)
         {
             label(g,e.HitPoints+" / "+e.maxHealth(),198,955,21,PAPER);
             view.bar(g,198,971,187,e);
@@ -500,10 +573,16 @@ class Hud {
     private void group(Graphics2D g, Mission m)
     {
         GameEntity e=m.active();
-        if(e==m.keep || e!=null && e.owner==m.TheHuman && (e.origin==Yard || e.origin==Shrine || e.origin.building==Building.BARRACKS))
+        if (e!=null && e==m.ruins) {
+            label(g,"Руины ратуши • Т"+m.keep.hallTier(),440,894,23,GOLD);
+            label(g,"ПКМ рабочим • восстановить за "+Mission.seconds(Repair.duration(m)-e.workTime)+" с",440,944,19,PAPER);
+            label(g,"ПКМ бойцами • разрушить остатки и открыть проход",440,989,19,PAPER);
+            return;
+        }
+        if(e!=null && e.owner==m.TheHuman && (e==m.keep || e.origin==Yard || e.origin==Shrine || e.origin.building==Building.BARRACKS))
         {
             if (e == m.keep && m.technology.humans(e.owner)) {
-                int tier = m.technology.tier(e.owner);
+                int tier = e.hallTier();
                 var next = tier == 1 ? Technology.Tech.VOIVODESHIP : Technology.Tech.FORTRESS;
                 String heading = tier == 3 ? "Ратуша Т3 • Крепость" :
                         "Улучшить ратушу   Т"+tier+" → Т"+(tier+1)+"  ["+view.game.controls.key(next.id)+"]";
@@ -657,7 +736,7 @@ class Hud {
             int[] p=m.caches()[i];
             if(m.world.layer==0 && m.map().known(0,p[0],p[1])) diamond(gg,GOLD,(p[0]+.5)*sx,(p[1]+.5)*sy,4);
         }
-        GameEntity objective=m.stage==3 ? m.camp:m.keep;
+        GameEntity objective=m.stage==3 || !m.hasKeep() ? m.camp:m.keep;
         for(Player player:new Player[]{m.TheHuman,m.enemy})
             for(GameEntity e:player.PlayerEntity)
             {
@@ -671,6 +750,12 @@ class Hud {
                     int r=12+(int)(2*Math.sin(m.tick*.18));
                     gg.drawOval((int)x-r,(int)y-r,2*r,2*r);
                 }
+                if (e == m.keep && Kingdom.human(e)) {
+                    double w=e.width()*sx, h=e.height()*sy;
+                    box(gg,INK,x-w/2-1,y-h/2-1,w+2,h+2);
+                    box(gg,c,x-w/2,y-h/2,w,h);
+                    continue;
+                }
                 diamond(gg,INK,x,y,e.mobile() ? 3.5:8);
                 diamond(gg,c,x,y,e.mobile() ? 2.5:6);
             }
@@ -679,7 +764,7 @@ class Hud {
             if(!m.world.visible(m.camp)) { frame(gg,GOLD,(int)((m.objectiveX()-3)*sx),(int)((m.objectiveY()-3)*sy),(int)(7*sx),(int)(7*sy)); }
             for(Sites.Deposit d:m.sites.deposits) if((d.known&1)!=0) diamond(gg,GOLD,(d.x+1)*sx,(d.y+1)*sy,4);
         }
-        if(m.active()==m.keep && m.world.layer==0) diamond(gg,GREEN,(m.rallyX+.5)*sx,(m.rallyY+.5)*sy,4);
+        if(m.hasKeep() && m.active()==m.keep && m.world.layer==0) diamond(gg,GREEN,(m.rallyX+.5)*sx,(m.rallyY+.5)*sy,4);
         Camera camera=new Camera(m);
         Rectangle footprint=camera.bounds();
         frame(gg,PAPER,(int)(footprint.x*sx/TILE),(int)(footprint.y*sy/TILE),
