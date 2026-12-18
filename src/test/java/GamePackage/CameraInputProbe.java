@@ -5,6 +5,7 @@ import java.awt.Point;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
+import java.awt.event.MouseWheelEvent;
 import java.awt.image.BufferedImage;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -86,6 +87,7 @@ public final class CameraInputProbe {
                 Point sprite = screen(game,middle.local(View.x(worker),View.groundY(worker)), -23-View.rise(worker));
                 click(game,sprite,MouseEvent.BUTTON1);
                 assert m.active() == worker : "Selection during an eased turn";
+                zoomInput(game,m,worker,validField(m,worker));
             }
         }
 
@@ -105,7 +107,40 @@ public final class CameraInputProbe {
             render(game,Path.of(output,"camera-return.png"));
         }
         if (game.view.ground != null) game.view.ground.close();
-        System.out.println("Camera input OK: 16 steps + mid-turn hit, 80/128, 1366/1920, unit, ground order, actual construction, keyboard and mouse");
+        System.out.println("Camera input OK: 16 steps + zoom wheel + mid-turn hit, 80/128, 1366/1920, unit, ground order, actual construction, keyboard and mouse");
+    }
+
+    private static void zoomInput(Game game,Mission m,GameEntity worker,int[] site) throws Exception {
+        game.center((worker.x+site[0]+1)*30,(worker.y+site[1]+1)*30);
+        Point middle = screen(game,new Point(WORLD_W/2,WORLD_H/2),0);
+        int startX=m.cameraX, startY=m.cameraY;
+        for (int turn : new int[]{-9,9}) {
+            m.cameraZoom.advance(System.nanoTime()+2*Camera.Zoom.NANOS);
+            wheel(game,middle,turn);
+            m.cameraZoom.advance(System.nanoTime()+2*Camera.Zoom.NANOS);
+            var camera = new Camera(m);
+            double expected = turn<0 ? Camera.Zoom.MAX : .8;
+            assert camera.zoom() == expected && m.cameraX == startX && m.cameraY == startY;
+            var sprite = screen(game,camera.local(View.x(worker),View.groundY(worker)),-23-View.rise(worker));
+            m.select(null);
+            click(game,sprite,MouseEvent.BUTTON1);
+            assert m.active() == worker : "Pick at zoom "+expected;
+            var destination = screen(game,camera.local(site[0]*60+30,site[1]*60+30),0);
+            click(game,destination,MouseEvent.BUTTON3);
+            assert worker.order != null && worker.order.x() == site[0] && worker.order.y() == site[1];
+            render(game,null);
+        }
+
+        game.center(Integer.MAX_VALUE,Integer.MAX_VALUE);
+        game.pan(99_000,99_000);
+        Camera edge = new Camera(m);
+        assert m.map().inside(edge.centerX()/Landscape.TILE,edge.centerY()/Landscape.TILE)
+                : "Panning escaped the playable map";
+    }
+
+    private static void wheel(Game game,Point p,int amount) {
+        game.view.dispatchEvent(new MouseWheelEvent(game.view,MouseEvent.MOUSE_WHEEL,0,0,p.x,p.y,0,false,
+                MouseWheelEvent.WHEEL_UNIT_SCROLL,1,amount));
     }
 
     private static int[] validField(Mission m,GameEntity worker) {
@@ -118,8 +153,9 @@ public final class CameraInputProbe {
 
     private static Point screen(Game game,Point local,int offsetY) {
         double scale = Math.min(game.view.getWidth()/(double)WIDTH,game.view.getHeight()/(double)HEIGHT);
-        return new Point((int)Math.round((local.x*ZOOM)*scale+(game.view.getWidth()-WIDTH*scale)/2),
-                (int)Math.round((TOP+(local.y+offsetY)*GROUND_Y)*scale+(game.view.getHeight()-HEIGHT*scale)/2));
+        var camera = new Camera(game.mission);
+        return new Point((int)Math.round(camera.screenX(local.x)*scale+(game.view.getWidth()-WIDTH*scale)/2),
+                (int)Math.round(camera.screenY(local.y+offsetY)*scale+(game.view.getHeight()-HEIGHT*scale)/2));
     }
 
     private static void send(Game game,int id,Point p,int button,int modifiers) {

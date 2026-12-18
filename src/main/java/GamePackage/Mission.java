@@ -58,6 +58,7 @@ class Mission {
     int tick, wave, nextWave=FIRST, training, delivered, recruited, stage;
     int cameraX,cameraY,cameraTurn;
     final Camera.Motion cameraMotion=new Camera.Motion();
+    final Camera.Zoom cameraZoom=new Camera.Zoom();
     String hint="";
     int hintUntil;
     int markX,markY,markUntil;

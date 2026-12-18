@@ -46,7 +46,38 @@ final class Camera {
         }
     }
 
+    /** The wheel changes orthographic scale, not camera height or simulation state. */
+    static final class Zoom {
+        private static final double[] LEVELS = {.8, .9, 1, 1.12, 1.25};
+        static final long NANOS = 180_000_000L;
+        static final double MAX = 1.25;
+        private int target = 2;
+        private double shown = 1, from = 1;
+        private long started;
+
+        double scale() {
+            return shown;
+        }
+
+        void step(int steps, long now) {
+            advance(now);
+            int next = (int)Math.clamp((long)target+steps, 0, LEVELS.length-1);
+            if (next != target) {
+                target = next;
+                from = shown;
+                started = now;
+            }
+        }
+
+        void advance(long now) {
+            if (shown == LEVELS[target]) return;
+            double t = Math.clamp((now-started)/(double)NANOS, 0, 1);
+            shown = t == 1 ? LEVELS[target] : from+(LEVELS[target]-from)*t*t*(3-2*t);
+        }
+    }
+
     private final int centerX, centerY;
+    private final double zoom;
     private final double fraction, heading, cos, sin;
 
     Camera(Mission m) {
@@ -58,8 +89,9 @@ final class Camera {
         heading = m.cameraMotion.heading(m.cameraTurn);
         cos = clean(Math.cos(heading * STEP));
         sin = clean(Math.sin(heading * STEP));
-        centerX = m.cameraX + WORLD_W / 2;
-        centerY = m.cameraY + WORLD_H / 2;
+        zoom = m.cameraZoom.scale();
+        centerX = clampCenter((long)m.cameraX+WORLD_W/2, m.map().width*TILE);
+        centerY = clampCenter((long)m.cameraY+WORLD_H/2, m.map().height*TILE);
     }
 
     private static double clean(double value) {
@@ -103,10 +135,29 @@ final class Camera {
         return (int)Math.round(TILE * (Math.abs(sin) * e.width() + Math.abs(cos) * e.height()));
     }
 
-    int spanX() { return span(WORLD_W, WORLD_H); }
-    int spanY() { return span(WORLD_H, WORLD_W); }
+    int centerX() { return centerX; }
+    int centerY() { return centerY; }
+    double zoom() { return zoom; }
 
-    private int span(int axis, int cross) {
+    double localLeft() { return localPixelX(0); }
+    double localRight() { return localPixelX(WIDTH); }
+    double localTop() { return localPixelY(TOP); }
+    double localBottom() { return localPixelY(BOTTOM); }
+    double screenX(double local) { return ZOOM*(WORLD_W/2+(local-WORLD_W/2)*zoom); }
+    double screenY(double local) { return TOP+GROUND_Y*(WORLD_H/2+(local-WORLD_H/2)*zoom); }
+
+    private double localPixelX(double x) {
+        return WORLD_W/2+(x/ZOOM-WORLD_W/2)/zoom;
+    }
+
+    private double localPixelY(double y) {
+        return WORLD_H/2+((y-TOP)/GROUND_Y-WORLD_H/2)/zoom;
+    }
+
+    int spanX() { return span(localRight()-localLeft(), localBottom()-localTop()); }
+    int spanY() { return span(localBottom()-localTop(), localRight()-localLeft()); }
+
+    private int span(double axis, double cross) {
         return (int)Math.ceil(Math.abs(cos) * axis + Math.abs(sin) * cross - 1e-9);
     }
 
@@ -117,7 +168,7 @@ final class Camera {
     }
 
     Point world(Point p) {
-        double x = p.x / ZOOM - WORLD_W / 2, y = (p.y - TOP) / GROUND_Y - WORLD_H / 2;
+        double x = localPixelX(p.x)-WORLD_W/2, y = localPixelY(p.y)-WORLD_H/2;
         return new Point(centerX + (int)Math.floor(cos*x + sin*y + 1e-9),
                 centerY + (int)Math.floor(-sin*x + cos*y + 1e-9));
     }
@@ -129,8 +180,8 @@ final class Camera {
     }
 
     Point[] corners() {
-        return new Point[]{unproject(0,0), unproject(WORLD_W,0),
-                unproject(WORLD_W,WORLD_H), unproject(0,WORLD_H)};
+        return new Point[]{unproject(localLeft(),localTop()), unproject(localRight(),localTop()),
+                unproject(localRight(),localBottom()), unproject(localLeft(),localBottom())};
     }
 
     Rectangle bounds() {
@@ -148,6 +199,7 @@ final class Camera {
         world.translate(0, TOP);
         world.scale(ZOOM, GROUND_Y);
         world.translate(WORLD_W / 2, WORLD_H / 2);
+        world.scale(zoom,zoom);
         // Keep exact coefficients at the cardinal views as well.
         world.transform(new AffineTransform(cos, sin, -sin, cos, 0, 0));
         world.translate(-centerX, -centerY);
@@ -202,8 +254,11 @@ final class Camera {
         return clip == null ? extent : clip.intersection(extent);
     }
 
-    static int clampOrigin(int value, int extent, int axis, int span) {
-        if (extent <= span) return (extent - axis) / 2;
-        return Math.clamp(value, span / 2 - axis / 2, extent - (span - span / 2) - axis / 2);
+    static int clampCenter(long value, int extent) {
+        // Keep the pivot on the map. A small inset still exposes every edge and
+        // corner at every heading, even at the closest zoom. Tiny maps stay centered.
+        int inset = Math.min(3*TILE, (int)(Math.min(WORLD_W,WORLD_H)/(4*Zoom.MAX)));
+        if (extent <= 2*inset) return extent/2;
+        return (int)Math.clamp(value, inset, extent-inset);
     }
 }

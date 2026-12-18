@@ -12,9 +12,11 @@ public final class CameraTest {
         smooth();
         intersectingHallFaces();
         moving();
+        zoom(new Mission());
+        zoom(Skirmish.start(128, 1627, 0, 2));
         check(new Mission());
         check(Skirmish.start(128, 1627, 0, 2));
-        System.out.println("Camera OK: 80/128, 16 directions, interpolation, projection, depth, fog, layers and v14/v15 saves");
+        System.out.println("Camera OK: 80/128, 16 directions, zoom/edges, interpolation, projection, depth, fog, layers and v14/v15 saves");
     }
 
     private static void smooth() {
@@ -40,6 +42,64 @@ public final class CameraTest {
         m.cameraTurn = 0;
         m.cameraMotion.advance(t+4*Camera.TURN_NANOS);
         assert new Camera(m).heading() == 0;
+    }
+
+    private static void zoom(Mission m) throws Exception {
+        m.cameraX = 860;
+        m.cameraY = 1190;
+        var normal = new Camera(m);
+        var center = new Point(normal.centerX(), normal.centerY());
+        var base = new BufferedImage(WIDTH,BOTTOM+2,BufferedImage.TYPE_INT_RGB).createGraphics();
+        long now = 1_000_000_000L;
+        m.cameraZoom.step(999,now);
+        assert new Camera(m).zoom() == 1;
+        m.cameraZoom.advance(now+Camera.Zoom.NANOS/2);
+        var middle = new Camera(m);
+        assert middle.zoom() > 1 && middle.zoom() < Camera.Zoom.MAX;
+        long reversal = now+Camera.Zoom.NANOS/2;
+        m.cameraZoom.step(-999,reversal);
+        assert new Camera(m).zoom() == middle.zoom() : "Zoom reversal must not jump";
+        m.cameraZoom.advance(reversal+Camera.Zoom.NANOS);
+        var far = new Camera(m);
+        assert far.zoom() == .8 && far.spanX() > normal.spanX() && far.spanY() > normal.spanY();
+
+        int width = m.map().width*Landscape.TILE, height = m.map().height*Landscape.TILE;
+        for (int steps : new int[]{-999,999}) {
+            now += 4*Camera.Zoom.NANOS;
+            m.cameraZoom.step(steps,now);
+            m.cameraZoom.advance(now+Camera.Zoom.NANOS);
+            for (int turn=0; turn<Camera.STEPS; turn++) {
+                m.cameraTurn = turn;
+                m.cameraX = center.x-WORLD_W/2;
+                m.cameraY = center.y-WORLD_H/2;
+                var camera = new Camera(m);
+                assert camera.centerX() == center.x && camera.centerY() == center.y;
+                var g = camera.ground(base);
+                var p = g.getTransform().transform(new Point2D.Double(center.x+101,center.y+77),null);
+                var pick = camera.world(new Point((int)Math.round(p.getX()),(int)Math.round(p.getY())));
+                assert pick.distance(center.x+101,center.y+77) <= 2 : "Pick at zoom/heading "+camera.zoom()+"/"+turn;
+                var local = camera.local(center.x+101,center.y+77);
+                assert p.distance(camera.screenX(local.x),camera.screenY(local.y)) < 2;
+                g.dispose();
+
+                for (int x : new int[]{0,width}) for (int y : new int[]{0,height}) {
+                    m.cameraX = x==0 ? -100_000 : 100_000;
+                    m.cameraY = y==0 ? -100_000 : 100_000;
+                    var edge = new Camera(m);
+                    assert edge.centerX()>0 && edge.centerX()<width;
+                    assert edge.centerY()>0 && edge.centerY()<height;
+                    var corner = edge.local(x,y);
+                    assert edge.screenX(corner.x)>=0 && edge.screenX(corner.x)<=WIDTH;
+                    assert edge.screenY(corner.y)>=TOP && edge.screenY(corner.y)<=BOTTOM
+                            : "Map corner out of reach at "+turn+"/"+edge.zoom();
+                }
+            }
+        }
+        m.cameraX = center.x-WORLD_W/2;
+        m.cameraY = center.y-WORLD_H/2;
+        var saved = SaveGame.decode(SaveGame.encode(m));
+        assert new Camera(saved).zoom() == 1 && saved.cameraX == m.cameraX && saved.cameraY == m.cameraY;
+        base.dispose();
     }
 
     private static void legacy(Mission m) throws Exception {

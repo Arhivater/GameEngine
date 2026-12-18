@@ -212,10 +212,17 @@ class View extends JPanel {
             }
         };
         addMouseWheelListener(event -> {
-            if (game.screen == PLAY && hud.rotateHall(point(event), event.getWheelRotation())) {
-                mouse = point(event);
+            if (game.screen != PLAY) return;
+            Point cursor = point(event);
+            int steps = event.getWheelRotation();
+            if (hud.rotateHall(cursor, steps)) {
+                mouse = cursor;
                 event.consume();
                 repaint();
+            } else if (cursor.x >= 0 && cursor.x < Game.WIDTH && cursor.y >= TOP && cursor.y < BOTTOM) {
+                mouse = cursor;
+                game.zoomCamera(-steps);
+                event.consume();
             }
         });
         addMouseListener(input);
@@ -572,7 +579,7 @@ class View extends JPanel {
     {
         Camera camera=new Camera(m,game.frameFraction());
         Graphics2D map=camera.ground(g);
-        Rectangle bounds=camera.bounds();
+        Rectangle bounds=Camera.clip(map,m.map());
         if(m.world.layer==0) ground.draw(map,m);
         if(m.world.layer==0)
         {
@@ -735,13 +742,14 @@ class View extends JPanel {
                 int side=anchor.x<hall.x ? -1:1;
                 // Leave the entire label outside the oversized hall, not just its anchor.
                 int padding=Math.max(camera.depth(m.keep)/2,250)+width/2+14;
-                int edge=width/2+6;
+                int left=(int)Math.ceil(camera.localLeft())+width/2+6;
+                int right=(int)Math.floor(camera.localRight())-width/2-6;
                 int target=hall.x+side*padding;
-                if (target<edge || target>WORLD_W-edge) {
+                if (target<left || target>right) {
                     side=-side;
                     target=hall.x+side*padding;
                 }
-                offset=Math.clamp(target,edge,WORLD_W-edge)-anchor.x;
+                offset=(left<=right ? Math.clamp(target,left,right):(left+right)/2)-anchor.x;
                 line(label,0xacc7a375,1.5,x,y,x+offset-side*(width/2),y);
             }
         }

@@ -771,7 +771,7 @@ class Hud {
             Point a=corner[i], b=corner[(i+1)%corner.length];
             line(gg,PAPER,1,a.x*sx/TILE,a.y*sy/TILE,b.x*sx/TILE,b.y*sy/TILE);
         }
-        Point front=camera.unproject(WORLD_W/2,0);
+        Point front=camera.unproject(WORLD_W/2,camera.localTop());
         diamond(gg,PAPER,front.x*sx/TILE,front.y*sy/TILE,5);
         gg.dispose();
         bevel(g,mini.x-2,mini.y-2,mini.width+3,mini.height+3,BRASS);

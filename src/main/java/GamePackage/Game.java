@@ -405,6 +405,7 @@ public class Game extends JFrame {
         }
         if(screen!=PLAY) return;
         mission.cameraMotion.advance(now);
+        mission.cameraZoom.advance(now);
         while(elapsed>=1000000000L/Mission.SECOND && screen==PLAY)
         {
             elapsed-=1000000000L/Mission.SECOND;
@@ -430,13 +431,16 @@ public class Game extends JFrame {
     {
         Camera camera=new Camera(mission);
         double turn=camera.heading();
-        int x=mission.cameraX+Camera.dx(-turn,dx,dy),y=mission.cameraY+Camera.dy(-turn,dx,dy);
-        int width=mission.GameMap.width*TILE,height=mission.GameMap.height*TILE;
-        int spanX=camera.spanX(),spanY=camera.spanY();
-        int clampX=Camera.clampOrigin(x,width,WORLD_W,spanX),clampY=Camera.clampOrigin(y,height,WORLD_H,spanY);
-        // Keep the pivot when an orientation exposes empty space near a map edge.
-        mission.cameraX=dx==0 && dy==0 ? clampX:Math.clamp(x,Math.min(mission.cameraX,clampX),Math.max(mission.cameraX,clampX));
-        mission.cameraY=dx==0 && dy==0 ? clampY:Math.clamp(y,Math.min(mission.cameraY,clampY),Math.max(mission.cameraY,clampY));
+        int horizontal=(int)Math.round(dx/camera.zoom()), vertical=(int)Math.round(dy/camera.zoom());
+        center(camera.centerX()+Camera.dx(-turn,horizontal,vertical),
+                camera.centerY()+Camera.dy(-turn,horizontal,vertical));
+    }
+
+    void zoomCamera(int steps) {
+        if (screen != PLAY || mission == null || steps == 0) return;
+        mission.cameraZoom.step(steps,System.nanoTime());
+        view.drag = null;
+        view.repaint();
     }
 
     void turnCamera(int step) {
@@ -461,9 +465,8 @@ public class Game extends JFrame {
 
     void center(int x, int y)
     {
-        mission.cameraX=x-WORLD_W/2;
-        mission.cameraY=y-WORLD_H/2;
-        pan(0,0);
+        mission.cameraX=Camera.clampCenter(x,mission.map().width*TILE)-WORLD_W/2;
+        mission.cameraY=Camera.clampCenter(y,mission.map().height*TILE)-WORLD_H/2;
     }
 
     GameEntity hit(int x, int y)
@@ -497,8 +500,9 @@ public class Game extends JFrame {
         Camera camera=new Camera(mission,frameFraction());
         Point start=camera.local(a.x,a.y),end=camera.local(b.x,b.y);
         Rectangle rect=new Rectangle(start);
-        rect.add(Math.clamp(end.x,0,WORLD_W-1),Math.clamp(end.y,0,WORLD_H-1));
-        if(rect.width<6 && rect.height<6)
+        rect.add(Math.clamp(end.x,(int)Math.ceil(camera.localLeft()),(int)Math.floor(camera.localRight())),
+                Math.clamp(end.y,(int)Math.ceil(camera.localTop()),(int)Math.floor(camera.localBottom())));
+        if(rect.width*camera.zoom()<6 && rect.height*camera.zoom()<6)
         {
             GameEntity e=hit(a.x,a.y);
             var hall = mission.keep;
