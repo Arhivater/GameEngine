@@ -291,7 +291,40 @@ final class TownHall {
 
     private record Post(int x, int depth) {}
 
+    private static void bellDeck(Graphics2D g, Projection p, int half, int y) {
+        int edge=half+2;
+        // The bottom of each upright meets this one physical deck.
+        var side=p;
+        for (int i=0; i<4; i++,side=side.next()) {
+            if (side.cos<.001) continue;
+            var fascia=side.face(g,edge);
+            box(fascia,BEAM,-edge,y,2*edge,7);
+            line(fascia,0x96673f,2,-edge,y+2,edge,y+2);
+            line(fascia,INK,1.5,-edge,y+7,edge,y+7);
+            fascia.dispose();
+        }
+        var deck=(Graphics2D)g.create();
+        deck.translate(0,y);
+        deck.transform(new java.awt.geom.AffineTransform(p.cos,-.46*p.sin,p.sin,.46*p.cos,0,0));
+        box(deck,BEAM,-edge,-edge,2*edge,2*edge);
+        for (int v=-edge+1; v<edge-1; v+=6) {
+            int row=Math.min(5,edge-v-1);
+            box(deck,shade(0x986a43,Math.floorMod(v*7,19)-9),-edge+1,v,2*edge-2,row);
+            line(deck,0xb88451,1,-edge+2,v+1,edge-2,v+1);
+        }
+        // A hinged hatch in world coordinates, offset so the bell doesn't always hide it.
+        int u=-half+4, v=2;
+        box(deck,INK,u-1,v-1,18,17);
+        box(deck,0xb5804c,u,v,16,15);
+        box(deck,0x9c6a3d,u+2,v+2,12,11);
+        line(deck,0xd3a577,1.3,u+1,v+1,u+14,v+1);
+        for (int hinge:new int[]{u+3,u+10}) box(deck,0x6a5842,hinge,v-1,3,5);
+        box(deck,0x493122,u+6,v+11,5,2);
+        deck.dispose();
+    }
+
     private static void bellFrame(Graphics2D g, Projection p, int half, int y, int age) {
+        bellDeck(g,p,half,y);
         var posts=new java.util.ArrayList<Post>(4);
         for (int u:new int[]{-half,half}) for (int v:new int[]{-half,half})
             posts.add(new Post(p.x(u,v),p.depth(u,v)));
@@ -308,7 +341,6 @@ final class TownHall {
             var f=p.face(g,half);
             line(f,INK,6,-half,y-39,half,y-39);
             line(f,BRASS,3,-half,y-39,half,y-39);
-            line(f,BEAM,5,-half,y,half,y);
             f.dispose();
         }
     }
@@ -1031,7 +1063,7 @@ final class TownHall {
 
     private static void donjon(Graphics2D g, Projection p, double progress, int damage, int tick) {
         var tower=(Graphics2D)g.create();
-        tower.translate(p.x(0,8),p.depth(0,8)*.46);
+        // The central donjon's axis coincides with the courtyard pivot.
         int y=-30;
         int foundation=Math.clamp((int)(progress*310),0,25);
         if (foundation>0) {
@@ -1064,7 +1096,7 @@ final class TownHall {
 
     private static void keepTower(Graphics2D g, Projection p, int tick, int damage, int age,
                                   double fort, int bx, int bd) {
-            int center = p.x(0,8);
+            int center = 0;
             int bellY = (int)(bd*.24)-150;
             if (age >= 0 && bd < 0 && Math.abs(bx-center)<58) {
                 // Only the foreground tower fades. The bell remains at its world anchor.

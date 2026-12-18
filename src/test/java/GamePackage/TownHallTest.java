@@ -42,6 +42,23 @@ class TownHallTest {
         assert color(back,0xff8c2635)==0 : "Back view must not reveal front banners";
     }
 
+    static void centeredDonjon(Mission m) {
+        for (int heading:new int[]{2,4,8,10,12}) {
+            var frame=model(m,heading,0);
+            int center=MODEL_WIDTH/2;
+            boolean found=false;
+            for (int y=34; y<=39; y++) {
+                for (int x=center-19; x<=center+19; x++) {
+                    if ((frame.getRGB(x,y)>>>24)>160) {
+                        assert Math.abs(x-center)<=2 : "The donjon axis shifted at "+heading+": "+x;
+                        found=true;
+                    }
+                }
+            }
+            assert found : "The top of the central finial is missing at "+heading;
+        }
+    }
+
     private static int color(BufferedImage image, int argb) {
         int found=0;
         for (int y=0; y<image.getHeight(); y++) {
@@ -50,6 +67,15 @@ class TownHallTest {
             }
         }
         return found;
+    }
+
+    static void visibleHatch(Mission m) {
+        int visible=0;
+        for (int heading=0; heading<Animation.DIRECTIONS; heading++) {
+            var frame=model(m,heading,0);
+            if (color(frame,0xff9c6a3d)>=3) visible++;
+        }
+        assert visible>=2 : "The stage hatch is visible on T"+m.keep.hallTier()+": "+visible;
     }
 
     private static void idle(Mission m) {
@@ -69,6 +95,7 @@ class TownHallTest {
     }
 
     private static void bell(Mission m, BufferedImage sheet) throws Exception {
+        visibleHatch(m);
         m = SaveGame.decode(SaveGame.encode(m));
         assert TownHall.ringing(m.keep) == -1;
         destruction(SaveGame.decode(SaveGame.encode(m)));
@@ -256,6 +283,7 @@ class TownHallTest {
         research(m,place(m,Shop),ENGINEERING);
         transition(m,FORTRESS,stages);
         anchoredCrest(m);
+        centeredDonjon(m);
         bell(m,bells);
         ImageIO.write(stages,"png",new File("build/hall-upgrade.png"));
         ImageIO.write(bells,"png",new File("build/hall-bells.png"));
