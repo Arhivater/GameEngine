@@ -27,7 +27,7 @@ class HumanTierTest {
             var image = new BufferedImage(300, 380, BufferedImage.TYPE_INT_RGB);
             var g = Art.brush(image);
             Art.grad(g, 0x273446, 0x504434, 0, 0, 300, 380);
-            m.cameraTurn = angle;
+            m.cameraTurn = angle * Camera.QUARTER;
             g.translate(150-m.keep.centerX()*30, 265-m.keep.centerY()*30);
             Kingdom.house(g, m.keep, 31, new Camera(m));
             g.dispose();

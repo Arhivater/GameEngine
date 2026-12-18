@@ -14,7 +14,7 @@ final class TownHall {
         return (int)Math.round((e.width() == GamePrototype.Keep.width ? 125 : 98)/Game.PITCH);
     }
 
-    static void courtyard(Graphics2D g, int half, int turn, int tick, int damage) {
+    static void courtyard(Graphics2D g, int half, double turn, int tick, int damage) {
         tick = idleFrame(tick)*3;
         var ground = (Graphics2D)g.create();
         ground.scale(1,Game.PITCH);
@@ -39,10 +39,12 @@ final class TownHall {
             ground.rotate(Math.PI/2);
         }
         ground.dispose();
+        double angle = (turn-1)*Math.PI/2;
+        double cos = Math.cos(angle), sin = Math.sin(angle);
         for (int s : new int[]{-1,1}) {
             for (int t : new int[]{-1,1}) {
-                int x=s*(edge-17);
-                int y=(int)(t*(edge-17)*Game.PITCH);
+                int x=(int)Math.round((s*cos-t*sin)*(edge-17));
+                int y=(int)Math.round((s*sin+t*cos)*(edge-17)*Game.PITCH);
                 oval(g,0x6815101a,x+4,y,20,7);
                 blocks(g,x-11,y-22,22,22,8,0x9d8166);
                 box(g,INK,x-14,y-26,28,6);
@@ -444,8 +446,8 @@ final class TownHall {
 
     // Local u runs across the front, v points out through the main gate.
     private record Projection(double cos, double sin) {
-        static Projection at(int heading) {
-            double a = Math.PI/2 - Math.floorMod(heading, Animation.DIRECTIONS)*2*Math.PI/Animation.DIRECTIONS;
+        static Projection at(double heading) {
+            double a = Math.PI/2 - (heading % Animation.DIRECTIONS)*2*Math.PI/Animation.DIRECTIONS;
             return new Projection(Math.cos(a), Math.sin(a));
         }
 
@@ -837,7 +839,7 @@ final class TownHall {
         }
     }
 
-    static void draw(Graphics2D g, GameEntity e, int heading, int phase, int clock) {
+    static void draw(Graphics2D g, GameEntity e, double heading, int phase, int clock) {
         paint(g,e,heading,phase,clock,-1);
     }
 
@@ -887,7 +889,7 @@ final class TownHall {
         return Math.min(Animation.POSES-1,(m.tick-m.keep.destroyedAt)/2);
     }
 
-    static void site(Graphics2D g, Mission m, int heading, int frame) {
+    static void site(Graphics2D g, Mission m, double heading, int frame) {
         if (m.ruins.workTime==0) {
             destruction(g,m.keep,heading,frame);
             return;
@@ -911,14 +913,14 @@ final class TownHall {
         }
         box(g,INK,-half,deck,2*half,8);
         box(g,EDGE,-half,deck,2*half,3);
-        Kingdom.scaffold(g,-30,69,heading*4/Animation.DIRECTIONS,m.keep.hallTier(),built);
+        Kingdom.scaffold(g,-30,69,((int)Math.round(heading/Camera.QUARTER)) & 3,m.keep.hallTier(),built);
     }
 
-    static void destruction(Graphics2D g, GameEntity e, int heading, int frame) {
+    static void destruction(Graphics2D g, GameEntity e, double heading, int frame) {
         paint(g,e,heading,-1,frame*3,frame);
     }
 
-    private static void paint(Graphics2D g, GameEntity e, int heading, int phase, int clock, int ruin) {
+    private static void paint(Graphics2D g, GameEntity e, double heading, int phase, int clock, int ruin) {
         var p = Projection.at(heading);
         int tick = idleFrame(clock)*3;
         int damage = ruin<0 && !e.alive() ? 0 : Regalia.health(e);

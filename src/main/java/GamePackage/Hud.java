@@ -409,7 +409,7 @@ class Hud {
         minimap(g,m);
         view.button(g,keys.key("layer")+(m.world.layer==0 ? "  Поверхность":"  Подземелье"),1680,TOP+12,218,40,false,view.game::layer);
         Rectangle compass=new Rectangle(1619,TOP+12,47,40);
-        view.button(g,new String[]{"С","З","Ю","В"}[m.cameraTurn],compass.x,compass.y,compass.width,compass.height,
+        view.button(g,(m.cameraTurn==0 ? "С":(m.cameraTurn+1)+"/16"),compass.x,compass.y,compass.width,compass.height,
                 m.cameraTurn!=0,()->view.game.turnCamera(0));
         String hint=m.tick<m.hintUntil ? m.hint:"";
         if(view.game.buildingMenu && view.game.placing==null) hint="Выберите здание   •   Esc  Отмена";
@@ -766,9 +766,11 @@ class Hud {
         }
         if(m.hasKeep() && m.active()==m.keep && m.world.layer==0) diamond(gg,GREEN,(m.rallyX+.5)*sx,(m.rallyY+.5)*sy,4);
         Camera camera=new Camera(m);
-        Rectangle footprint=camera.bounds();
-        frame(gg,PAPER,(int)(footprint.x*sx/TILE),(int)(footprint.y*sy/TILE),
-                Math.max(1,(int)(footprint.width*sx/TILE)-1),Math.max(1,(int)(footprint.height*sy/TILE)-1));
+        Point[] corner=camera.corners();
+        for (int i=0;i<corner.length;i++) {
+            Point a=corner[i], b=corner[(i+1)%corner.length];
+            line(gg,PAPER,1,a.x*sx/TILE,a.y*sy/TILE,b.x*sx/TILE,b.y*sy/TILE);
+        }
         Point front=camera.unproject(WORLD_W/2,0);
         diamond(gg,PAPER,front.x*sx/TILE,front.y*sy/TILE,5);
         gg.dispose();

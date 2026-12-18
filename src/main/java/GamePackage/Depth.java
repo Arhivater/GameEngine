@@ -12,10 +12,10 @@ final class Depth {
     private static final int HALL_X = 280, HALL_Y = 440;
     private final BufferedImage hall = new BufferedImage(2*HALL_X,660,BufferedImage.TYPE_INT_ARGB_PRE);
     private GameEntity paintedHall;
-    private int paintedAngle;
+    private double paintedAngle;
 
     boolean covers(GameEntity e, Camera camera, Point cursor) {
-        if (paintedHall != e || camera.orientation(e) != paintedAngle) return false;
+        if (paintedHall != e || camera.hallHeading(e) != paintedAngle) return false;
         Point anchor = camera.local(e.centerX()*30,e.centerY()*30);
         int x = cursor.x-anchor.x+HALL_X;
         int y = (int)Math.round((cursor.y-anchor.y)*Game.PITCH)+HALL_Y;
@@ -33,7 +33,7 @@ final class Depth {
         g.translate(0,half*Game.PITCH-86*scale);
         g.scale(scale,scale);
         int frame = TownHall.ruinFrame(m);
-        int heading = camera.orientation(e)*(Animation.DIRECTIONS/4);
+        double heading = camera.hallHeading(e);
         TownHall.site(g,m,heading,frame);
         g.dispose();
     }
@@ -42,7 +42,7 @@ final class Depth {
     private void settlement(Graphics2D g, Mission m, GameEntity e, List<GameEntity> visible, Camera camera) {
         int x=e.centerX()*30, y=e.centerY()*30;
         var center=camera.local(x,y);
-        paintedAngle = camera.orientation(e);
+        paintedAngle = camera.hallHeading(e);
         paintedHall = e;
         var f = Art.brush(hall);
         f.setComposite(AlphaComposite.Clear);
@@ -50,12 +50,12 @@ final class Depth {
         f.setComposite(AlphaComposite.SrcOver);
         f.translate(HALL_X,HALL_Y);
         int half = camera.width(e)/2;
-        if (half > 90) TownHall.courtyard(f,half,paintedAngle,m.tick,Regalia.health(e));
+        if (half > 90) TownHall.courtyard(f,half,paintedAngle/Camera.QUARTER,m.tick,Regalia.health(e));
         double scale = half > 90 ? 1.48 : 1;
         var building = (Graphics2D)f.create();
         building.translate(0,half*Game.PITCH-86*scale);
         building.scale(scale,scale);
-        TownHall.draw(building,e,paintedAngle*(Animation.DIRECTIONS/4),Kingdom.cycle(e,m.tick),m.tick);
+        TownHall.draw(building,e,paintedAngle,Kingdom.cycle(e,m.tick),m.tick);
         building.dispose();
         int base = camera.foot(e);
         f.setComposite(AlphaComposite.DstOut);

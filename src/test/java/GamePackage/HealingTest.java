@@ -40,17 +40,17 @@ class HealingTest {
                 advance(m, priest, 1);
                 assert priest.shownFacing == d && unit.HitPoints == type.HitPointsMax - 5;
                 assert priest.mana == 30;
-                for (int turn = 0; turn < 4; turn++) {
+                for (int turn : new int[]{0,1,4,7,8,12}) {
                     m.cameraTurn = turn;
                     Camera camera = new Camera(m);
-                    assert camera.unitFacing(priest) == (d + 4 * turn) % 16;
+                    assert camera.unitFacing(priest) == (d + turn) % 16;
                     var g = Art.brush(pulse);
                     g.setComposite(java.awt.AlphaComposite.Clear);
                     g.fillRect(0, 0, 500, 500);
                     g.setComposite(java.awt.AlphaComposite.SrcOver);
                     g.translate(250, 250);
                     g.scale(1, Game.PITCH);
-                    g.rotate(turn * Math.PI / 2);
+                    g.rotate(turn * Math.PI / 8);
                     g.translate(-camera.unitX(priest), -camera.unitY(priest));
                     Leif.draw(g, m, camera, priest);
                     g.dispose();
@@ -67,7 +67,7 @@ class HealingTest {
                 }
             }
         }
-        System.out.println("OK • single-target healing for " + count + " mobile types × 16 directions, four camera turns");
+        System.out.println("OK • single-target healing for " + count + " mobile types × 16 directions, six representative camera angles");
     }
 
     private static void automatic() {

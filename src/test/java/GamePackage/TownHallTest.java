@@ -10,7 +10,7 @@ import static GamePackage.HumanTierTest.*;
 
 class TownHallTest {
     private static BufferedImage render(Mission m, int angle) {
-        m.cameraTurn = angle;
+        m.cameraTurn = angle * Camera.QUARTER;
         var image = new BufferedImage(280, 380, BufferedImage.TYPE_INT_RGB);
         var g = Art.brush(image);
         Art.grad(g, 0x263346, 0x504434, 0, 0, 280, 380);

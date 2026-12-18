@@ -3,13 +3,51 @@ package GamePackage;
 import java.awt.Graphics2D;
 import java.awt.Point;
 import java.awt.Rectangle;
+import java.awt.geom.AffineTransform;
 import static GamePackage.Game.*;
 import static GamePackage.Landscape.TILE;
 
 /** World stays north-up; only view coordinates and appearance change. */
 final class Camera {
-    private final int turn, centerX, centerY;
-    private final double fraction;
+    static final int STEPS = 16, QUARTER = STEPS / 4;
+    static final long TURN_NANOS = 225_000_000L;
+    private static final double STEP = 2 * Math.PI / STEPS;
+
+    /** Render-only state; saves keep the destination step, never a partial turn. */
+    static final class Motion {
+        private int destination;
+        private double from, delta, shown;
+        private long started, duration;
+        private boolean moving;
+
+        double heading(int saved) {
+            return moving && saved == destination ? shown : saved;
+        }
+
+        void start(int saved, int target, long now) {
+            from = heading(saved);
+            double forward = target - from;
+            forward -= STEPS * Math.floor((forward + STEPS / 2.0) / STEPS);
+            if (forward == -STEPS / 2.0) forward = STEPS / 2.0;
+            delta = forward;
+            shown = from;
+            destination = target;
+            started = now;
+            duration = TURN_NANOS + (long)(Math.max(0, Math.abs(delta) - 1) * 22_000_000L);
+            moving = Math.abs(delta) > 1e-8;
+        }
+
+        void advance(long now) {
+            if (!moving) return;
+            double t = Math.clamp((now - started) / (double)duration, 0, 1);
+            // Smoothstep: no jump in position at either endpoint, even if retargeted.
+            shown = from + delta * t*t*(3 - 2*t);
+            if (t >= 1) moving = false;
+        }
+    }
+
+    private final int centerX, centerY;
+    private final double fraction, heading, cos, sin;
 
     Camera(Mission m) {
         this(m,0);
@@ -17,57 +55,91 @@ final class Camera {
 
     Camera(Mission m, double fraction) {
         this.fraction = fraction;
-        turn = m.cameraTurn;
+        heading = m.cameraMotion.heading(m.cameraTurn);
+        cos = clean(Math.cos(heading * STEP));
+        sin = clean(Math.sin(heading * STEP));
         centerX = m.cameraX + WORLD_W / 2;
         centerY = m.cameraY + WORLD_H / 2;
     }
 
-    static int dx(int turn, int x, int y) {
-        return switch (turn & 3) {
-            case 1 -> -y;
-            case 2 -> -x;
-            case 3 -> y;
-            default -> x;
-        };
+    private static double clean(double value) {
+        return Math.abs(value) < 1e-12 ? 0 : value;
     }
 
-    static int dy(int turn, int x, int y) {
-        return dx(turn, y, -x);
+    static int dx(double steps, int x, int y) {
+        return (int)Math.round(Math.cos(steps * STEP) * x - Math.sin(steps * STEP) * y);
     }
+
+    static int dy(double steps, int x, int y) {
+        return dx(steps, y, -x);
+    }
+
+    double heading() { return heading; }
 
     int facing(int direction) {
-        return (direction + turn * 4) & 15;
+        return Math.floorMod(direction + (int)Math.round(heading), STEPS);
     }
 
+    /** Existing facade art uses cardinal views. The hall uses its continuous projection. */
     int width(GameEntity e) {
-        return ((turn & 1) == 0 ? e.width() : e.height()) * TILE;
+        return (quadrant() % 2 == 0 ? e.width() : e.height()) * TILE;
     }
 
     int height(GameEntity e) {
-        return ((turn & 1) == 0 ? e.height() : e.width()) * TILE;
+        return (quadrant() % 2 == 0 ? e.height() : e.width()) * TILE;
     }
 
+    private int quadrant() { return (int)Math.round(heading / QUARTER) & 3; }
+
     int orientation(GameEntity e) {
-        return (e.rotation + turn) & 3;
+        return (e.rotation + quadrant()) & 3;
+    }
+
+    double hallHeading(GameEntity e) {
+        return e.rotation * QUARTER + heading;
+    }
+
+    int depth(GameEntity e) {
+        return (int)Math.round(TILE * (Math.abs(sin) * e.width() + Math.abs(cos) * e.height()));
+    }
+
+    int spanX() { return span(WORLD_W, WORLD_H); }
+    int spanY() { return span(WORLD_H, WORLD_W); }
+
+    private int span(int axis, int cross) {
+        return (int)Math.ceil(Math.abs(cos) * axis + Math.abs(sin) * cross - 1e-9);
     }
 
     Point local(int x, int y) {
-        return new Point(WORLD_W / 2 + dx(turn, x - centerX, y - centerY),
-                WORLD_H / 2 + dy(turn, x - centerX, y - centerY));
+        double u = x - centerX, v = y - centerY;
+        return new Point(WORLD_W / 2 + (int)Math.round(cos*u - sin*v),
+                WORLD_H / 2 + (int)Math.round(sin*u + cos*v));
     }
 
     Point world(Point p) {
-        return unproject((int)Math.floor(p.x / ZOOM), (int)Math.floor((p.y - TOP) / GROUND_Y));
+        double x = p.x / ZOOM - WORLD_W / 2, y = (p.y - TOP) / GROUND_Y - WORLD_H / 2;
+        return new Point(centerX + (int)Math.floor(cos*x + sin*y + 1e-9),
+                centerY + (int)Math.floor(-sin*x + cos*y + 1e-9));
     }
 
-    Point unproject(int u, int v) {
-        int x = u - WORLD_W / 2, y = v - WORLD_H / 2;
-        return new Point(centerX + dx(-turn, x, y), centerY + dy(-turn, x, y));
+    Point unproject(double u, double v) {
+        double x = u - WORLD_W / 2, y = v - WORLD_H / 2;
+        return new Point(centerX + (int)Math.round(cos*x + sin*y),
+                centerY + (int)Math.round(-sin*x + cos*y));
+    }
+
+    Point[] corners() {
+        return new Point[]{unproject(0,0), unproject(WORLD_W,0),
+                unproject(WORLD_W,WORLD_H), unproject(0,WORLD_H)};
     }
 
     Rectangle bounds() {
-        Point a = unproject(0, 0), b = unproject(WORLD_W, WORLD_H);
-        return new Rectangle(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+        Point[] corners = corners();
+        var result = new Rectangle(corners[0]);
+        for (int i = 1; i < corners.length; i++) result.add(corners[i]);
+        // Cover subpixel rounding of the corners at oblique angles.
+        if (cos != 0 && sin != 0) result.grow(1,1);
+        return result;
     }
 
     Graphics2D ground(Graphics2D g) {
@@ -76,14 +148,17 @@ final class Camera {
         world.translate(0, TOP);
         world.scale(ZOOM, GROUND_Y);
         world.translate(WORLD_W / 2, WORLD_H / 2);
-        world.transform(java.awt.geom.AffineTransform.getQuadrantRotateInstance(turn));
+        // Keep exact coefficients at the cardinal views as well.
+        world.transform(new AffineTransform(cos, sin, -sin, cos, 0, 0));
         world.translate(-centerX, -centerY);
         return world;
     }
 
     Graphics2D upright(Graphics2D world, int x, int y) {
         Graphics2D g = (Graphics2D)world.create();
-        g.transform(java.awt.geom.AffineTransform.getQuadrantRotateInstance(-turn, x, y));
+        g.translate(x, y);
+        g.transform(new AffineTransform(cos, -sin, sin, cos, 0, 0));
+        g.translate(-x, -y);
         return g;
     }
 
@@ -117,7 +192,7 @@ final class Camera {
     }
 
     int foot(GameEntity e) {
-        if (!e.mobile()) return local(e.centerX() * 30, e.centerY() * 30).y + height(e) / 2 - 6;
+        if (!e.mobile()) return local(e.centerX() * 30, e.centerY() * 30).y + depth(e) / 2 - 6;
         return local(unitX(e), unitY(e)).y + 19 - unitRise(e) + (e.origin.air ? 9946 : 0);
     }
 

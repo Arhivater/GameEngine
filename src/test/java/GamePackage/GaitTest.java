@@ -166,10 +166,10 @@ public final class GaitTest {
         assert between.unitX(actor)!=fromX || between.unitY(actor)!=fromY;
         assert IdleAct.pose(actor,m.tick).gesture()==0;
         int worldFacing=GameEntity.direction(Map.dx[dir],Map.dy[dir]);
-        for(int turn=0;turn<4;turn++) {
+        for(int turn=0;turn<Camera.STEPS;turn++) {
             m.cameraTurn=turn;
             Camera rotated=new Camera(m,.5);
-            assert rotated.unitFacing(actor)==((worldFacing+turn*4)&15);
+            assert rotated.unitFacing(actor)==((worldFacing+turn)&15);
             assert rotated.unitX(actor)==between.unitX(actor) && rotated.unitY(actor)==between.unitY(actor);
         }
         m.tick=0;

@@ -39,9 +39,10 @@ public final class CameraInputProbe {
                 int ox = m.cameraX, oy = m.cameraY;
                 int[] site = validField(m,worker);
                 m.select(null);
-                for (int turn = 0; turn < 4; turn++) {
+                for (int turn = 0; turn < Camera.STEPS; turn++) {
                     if (turn > 0) game.handle(KeyEvent.VK_RIGHT,Controls.ALT | KeyEvent.VK_RIGHT);
                     assert m.cameraTurn == turn && m.cameraX == ox && m.cameraY == oy;
+                    m.cameraMotion.advance(System.nanoTime()+2*Camera.TURN_NANOS);
                     Camera camera = new Camera(m);
                     Point p = screen(game,camera.local(View.x(worker),View.groundY(worker)), -23-View.rise(worker));
                     click(game,p,MouseEvent.BUTTON1);
@@ -52,9 +53,9 @@ public final class CameraInputProbe {
                     game.placing = Field;
                     game.angle = 0;
                     send(game,MouseEvent.MOUSE_MOVED,cell,MouseEvent.NOBUTTON,0);
-                    render(game,null);
+                    if (turn % 4 == 1 || turn == 7) render(game,null);
                     assert m.sites.plan(worker,Field,site[0],site[1],game.angle).error().isEmpty();
-                    if (turn == 3) {
+                    if (turn == 7) {
                         click(game,cell,MouseEvent.BUTTON1);
                         GameEntity actual = m.GameMap.GroundLevel[site[0]][site[1]];
                         assert actual != null && actual.origin == Field && actual.rotation == 0;
@@ -67,10 +68,23 @@ public final class CameraInputProbe {
                 send(game,MouseEvent.MOUSE_DRAGGED,new Point(630,300),MouseEvent.NOBUTTON,InputEvent.BUTTON2_DOWN_MASK);
                 send(game,MouseEvent.MOUSE_RELEASED,new Point(630,300),MouseEvent.BUTTON2,0);
                 assert m.cameraTurn == 1;
+                m.cameraMotion.advance(System.nanoTime()+2*Camera.TURN_NANOS);
                 game.pan(30,0);
-                assert m.cameraX == ox && m.cameraY == oy-30;
+                assert m.cameraX == ox+Camera.dx(-1,30,0) && m.cameraY == oy+Camera.dy(-1,30,0);
                 game.handle(KeyEvent.VK_UP,Controls.ALT | KeyEvent.VK_UP);
                 assert m.cameraTurn == 0;
+                long begin = 100000000L;
+                m.cameraMotion.start(0,1,begin);
+                m.cameraTurn = 1;
+                m.cameraMotion.advance(begin+Camera.TURN_NANOS/2);
+                game.center(worker);
+                Camera middle = new Camera(m);
+                assert middle.heading() == .5;
+                render(game,null);
+                m.select(null);
+                Point sprite = screen(game,middle.local(View.x(worker),View.groundY(worker)), -23-View.rise(worker));
+                click(game,sprite,MouseEvent.BUTTON1);
+                assert m.active() == worker : "Selection during an eased turn";
             }
         }
 
@@ -80,15 +94,17 @@ public final class CameraInputProbe {
         game.view.setSize(1920,1080);
         String output = System.getProperty("tesil.cameraScreens");
         if (output != null) {
-            for (int turn = 0; turn < 4; turn++) {
+            for (int turn = 0; turn < Camera.STEPS; turn++) {
                 if (turn > 0) game.turnCamera(1);
+                village.cameraMotion.advance(System.nanoTime()+2*Camera.TURN_NANOS);
                 render(game,Path.of(output,"camera-"+turn+".png"));
             }
             game.turnCamera(1);
+            village.cameraMotion.advance(System.nanoTime()+2*Camera.TURN_NANOS);
             render(game,Path.of(output,"camera-return.png"));
         }
         if (game.view.ground != null) game.view.ground.close();
-        System.out.println("Camera input OK: 80/128, 1366/1920, unit, ground order, actual construction, keyboard and mouse");
+        System.out.println("Camera input OK: 16 steps + mid-turn hit, 80/128, 1366/1920, unit, ground order, actual construction, keyboard and mouse");
     }
 
     private static int[] validField(Mission m,GameEntity worker) {

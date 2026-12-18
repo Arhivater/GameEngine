@@ -236,7 +236,7 @@ final class Kingdom {
 
             hoist.dispose();
         }
-        else if (t == Keep) TownHall.draw(f,e,angle*(Animation.DIRECTIONS/4),p,tick);
+        else if (t == Keep) TownHall.draw(f,e,camera==null ? angle*Camera.QUARTER:camera.hallHeading(e),p,tick);
         else hall(f,e,p,tick,w,h,angle);
         if(t!=Keep && (t!=Shaft || angle!=0))
         {

@@ -57,6 +57,7 @@ class Mission {
     List<GameEntity> selected=new ArrayList<>();
     int tick, wave, nextWave=FIRST, training, delivered, recruited, stage;
     int cameraX,cameraY,cameraTurn;
+    final Camera.Motion cameraMotion=new Camera.Motion();
     String hint="";
     int hintUntil;
     int markX,markY,markUntil;

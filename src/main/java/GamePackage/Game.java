@@ -404,6 +404,7 @@ public class Game extends JFrame {
             view.repaint();
         }
         if(screen!=PLAY) return;
+        mission.cameraMotion.advance(now);
         while(elapsed>=1000000000L/Mission.SECOND && screen==PLAY)
         {
             elapsed-=1000000000L/Mission.SECOND;
@@ -427,10 +428,11 @@ public class Game extends JFrame {
 
     void pan(int dx, int dy)
     {
-        int turn=mission.cameraTurn;
+        Camera camera=new Camera(mission);
+        double turn=camera.heading();
         int x=mission.cameraX+Camera.dx(-turn,dx,dy),y=mission.cameraY+Camera.dy(-turn,dx,dy);
         int width=mission.GameMap.width*TILE,height=mission.GameMap.height*TILE;
-        int spanX=(turn&1)==0 ? WORLD_W:WORLD_H,spanY=(turn&1)==0 ? WORLD_H:WORLD_W;
+        int spanX=camera.spanX(),spanY=camera.spanY();
         int clampX=Camera.clampOrigin(x,width,WORLD_W,spanX),clampY=Camera.clampOrigin(y,height,WORLD_H,spanY);
         // Keep the pivot when an orientation exposes empty space near a map edge.
         mission.cameraX=dx==0 && dy==0 ? clampX:Math.clamp(x,Math.min(mission.cameraX,clampX),Math.max(mission.cameraX,clampX));
@@ -439,7 +441,11 @@ public class Game extends JFrame {
 
     void turnCamera(int step) {
         if (screen != PLAY || mission == null) return;
-        mission.cameraTurn = step == 0 ? 0 : (mission.cameraTurn + step) & 3;
+        int next = step == 0 ? 0 : Math.floorMod(mission.cameraTurn + step, Camera.STEPS);
+        if (next != mission.cameraTurn) {
+            mission.cameraMotion.start(mission.cameraTurn,next,System.nanoTime());
+            mission.cameraTurn=next;
+        }
         view.drag = null;
         view.repaint();
     }
@@ -448,8 +454,9 @@ public class Game extends JFrame {
     {
         mission.world.switchTo(e.location.depth);
         int offset = e == mission.keep && Kingdom.human(e) ? TownHall.focus(e) : 0;
-        center(e.centerX()*30+Camera.dx(-mission.cameraTurn,0,-offset),
-                e.centerY()*30+Camera.dy(-mission.cameraTurn,0,-offset));
+        double heading = new Camera(mission).heading();
+        center(e.centerX()*30+Camera.dx(-heading,0,-offset),
+                e.centerY()*30+Camera.dy(-heading,0,-offset));
     }
 
     void center(int x, int y)

@@ -70,7 +70,7 @@ class BuildingDamageTest {
             for (var type : new GamePrototype[]{Keep,Camp,Field,Barracks,Shop,Shaft,Shrine,Lamp,Tower,Yard}) {
                 var e = new GameEntity(type,match.GameMap,match.TheHuman,8,8,0,true);
                 for (int a=0; a<4; a++) {
-                    match.cameraTurn = a;
+                    match.cameraTurn = a * Camera.QUARTER;
                     check(e,null,0);
                 }
             }

@@ -601,8 +601,8 @@ class View extends JPanel {
             boolean working = site.workTime>0;
             String name = working ? "Восстановление  "+site.workTime*100/Repair.duration(m)+"%" :
                     "Руины • Т"+m.keep.hallTier();
-            tag(label,x,y+camera.height(site)/2+33,name,GOLD);
-            bar(label,x-61,y+camera.height(site)/2+41,122,site);
+            tag(label,x,y+camera.depth(site)/2+33,name,GOLD);
+            bar(label,x-61,y+camera.depth(site)/2+41,122,site);
             label.dispose();
         }
         for(GameEntity e:new GameEntity[]{m.keep,m.camp})
@@ -611,7 +611,7 @@ class View extends JPanel {
             int x=e.centerX()*30,y=e.centerY()*30;
 
             boolean hall = e==m.keep && Kingdom.human(e);
-            int labelY = hall ? y+camera.height(e)/2+33 : y+92;
+            int labelY = hall ? y+camera.depth(e)/2+33 : y+92;
             if(e.owner==m.enemy || e!=m.keep || !Kingdom.human(e) || m.active()==e || e.HitPoints<e.maxHealth()) {
                 Graphics2D name=camera.upright(map,x,y);
                 tag(name,x,labelY,hall ? "Ратуша • Т"+e.hallTier() : e.origin.name,e.owner==m.TheHuman ? PAPER:0xff9f78);

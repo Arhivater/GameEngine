@@ -79,7 +79,7 @@ final class Aftermath {
             else {
                 f.translate(x,y);
                 f.scale(1,1/Game.PITCH);
-                if(t.strike) flourish(f,t,age,mode,m.cameraTurn);
+                if(t.strike) flourish(f,t,age,mode,camera.heading());
                 else if (t.type == Trebuchet) {
                     double k = Math.min(1, age/16.);
                     oval(f,0x85110f20,0,0,32,9);
@@ -123,7 +123,7 @@ final class Aftermath {
         }
     }
 
-    private static void flourish(Graphics2D f,Trace t,int age,int mode,int turn)
+    private static void flourish(Graphics2D f,Trace t,int age,int mode,double turn)
     {
         int variant=t.seed%5;
         double k=age/(mode==0 ? 15.:6.);
