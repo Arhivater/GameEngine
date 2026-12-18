@@ -924,10 +924,10 @@ final class TownHall {
         var yard=(Graphics2D)g.create();
         yard.translate(x,foot);
         if (damage<3) {
-            for (int u : new int[]{-13,13}) {
+            for (int v : new int[]{-10,10}) {
                 var bundle=(Graphics2D)yard.create();
-                bundle.translate(p.x(u,0),p.depth(u,0)*.46);
-                solidBox(bundle,p,9,15,u<0 ? -13:-20,0,0x966134);
+                bundle.translate(p.x(0,v),p.depth(0,v)*.46);
+                solidBox(bundle,p,7,8,v<0 ? -13:-20,0,0x966134);
                 bundle.dispose();
             }
         } else BuildingDamage.rubble(yard,0,0,2,.75);
@@ -1135,7 +1135,9 @@ final class TownHall {
         if (e.width()<GamePrototype.Keep.width) foundation(g,p,e.plinth);
         else if (ruin<0) oval(g,0x33171119,0,42,106,38);
         int bx = p.x(-70,-67), bd = p.depth(-70,-67);
-        int gx = p.x(69,-32), gd = p.depth(69,-32);
+        // The small T1 stack is inside the palisade, clear of the cabin wall.
+        int annexU = level==1 ? 63:69;
+        int gx = p.x(annexU,-32), gd = p.depth(annexU,-32);
         var layers = new java.util.ArrayList<Layer>(10);
         layers.add(new Layer(0,0,3,part -> core(part,p,level,tick,phase,damage,age,fort,bx,bd)));
         Projection boundary=p;
