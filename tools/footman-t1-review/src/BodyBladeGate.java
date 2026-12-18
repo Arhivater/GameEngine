@@ -3,7 +3,7 @@ import jdk.internal.org.objectweb.asm.*;
 import jdk.internal.org.objectweb.asm.tree.*;
 import static jdk.internal.org.objectweb.asm.Opcodes.*;
 
-/** Suppresses the old sword only while the dedicated fall sprite is being rendered. */
+/** Isolates the native shield stamp and suppresses the legacy sword in the fall sprite. */
 final class BodyBladeGate {
     public static void main(String[] args) throws Exception {
         Path path = Path.of(args[0]);
@@ -16,6 +16,20 @@ final class BodyBladeGate {
         i.add(new InsnNode(RETURN));
         i.add(original);
         blade.instructions.insert(i);
+        // A fresh renderer's image contains no other parts. Preserve the native
+        // shield sprite, projection, face and rim instead of redrawing the prop.
+        String owner = "GamePackage/FootmanPrototype";
+        String image = "Ljava/awt/image/BufferedImage;";
+        var shieldOnly = new MethodNode(ACC_FINAL, "aftermathShield", "()" + image, null, null);
+        shieldOnly.instructions.add(new VarInsnNode(ALOAD, 0));
+        shieldOnly.instructions.add(new MethodInsnNode(INVOKESPECIAL, owner, "shield", "()V", false));
+        shieldOnly.instructions.add(new VarInsnNode(ALOAD, 0));
+        shieldOnly.instructions.add(new FieldInsnNode(GETFIELD, owner, "g", "Ljava/awt/Graphics2D;"));
+        shieldOnly.instructions.add(new MethodInsnNode(INVOKEVIRTUAL, "java/awt/Graphics2D", "dispose", "()V", false));
+        shieldOnly.instructions.add(new VarInsnNode(ALOAD, 0));
+        shieldOnly.instructions.add(new FieldInsnNode(GETFIELD, owner, "image", image));
+        shieldOnly.instructions.add(new InsnNode(ARETURN));
+        node.methods.add(shieldOnly);
         ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES|ClassWriter.COMPUTE_MAXS);
         node.accept(writer);
         Files.write(path,writer.toByteArray());

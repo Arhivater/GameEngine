@@ -21,12 +21,29 @@ final class GuardDeathMatrix {
    assert !e.inflictDamage(e.HitPoints);
    var t=m.aftermath.items.stream().filter(v->!v.strike()&&v.seed()==e.id).findFirst().orElseThrow();
    assert t.type()==GamePrototype.Guard && t.dx()==d && t.dy()==0x4754 && c.facing(t.dx())==f;
+   int contact=GuardAftermath.SHIELD_CONTACT_FRAME;
+   assert GuardAftermath.deathPose(contact-1).release<1 && GuardAftermath.deathPose(contact).release==1;
+   assert GuardAftermath.groundShield(f,contact-1)==null;
+   var restingShield=GuardAftermath.groundShield(f,contact);
+   int shieldPixels=0;
+   for(int u=0;u<restingShield.getWidth();u++)for(int v=0;v<restingShield.getHeight();v++)
+    if((restingShield.getRGB(u,v)>>>24)>0)shieldPixels++;
+   assert shieldPixels>30;
+   for(int k=contact;k<=15;k++)assert GuardAftermath.groundShield(f,k)==restingShield;
    var bytes=new ByteArrayOutputStream();m.aftermath.write(new DataOutputStream(bytes));
    var restored=new Aftermath();restored.read(new DataInputStream(new ByteArrayInputStream(bytes.toByteArray())),m);
    assert restored.items.getLast().equals(t);
    int body=m.rules.get(Scenario.Key.BODY)*Mission.SECOND, bones=m.rules.get(Scenario.Key.BONES)*Mission.SECOND;
    int[] ticks=new int[25];for(int j=0;j<20;j++)ticks[j]=j;
    ticks[20]=body-1;ticks[21]=body;ticks[22]=body+bones-2;ticks[23]=body+bones-1;ticks[24]=body+bones;
+   var planted = new BufferedImage(232,176,BufferedImage.TYPE_INT_ARGB);
+   if(f>=12 && f<=14){
+    var swordGraphics=planted.createGraphics();
+    swordGraphics.translate(X,Y);
+    swordGraphics.scale(1,1/Game.PITCH);
+    GuardAftermath.drawPlantedSword(swordGraphics,f);
+    swordGraphics.dispose();
+   }
    BufferedImage finalBody=null, finalBones=null;
    for(int age:ticks){
     m.tick=t.born()+age;
@@ -36,6 +53,19 @@ final class GuardDeathMatrix {
     m.aftermath.draw(g,m,0);g.dispose();
     int visible=0;for(int u=0;u<img.getWidth();u++)for(int v=0;v<img.getHeight();v++)if((img.getRGB(u,v)>>>24)>0)visible++;
     assert age<body+bones?visible>90:visible==0 : d+" "+age+" "+visible;
+    // From the visible contact frame onward, all opaque pixels of the
+    // planted sword must stay visible (no hand-dependent shortening).
+    if(f>=12 && f<=14 && age>=9 && age<body+bones){
+     int covered=0, expected=0;
+     for(int u=0;u<img.getWidth();u++)for(int v=0;v<img.getHeight();v++){
+      int pixel=planted.getRGB(u,v);
+      if((pixel>>>24)==255){
+       expected++;
+       if(img.getRGB(u,v)!=pixel)covered++;
+      }
+     }
+     assert expected>30 && covered==0 : "planted sword occluded "+d+"/"+age+" ("+covered+")";
+    }
     if(age==19)finalBody=img;
     if(age==body-1)assert same(finalBody,img);
     if(age==body)finalBones=img;
@@ -43,7 +73,7 @@ final class GuardDeathMatrix {
     save(out,d,age,img);
    }
    assert !m.aftermath.items.contains(t);
-   System.out.printf("%02d: body %d ticks, bones %d ticks; save/load marker and removal OK%n",d,body,bones);
+   System.out.printf("%02d: body %d ticks, bones %d ticks; shield contact stamp, save/load marker and removal OK%n",d,body,bones);
   }
  }
  static boolean same(BufferedImage a,BufferedImage b){

@@ -11,7 +11,6 @@ final class GuardAftermath {
     private static final int BONE = 0xc3ac88;
     private static final int BONE_LIGHT = 0xe7d3ae;
     private static final int BONE_DARK = 0x847055;
-    private static final int SHIELD = 0x2b62aa;
     private static final int STEEL = 0x8795a7;
     private static final double PITCH = Game.PITCH * 1.2;
     private static final FootmanPose END = new FootmanPose(FootmanPose.Clip.DEATH, 15, 0, 20.0);
@@ -24,6 +23,8 @@ final class GuardAftermath {
     static final FootmanPose.Point GROUND_TIP = CONTACT.right.hand().add(CONTACT_AXIS.scale(BLADE_LENGTH));
     private static final BladePose CONTACT_BLADE = new BladePose(CONTACT.right.hand(), GROUND_TIP,
             CONTACT.right.hand().add(CONTACT_AXIS.scale(-5.9)));
+    static final int SHIELD_CONTACT_FRAME = 7; // First native pose with release == 1.
+    private static final BufferedImage[] RESTING_SHIELD = new BufferedImage[16];
     private static final BufferedImage[][] BODY = new BufferedImage[16][16];
 
     // dx and dy are unused on non-strike traces, and already persisted by the v15 save format.
@@ -50,12 +51,15 @@ final class GuardAftermath {
         Graphics2D g = (Graphics2D) graphics.create();
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
         boolean bones = age >= bodyTicks;
-        boolean gearOnGround = bones || frame >= 9;
         double swordFrame = bones ? 15.0 : frame;
         var blade = bladePose(swordFrame);
-        boolean near = view.depth(blade.hilt) >= 0;
+        boolean near = view.depth(blade.hilt) >= 0 ||
+                swordFrame >= CONTACT_FRAME && clearPlantedSword(facing);
         if (bones || frame >= 12)
             shadow(g, view);
+        var shield = groundShield(facing, bones ? 15 : frame);
+        if (shield != null)
+            g.drawImage(shield, -102, -105, null);
         if (!near)
             sword(g, view, blade, swordFrame);
         if (!bones) {
@@ -63,8 +67,6 @@ final class GuardAftermath {
         } else {
             skeleton(g, view);
         }
-        if (gearOnGround)
-            shield(g, view);
         if (near)
             sword(g, view, blade, swordFrame);
         g.dispose();
@@ -76,7 +78,7 @@ final class GuardAftermath {
         if (old != null)
             return old;
         var pose = new FootmanPose(FootmanPose.Clip.DEATH, frame, 0, 20.0);
-        var kit = frame < 9 ? FootmanPrototype.Kit.FULL : FootmanPrototype.Kit.ARMOUR;
+        var kit = frame < SHIELD_CONTACT_FRAME ? FootmanPrototype.Kit.FULL : FootmanPrototype.Kit.ARMOUR;
         BufferedImage source;
         BODY_PASS.set(Boolean.TRUE);
         try {
@@ -84,11 +86,28 @@ final class GuardAftermath {
         } finally {
             BODY_PASS.remove();
         }
+        var image = aftermathScale(source);
+        BODY[facing][frame] = image;
+        return image;
+    }
+
+    static BufferedImage groundShield(int facing, int frame) {
+        if (frame < SHIELD_CONTACT_FRAME)
+            return null;
+        var image = RESTING_SHIELD[facing];
+        if (image == null) {
+            var contact = new FootmanPrototype(deathPose(SHIELD_CONTACT_FRAME), facing, PITCH);
+            image = aftermathScale(contact.aftermathShield());
+            RESTING_SHIELD[facing] = image;
+        }
+        return image;
+    }
+
+    private static BufferedImage aftermathScale(BufferedImage source) {
         var image = new BufferedImage(source.getWidth(), 135, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = brush(image);
         g.drawImage(source, 0, 0, image.getWidth(), image.getHeight(), null);
         g.dispose();
-        BODY[facing][frame] = image;
         return image;
     }
 
@@ -167,23 +186,6 @@ final class GuardAftermath {
         helmet.dispose();
     }
 
-    private static void plate(Graphics2D g, Projection v, int color, double... points) {
-        double[] xy = new double[points.length];
-        for (int i=0;i<points.length;i+=2) {
-            Screen q = v.point(13+points[i],3+points[i+1],.6+Math.max(0,points[i+1])*.16);
-            xy[i]=q.x; xy[i+1]=q.y;
-        }
-        poly(g,color,xy);
-    }
-
-    private static void shield(Graphics2D g, Projection v) {
-        plate(g,v,INK_EDGE,-7,7,7,7,6,-3,3,-7,0,-9,-3,-7,-6,-3);
-        plate(g,v,STEEL,-6.2,6,6.2,6,5.2,-2.8,2.8,-6.3,0,-7.7,-2.8,-6.3,-5.2,-2.8);
-        plate(g,v,SHIELD,-5.1,5,5.1,5,4.3,-2.2,2.2,-5.6,0,-6.8,-2.2,-5.6,-4.3,-2.2);
-        plate(g,v,0xe6e1d1,-4,-1,0,3,4,-1,3,-2,0,.8,-3,-2);
-        plate(g,v,0x95afcb,0,-3.3,1.5,-1.7,0,-.8,-1.5,-1.7);
-    }
-
     record BladePose(FootmanPose.Point hilt, FootmanPose.Point tip, FootmanPose.Point pommel) {}
 
     static FootmanPose deathPose(int frame) {
@@ -230,6 +232,16 @@ final class GuardAftermath {
 
     private static FootmanPose.Point lerp(FootmanPose.Point a, FootmanPose.Point b, double t) {
         return a.scale(1-t).add(b.scale(t));
+    }
+
+    // From these rear directions the right forearm covers the planted hilt
+    // mid-fall. Keep the exposed prop in one layer through the body and bones.
+    private static boolean clearPlantedSword(int facing) {
+        return facing >= 12 && facing <= 14; // Displayed as 09–11.
+    }
+
+    static void drawPlantedSword(Graphics2D g, int facing) {
+        sword(g, new Projection(facing), CONTACT_BLADE, CONTACT_FRAME);
     }
 
     private static void sword(Graphics2D g, Projection v, BladePose p, double frame) {

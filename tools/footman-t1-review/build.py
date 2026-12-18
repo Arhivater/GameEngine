@@ -56,7 +56,7 @@ def main():
     parser.add_argument('base_zip', type=Path)
     parser.add_argument('output_zip', type=Path)
     parser.add_argument('--jdk', type=Path, default=Path(os.environ.get('JAVA_HOME', '')))
-    parser.add_argument('--verify', action='store_true', help='Run the all-facing death and sword continuity checks.')
+    parser.add_argument('--verify', action='store_true', help='Run the all-facing death and gear continuity checks.')
     args = parser.parse_args()
     base, output = args.base_zip.resolve(), args.output_zip.resolve()
     if base == output:
@@ -84,8 +84,8 @@ def main():
             ('java','BladeLength',(PROTOTYPE,),()),
             ('java','RearDetailsPatch',(PROTOTYPE,),('RearDetails',)),
             ('py','temple'),
-            ('java','GuardAftermathPatch',(AFTERMATH,),('GuardAftermath',)),
             ('java','BodyBladeGate',(PROTOTYPE,),()),
+            ('java','GuardAftermathPatch',(AFTERMATH,),('GuardAftermath',)),
         ]
         for number, (kind, script, *extra) in enumerate(steps, 1):
             next_jar = work/f'step{number}.jar'
