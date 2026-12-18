@@ -919,21 +919,6 @@ final class TownHall {
         cap.dispose();
     }
 
-    private static void shed(Graphics2D g, Projection p, int x, int foot, int damage) {
-        // An open timber rack, never a second entrance or a screen-facing awning.
-        var yard=(Graphics2D)g.create();
-        yard.translate(x,foot);
-        if (damage<3) {
-            for (int v : new int[]{-10,10}) {
-                var bundle=(Graphics2D)yard.create();
-                bundle.translate(p.x(0,v),p.depth(0,v)*.46);
-                solidBox(bundle,p,7,8,v<0 ? -13:-20,0,0x966134);
-                bundle.dispose();
-            }
-        } else BuildingDamage.rubble(yard,0,0,2,.75);
-        yard.dispose();
-    }
-
     private static void donjon(Graphics2D g, Projection p, double progress, int damage, int tick) {
         var tower=(Graphics2D)g.create();
         tower.translate(p.x(0,8),p.depth(0,8)*.46);
@@ -1135,9 +1120,7 @@ final class TownHall {
         if (e.width()<GamePrototype.Keep.width) foundation(g,p,e.plinth);
         else if (ruin<0) oval(g,0x33171119,0,42,106,38);
         int bx = p.x(-70,-67), bd = p.depth(-70,-67);
-        // The small T1 stack is inside the palisade, clear of the cabin wall.
-        int annexU = level==1 ? 63:69;
-        int gx = p.x(annexU,-32), gd = p.depth(annexU,-32);
+        int gx = p.x(69,-32), gd = p.depth(69,-32);
         var layers = new java.util.ArrayList<Layer>(10);
         layers.add(new Layer(0,0,3,part -> core(part,p,level,tick,phase,damage,age,fort,bx,bd)));
         Projection boundary=p;
@@ -1149,7 +1132,6 @@ final class TownHall {
                     part -> perimeterFace(part,side,face,level,phase,tick,built,fort,damage)));
         }
         if (level == 1) {
-            layers.add(new Layer(gx,gd,1,part -> shed(part,p,gx,40+(int)(gd*.46),damage)));
             if (progress>.025) {
                 int height = (int)((progress-.025)*680);
                 layers.add(new Layer(bx,bd,4,part -> blocks(part,bx-21,40+(int)(bd*.46)-height,42,height,11,0x907361)));
