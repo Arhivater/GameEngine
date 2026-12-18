@@ -22,6 +22,8 @@ final class GuardAftermath {
     private static final FootmanPose CONTACT = deathPose((int) CONTACT_FRAME);
     private static final FootmanPose.Point CONTACT_AXIS = incline(CONTACT.sword.up(), -CONTACT.right.hand().z() / BLADE_LENGTH, SIDE_SWEEP);
     static final FootmanPose.Point GROUND_TIP = CONTACT.right.hand().add(CONTACT_AXIS.scale(BLADE_LENGTH));
+    private static final BladePose CONTACT_BLADE = new BladePose(CONTACT.right.hand(), GROUND_TIP,
+            CONTACT.right.hand().add(CONTACT_AXIS.scale(-5.9)));
     private static final BufferedImage[][] BODY = new BufferedImage[16][16];
 
     // dx and dy are unused on non-strike traces, and already persisted by the v15 save format.
@@ -188,10 +190,6 @@ final class GuardAftermath {
         return new FootmanPose(FootmanPose.Clip.DEATH, frame, 0, 20.0);
     }
 
-    private static FootmanPose.Point incline(FootmanPose.Point a, double z) {
-        return incline(a,z,0);
-    }
-
     private static FootmanPose.Point incline(FootmanPose.Point a, double z, double outward) {
         double f = Math.sqrt((1-z*z)/(a.x()*a.x()+a.y()*a.y()));
         double c = Math.cos(outward), s = Math.sin(outward);
@@ -223,12 +221,9 @@ final class GuardAftermath {
                     outwardTurn(frame));
             tip = hilt.add(axis.scale(BLADE_LENGTH));
         } else {
-            // The hand drops away; ground contact carries the blade's weight.
-            // Settle a few degrees around the fixed point instead of rotating mid-air.
-            double t = Math.clamp((frame-CONTACT_FRAME)/3,0,1);
-            axis = incline(CONTACT_AXIS, CONTACT_AXIS.z()+.06*t*(2-t));
-            tip = GROUND_TIP;
-            hilt = tip.add(axis.scale(-BLADE_LENGTH));
+            // Stop the complete pose at contact. Neither the tip nor the hilt can
+            // shift between contact, the final body frame and the skeleton.
+            return CONTACT_BLADE;
         }
         return new BladePose(hilt,tip,hilt.add(axis.scale(-5.9)));
     }

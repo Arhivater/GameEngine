@@ -2,7 +2,7 @@ package GamePackage;
 class BladeContinuity {
  public static void main(String[] args) {
   GuardAftermath.BladePose prev=null;
-  var contact=GuardAftermath.GROUND_TIP;
+  var contact=GuardAftermath.bladePose(GuardAftermath.CONTACT_FRAME);
   double max=0;
   for(int n=0;n<=150;n++){
    double t=n/10.0; var p=GuardAftermath.bladePose(t);
@@ -14,7 +14,10 @@ class BladeContinuity {
     var hand=GuardAftermath.deathPose(k).right.hand().scale(1-t+k)
        .add(GuardAftermath.deathPose(k+1).right.hand().scale(t-k));
     if(p.hilt().to(hand).length()>1e-8)throw new AssertionError("airborne grip drift "+t);
-   } else if(p.tip().to(contact).length()>1e-8)throw new AssertionError("ground contact drift "+t);
+   } else if(p.tip().to(contact.tip()).length()>1e-8
+          ||p.hilt().to(contact.hilt()).length()>1e-8
+          ||p.pommel().to(contact.pommel()).length()>1e-8)
+    throw new AssertionError("planted sword moved or rotated "+t);
    if(prev!=null){
     max=Math.max(max,prev.tip().to(p.tip()).length());
     var axis= p.hilt().to(p.tip()).unit();
