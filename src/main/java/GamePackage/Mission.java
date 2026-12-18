@@ -414,6 +414,7 @@ class Mission {
             case RETURN -> e.worker() && e.cargo()!=null;
             case ATTACK -> at!=null && at.owner==enemy && e.origin.canHit(at.origin);
             case ADVANCE,PATROL,HOLD -> e.origin.weapon!=GamePrototype.Weapon.NONE;
+            case HEAL -> e == active() && Healing.ability(this, e) != null && e.origin.healing.wounded(e, at);
             case STOP,MOVE -> true;
             default -> false;
         };
@@ -425,6 +426,11 @@ class Mission {
         Map field=map();
         boolean seen=field.visible(0,x,y);
         if(at!=null && (at.location!=field || at.owner!=TheHuman && !world.visible(at))) at=null;
+        if (command == Command.HEAL && (Healing.ability(this, active()) == null
+                || !active().origin.healing.wounded(active(), at))) {
+            say("Выберите раненую жрицу или союзника на том же слое.", 2);
+            return;
+        }
         if(command==Command.POWER)
         {
             if(active()!=null && active().owner==TheHuman && active().location==map()) battle.prepare(active(),x,y);
@@ -473,7 +479,7 @@ class Mission {
             if(!append) e.stop();
             if(e.orders.size()>=64) continue;
             GameEntity target=switch(command) {
-                case GATHER,ATTACK -> at;
+                case GATHER,ATTACK,HEAL -> at;
                 case RETURN -> keep;
                 default -> null;
             };
@@ -569,6 +575,10 @@ class Mission {
             Order order=e.orders.remove();
             if(order.target==null || order.target.alive()) begin(e,order);
             if(mobilization.act(e) || logistics.act(e) || sites.act(e)) return;
+        }
+        Healing healing = Healing.ability(this, e);
+        if (healing != null && healing.act(this, e)) {
+            return;
         }
         Command command=e.order==null ? null:e.order.command;
         if(e.order!=null && e.order.layer!=e.location.depth)
@@ -696,6 +706,13 @@ class Mission {
     {
         List<GameEntity> healers=new ArrayList<>(selected);
         GameEntity primary=active();
+        Healing healing = Healing.ability(this, primary);
+        if (healing != null) {
+            if (primary.motion != WALK && primary.motion != HEAL) {
+                healing.act(this, primary);
+            }
+            return;
+        }
         if(healers.remove(primary)) healers.add(0,primary);
         for(GameEntity e:healers)
             if(primary!=null && e.origin==primary.origin && e.origin.canHeal() && !(e.origin==Priest && battle.side(e)==1) && e.cooldown==0 && e.motion!=WALK && e.motion!=HEAL)
@@ -718,6 +735,10 @@ class Mission {
     {
         GameEntity t=e.opponent;
         if(e.motion==HEAL && (e.origin==Warden || e.origin==Priest && battle.side(e)==1)) { battle.applyPower(e);return; }
+        if (e.motion == HEAL && Healing.ability(this, e) != null) {
+            e.origin.healing.impact(e);
+            return;
+        }
         if(e.motion==HEAL)
         {
             for(GameEntity ally:TheHuman.PlayerEntity)

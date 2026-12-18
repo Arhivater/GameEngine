@@ -319,7 +319,13 @@ public class Game extends JFrame {
         targeting=null;branch.clear();
         append=keys.contains(KeyEvent.VK_SHIFT) || view.shift;
         switch(command) {
-            case HEAL -> mission.heal();
+            case HEAL -> {
+                if (Healing.ability(mission, mission.active()) != null) {
+                    targeting = HEAL;
+                } else {
+                    mission.heal();
+                }
+            }
             case TORCH -> mission.battle.torch();
             case POWER -> { if(mission.faction==0) mission.battle.power(); else targeting=command; }
             case EQUIP -> mission.logistics.equip(mission.sites.worker());
@@ -327,6 +333,16 @@ public class Game extends JFrame {
             case BACK_TO_WORK -> mission.mobilization.recall(mission.active());
             case LEARN -> mission.technology.start(mission.TheHuman,mission.active(),Technology.Tech.PROSPECTING);
             case AUTO -> {
+                if (Healing.ability(mission, mission.active()) != null) {
+                    boolean enabled = !mission.active().auto;
+                    for (GameEntity unit : mission.selected) {
+                        if (Healing.ability(mission, unit) != null) {
+                            unit.auto = enabled;
+                        }
+                    }
+                    mission.say(enabled ? "Автолечение включено" : "Автолечение выключено", 2);
+                    break;
+                }
                 GameEntity e=mission.sites.worker();
                 if(e!=null && mission.technology.allows(e.owner,SEARCH)) e.auto=!e.auto;
             }

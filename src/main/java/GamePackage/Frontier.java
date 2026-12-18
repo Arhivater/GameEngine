@@ -135,6 +135,21 @@ class Frontier {
         return e.location==m.map() && (e.owner==m.TheHuman || seen(0,e));
     }
 
+    int sightRadius(GameEntity e) {
+        Map map = e.location;
+        int radius = map.depth == 1 ? 5 : e == m.keep || e == m.camp || e.origin.air ? 10 : 7;
+        return m.battle.vision(e, radius) + (map.depth == 0 ? map.altitude[e.x][e.y] : 0);
+    }
+
+    boolean observes(GameEntity e, int radius, int x, int y) {
+        Map map = e.location;
+        int cx = e.centerX() / 2, cy = e.centerY() / 2;
+        int dx = x - cx, dy = y - cy;
+        return dx * dx + dy * dy <= radius * radius
+                && (map.depth == 0 || map.line(cx, cy, x, y))
+                && (map.elevation == null || map.elevation.observes(e, cx, cy, x, y));
+    }
+
     void survey()
     {
         for(Map map:new Map[]{m.GameMap,cave}) ++map.stamp;
@@ -144,16 +159,12 @@ class Frontier {
                 if(e.origin==Lamp || e.building!=0) continue;
                 Map map=e.location;
                 int side=e.owner==m.TheHuman ? 0:1;
-                int r=map.depth==1 ? 5:e==m.keep || e==m.camp ? 10:e.origin.air ? 10:7;
-                r=m.battle.vision(e,r);
-                if(map.depth==0) r+=map.altitude[e.x][e.y];
+                int r = sightRadius(e);
                 int cx=e.centerX()/2,cy=e.centerY()/2;
                 for(int x=Math.max(0,cx-r);x<=Math.min(map.width-1,cx+r);x++)
                     for(int y=Math.max(0,cy-r);y<=Math.min(map.height-1,cy+r);y++)
                     {
-                        if((x-cx)*(x-cx)+(y-cy)*(y-cy)>r*r || map.visible(side,x,y)) continue;
-                        if(map.depth==1 && !map.line(cx,cy,x,y)) continue;
-                        if(map.elevation!=null && !map.elevation.observes(e,cx,cy,x,y)) continue;
+                        if (map.visible(side, x, y) || !observes(e, r, x, y)) continue;
                         map.observe(side,x,y);
                     }
             }

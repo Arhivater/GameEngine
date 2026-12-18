@@ -11,7 +11,7 @@ public final class CameraTest {
     public static void main(String[] args) throws Exception {
         check(new Mission());
         check(Skirmish.start(128, 1627, 0, 2));
-        System.out.println("Camera OK: 80/128, four directions, facing, depth, fog, layers and v11 saves");
+        System.out.println("Camera OK: 80/128, four directions, facing, depth, fog, layers and v12 saves");
     }
 
     private static void check(Mission m) throws Exception {

@@ -475,12 +475,12 @@ class View extends JPanel {
             }
             if(e.owner==m.enemy) light(actor,0x52e44926,x,y-22,38);
             boolean selected=m.selected.contains(e) || m.inspected==e;
-            if(selected || e.motion==GameEntity.Motion.HEAL)
+            if(selected || e.motion==GameEntity.Motion.HEAL && Healing.ability(m,e)==null)
             {
                 actor.setColor(color(e.owner==m.enemy ? RED:m.active()==e && m.selected.size()>1 ? GOLD:GREEN));
                 actor.setStroke(new BasicStroke(2.5f));
                 actor.drawOval(x-25,y-9,50,17);
-                if(e.motion==GameEntity.Motion.HEAL)
+                if(e.motion==GameEntity.Motion.HEAL && Healing.ability(m,e)==null)
                 {
                     light(actor,0x704eeeab,x,y,180);
                     actor.drawOval(x-180,y-180,360,360);
@@ -536,6 +536,11 @@ class View extends JPanel {
             if(e.workTime>0 && e.order!=null) tag(actor,x,y-81,e.order.command().name,GOLD);
             if(e.cargo()!=null) diamond(actor,e.cargo() instanceof GoldPicker ? GOLD:0xc2ec84,x+18,y-38,6);
             actor.dispose();
+        }
+        for (GameEntity caster : units) {
+            if (caster.patient != null) {
+                Leif.draw(map, m, camera, caster);
+            }
         }
     }
 

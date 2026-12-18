@@ -127,7 +127,13 @@ class Hud {
             slots.add(new Slot(5,'O',e.torch ? "Погасить":"Взять свет","У заставы",!e.torch && e.distanceTo(m.keep)>3 ? "Далеко от заставы":"",TORCH,null));
         if(e.origin==Warden || e.origin==Priest && m.faction==1) slots.add(new Slot(8,'Y',m.faction==0 ? "Защита":m.faction==1 ? "Корни":"Буря",m.faction==0 ? "Радиус 4":"Указать цель",e.cooldown>0 ? "Откат "+Mission.seconds(e.cooldown)+" с":"",POWER,null));
         int cd=m.selected.stream().filter(u -> u.origin==e.origin && u.origin.canHeal()).mapToInt(u -> u.cooldown).min().orElse(-1);
-        if(cd>=0 && !(e.origin==Priest && m.faction==1))
+        Healing healing = Healing.ability(m, e);
+        if (healing != null) {
+            String detail = "+" + healing.amount() + " ОЗ • " + healing.cost() + " маны • дальность " + healing.range()
+                    + " • ПКМ авто " + (e.auto ? "вкл." : "выкл.");
+            String disabled = e.mana < healing.cost() ? "Мало маны" : "";
+            slots.add(new Slot(6, 'Q', "Лечение", detail, disabled, HEAL, null));
+        } else if(cd>=0 && !(e.origin==Priest && m.faction==1))
         {
             String reason=cd>0 ? "Откат "+Mission.seconds(cd)+" с":
                     m.selected.stream().anyMatch(t -> t.origin==e.origin && t.origin.canHeal() && t.cooldown==0 &&
@@ -164,7 +170,8 @@ class Hud {
     boolean auto(Point p)
     {
         for(Slot slot:slots(view.game.mission))
-            if(slot.command==SEARCH && area(id(slot)).contains(p) && slot.disabled.isEmpty())
+            if (area(id(slot)).contains(p) && (slot.command == SEARCH && slot.disabled.isEmpty()
+                    || slot.command == HEAL && Healing.ability(view.game.mission, view.game.mission.active()) != null))
             {
                 view.game.command(AUTO);
                 return true;
@@ -235,7 +242,7 @@ class Hud {
             int x=area.x,y=area.y;
             boolean over=area.contains(view.mouse),enabled=slot.disabled.isEmpty();
             boolean hot=enabled && (over || slot.command!=null && view.game.targeting==slot.command ||
-                    slot.command==SEARCH && e.auto || e.order!=null && slot.command==e.order.command());
+                    (slot.command==SEARCH || slot.command==HEAL) && e.auto || e.order!=null && slot.command==e.order.command());
             int trim=!enabled ? 0x594440:hot ? GOLD:0x9a7046;
             grad(g,hot ? 0x98502a:enabled ? 0x48322a:0x2a2022,0x160f19,x,y,CELL,CELL);
             if(slot.hire!=null && slot.command==null)
@@ -255,6 +262,11 @@ class Hud {
             {
                 frame(g,GOLD,x+3,y+3,CELL-6,CELL-6);
                 diamond(g,GOLD,x+8,y+9,3);
+            }
+            if (slot.command == HEAL && Healing.ability(m, e) != null) {
+                box(g, INK, x + 3, y + 3, CELL - 6, 6);
+                box(g, 0x61ceff, x + 3, y + 3, (CELL - 6) * e.mana / e.origin.healing.capacity(), 5);
+                text(g, String.valueOf(e.mana), x + 15, y + CELL - 5, 12, PAPER, true, false);
             }
             String key=view.game.controls.key(id);
             int keyWidth=Math.min(CELL-7,10+g.getFontMetrics(SANS.deriveFont(11f)).stringWidth(key));
@@ -325,6 +337,9 @@ class Hud {
         if(view.game.buildingMenu && view.game.placing==null) hint="Выберите здание   •   Esc  Отмена";
         if(view.game.targeting!=null)
             hint=view.game.targeting.name+"   •   ЛКМ по цели   /   Shift в очередь   /   Esc отмена";
+        if (view.game.targeting == HEAL) {
+            hint = "Лечение  •  Выберите себя или раненого союзника  /  Esc отмена";
+        }
         if(view.game.targeting==DIG && m.sites.worker()!=null)
         {
             int n=view.game.branch.size();

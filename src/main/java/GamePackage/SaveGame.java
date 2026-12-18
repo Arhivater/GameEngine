@@ -9,8 +9,8 @@ import java.util.zip.CRC32;
 import static GamePackage.GamePrototype.*;
 
 class SaveGame {
-    static final int MAGIC=0x54455349, VERSION=11;
-    final Path directory,slot,legacy,previous,v3,v5,v6,v7,v8,v9,v10;
+    static final int MAGIC=0x54455349, VERSION=12;
+    final Path directory,slot,legacy,previous,v3,v5,v6,v7,v8,v9,v10,v11;
 
     SaveGame(Path directory)
     {
@@ -23,7 +23,8 @@ class SaveGame {
         v8=directory.resolve("crossing-v8.sav");
         v9=directory.resolve("crossing-v9.sav");
         v10=directory.resolve("crossing-v10.sav");
-        slot=directory.resolve("crossing-v11.sav");
+        v11=directory.resolve("crossing-v11.sav");
+        slot=directory.resolve("crossing-v12.sav");
         legacy=directory.resolve("mission.sav");
     }
 
@@ -46,7 +47,7 @@ class SaveGame {
 
     boolean legacyOnly()
     {
-        return !Files.exists(slot) && !Files.exists(v10) && !Files.exists(v9) && !Files.exists(v8) && !Files.exists(v7) && !Files.exists(v6) && !Files.exists(v5) && !Files.exists(previous) && !Files.exists(v3) && (Files.exists(legacy) || Files.exists(directory.resolve("crossing-v2.sav")));
+        return !Files.exists(slot) && !Files.exists(v11) && !Files.exists(v10) && !Files.exists(v9) && !Files.exists(v8) && !Files.exists(v7) && !Files.exists(v6) && !Files.exists(v5) && !Files.exists(previous) && !Files.exists(v3) && (Files.exists(legacy) || Files.exists(directory.resolve("crossing-v2.sav")));
     }
 
     boolean fullScreen()
@@ -168,6 +169,12 @@ class SaveGame {
             for(Map map:new Map[]{m.GameMap,f.cave}) for(int until:map.traces) out.writeInt(until);
             m.aftermath.write(out);
             m.technology.write(out,all);
+            for (GameEntity e : all) {
+                if (e.origin.healing != null) {
+                    out.writeInt(e.mana);
+                    out.writeInt(ids.getOrDefault(e.patient, -1));
+                }
+            }
             out.writeLong(checksum(data.toByteArray(),data.size()));
         }
         return data.toByteArray();
@@ -201,7 +208,7 @@ class SaveGame {
 
     Mission load() throws IOException
     {
-        Path source=Files.exists(slot) ? slot:Files.exists(v10) ? v10:Files.exists(v9) ? v9:Files.exists(v8) ? v8:Files.exists(v7) ? v7:Files.exists(v6) ? v6:Files.exists(v5) ? v5:Files.exists(previous) ? previous:v3;
+        Path source=Files.exists(slot) ? slot:Files.exists(v11) ? v11:Files.exists(v10) ? v10:Files.exists(v9) ? v9:Files.exists(v8) ? v8:Files.exists(v7) ? v7:Files.exists(v6) ? v6:Files.exists(v5) ? v5:Files.exists(previous) ? previous:v3;
         if(Files.size(source)>2000000) throw new IOException();
         byte[] bytes=Files.readAllBytes(source);
         return decode(bytes,source.equals(v10));
@@ -413,6 +420,23 @@ class SaveGame {
             else m.rules=new Scenario();
             if(version>=6) m.aftermath.read(in,m);
             if(version>=7) m.technology.read(in,all);
+            for (GameEntity e : all) {
+                if (e.origin.healing == null) {
+                    continue;
+                }
+                if (version < 12) {
+                    e.auto = true;
+                    continue;
+                }
+                e.mana = read(in, 0, e.origin.healing.capacity());
+                int patient = read(in, -1, count - 1);
+                if (patient >= 0) {
+                    e.patient = all.get(patient);
+                    if (e.motion != GameEntity.Motion.HEAL || e.patient.owner != e.owner || !e.patient.mobile()) {
+                        throw new IOException("Недопустимая цель лечения");
+                    }
+                }
+            }
             if(in.available()!=8 || in.readLong()!=checksum(bytes,bytes.length-8)) throw new IOException();
             f.survey();
             return m;

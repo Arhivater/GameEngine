@@ -132,6 +132,38 @@ class InputProbe {
      assert escort.location==cave && StatusPanel.stats(m,guard).contains("90%");
      System.out.println("OK • night fight at mine entrance, HUD and orders 75 → 90 → 75 → 90%");
  }
+    static void healing(Game g) {
+        Mission m = new Mission(false);
+        m.keep = m.add(Keep, 20, 20);
+        m.camp = m.add(Camp, 60, 60);
+        var priest = m.add(Priest, 10, 10);
+        var flyer = m.spawn(Flyer, m.GameMap, m.TheHuman, 12, 10, 0);
+        flyer.HitPoints -= 40;
+        m.select(priest);
+        m.world.survey();
+        g.startMission(m);
+        g.center(priest);
+        var button = Hud.commandCell(g.controls.actions.get("HEAL").slot());
+        Point center = new Point((int)button.getCenterX(), (int)button.getCenterY());
+        assert priest.auto && g.view.hud.auto(center) && !priest.auto;
+        g.key('Q');
+        assert g.targeting == Mission.Command.HEAL;
+        g.clickGoal(flyer.x * 60 + 30, flyer.y * 60 + 30, flyer, false, false);
+        for (int i = 0; i < 11; i++) {
+            g.tick();
+            paint(g);
+        }
+        assert priest.patient == flyer && flyer.HitPoints == Flyer.HitPointsMax - 15;
+        for (int i = 0; i < 12; i++) g.tick();
+        priest.HitPoints -= 10;
+        g.key('Q');
+        g.clickGoal(priest.x * 60 + 30, priest.y * 60 + 30, priest, false, false);
+        for (int i = 0; i < 11; i++) g.tick();
+        assert priest.patient == priest && priest.HitPoints == Priest.HitPointsMax;
+        assert g.view.hud.auto(center) && priest.auto;
+        System.out.println("OK • priest Q, manual flying target, self-healing, autocast toggle and impact");
+    }
+
  public static void main(String[] args)throws Exception{
  EventQueue.invokeAndWait(()->{
  Game g=new Game();g.timer.stop();
@@ -162,7 +194,7 @@ class InputProbe {
  new KeyEditor(g);
  assert ok[0] && g.screen==Game.Screen.PAUSE && !g.buildingMenu && m.active().order==order;
  System.out.println("OK aerial sprite, shadow, occupancy, surface lamp, auto-search context click, key search isolation");
- lighting(g);match(g);elevation(g);automaticTerrain(g);mobilization(g);rituals(g);KingdomTest.projection(g);
+ lighting(g);match(g);elevation(g);automaticTerrain(g);mobilization(g);rituals(g);KingdomTest.projection(g);healing(g);
  } finally {g.dispose();}
  });
  }

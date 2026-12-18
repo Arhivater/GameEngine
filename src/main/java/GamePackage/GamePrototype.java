@@ -88,7 +88,10 @@ public class GamePrototype {
         throw new java.io.IOException("Неизвестный тип");
     }
 
+    Healing healing;
+
     static {
+        Priest.healing = new Healing(25, 5, 70, 3, Mission.SECOND);
         for(GamePrototype type:new GamePrototype[]{Archer,Scout}) type.gesture=Gesture.BOW;
         for(GamePrototype type:new GamePrototype[]{Worker,Sapper}) type.gesture=Gesture.TOOL;
         for(GamePrototype type:new GamePrototype[]{Grunt,Chief}) type.gesture=Gesture.AXE;
@@ -149,6 +152,8 @@ class GameEntity {
     int patrolX,patrolY,shownFacing=2;
     int cadre=0, movedir=-1, facing=2;
     GameEntity target, source, opponent;
+    GameEntity patient;
+    int mana;
     Motion motion=Motion.IDLE;
     int hurtUntil,poisonUntil;
     int militiaUntil,musterReady;
@@ -171,6 +176,10 @@ class GameEntity {
     {
         rotation=angle;
         origin=basedOn;
+        if (origin.healing != null) {
+            mana = origin.healing.capacity() / 2;
+            auto = true;
+        }
         location=l;
         this.x=x;
         this.y=y;
@@ -298,6 +307,9 @@ class GameEntity {
 
     void start(Motion state, int time)
     {
+        if (state != Motion.HEAL) {
+            patient = null;
+        }
         motion=state;
         duration=cadre=time;
         if(state!=Motion.IDLE) quietSince=-1;
@@ -336,6 +348,12 @@ class GameEntity {
 
     void action(Mission mission)
     {
+        if (origin.healing != null && mission.tick % Mission.SECOND == 0 && mana < origin.healing.capacity()) {
+            mana++;
+        }
+        if (patient != null && patient.alive() && patient.location == location && cadre > duration / 2) {
+            face(patient);
+        }
         turn();
         if(cooldown>0) --cooldown;
         if(motion==Motion.WALK)
