@@ -256,9 +256,11 @@ final class TownHall {
         line(g,INK,4,x,y+6,x,y+12);
     }
 
+    private static final int ANNEX_EXTERIOR_FACE=1; // +u, away from the courtyard.
+
     // A tower face has a world index, not a screen-facing decoration slot.
     private static void towerWalls(Graphics2D g, Projection p, int top, int base, int half,
-                                   int stone, int tick, int damage, boolean crest) {
+                                   int stone, int tick, int damage, boolean crest, boolean exteriorBanner) {
         for (int face=0; face<4; face++, p=p.next()) {
             if (p.cos < .001) continue;
             var f=p.face(g,half);
@@ -280,6 +282,8 @@ final class TownHall {
                 diamond(f,0x9a352d,0,y,14);
                 diamond(f,PAPER,0,y,7);
             }
+            if (exteriorBanner && face==ANNEX_EXTERIOR_FACE)
+                banner(f,0,top+38,50,tick);
             if (face==1) BuildingDamage.hearth(f,0,base-37,idleFrame(tick)+11,damage,.72);
             f.dispose();
         }
@@ -441,7 +445,7 @@ final class TownHall {
         tower.translate(p.cos*BELFRY_U+p.sin*BELFRY_V,
                 (p.cos*BELFRY_V-p.sin*BELFRY_U)*HALL_PITCH);
         int y=BELFRY_DECK;
-        towerWalls(tower,p,y,GROUND_Y,21,0xad9985,tick,damage,false);
+        towerWalls(tower,p,y,GROUND_Y,21,0xad9985,tick,damage,false,false);
         bellFrame(tower,p,21,y,age,false);
         if (damage==3) roofDamage(tower,p,y-42,30);
         else {
@@ -537,7 +541,7 @@ final class TownHall {
         int height=(int)((70-eave+roofRise+30)*built);
         wing.clipRect(-55,70-height,110,height+22);
         // Keep the upper story and cornice on the same plan as the roof eaves.
-        towerWalls(wing,p,eave+3,70,ANNEX_HALF,0xac9881,tick,damage,false);
+        towerWalls(wing,p,eave+3,70,ANNEX_HALF,0xac9881,tick,damage,false,true);
         var side=p;
         for (int i=0; i<4; i++,side=side.next()) {
             if (side.cos<.001) continue;
@@ -1449,7 +1453,7 @@ final class TownHall {
         if (progress>=.65) {
             // Fixed center footprint and a continuous shaft down to the shared foundation.
             int top=progress>=.99 ? y-112:y-24-courses*11;
-            towerWalls(tower,p,top,GROUND_Y,DONJON_HALF,0x91857c,tick,damage,true);
+            towerWalls(tower,p,top,GROUND_Y,DONJON_HALF,0x91857c,tick,damage,true,false);
         } else {
             int foundation=Math.clamp((int)(progress*310),0,25);
             if (foundation>0) {
@@ -1463,7 +1467,7 @@ final class TownHall {
             }
             var stones=(Graphics2D)tower.create();
             stones.clipRect(-49,y-24-courses*11-16,98,courses*11+32);
-            if (courses>0) towerWalls(stones,p,y-112,y-24,DONJON_HALF,0x91857c,tick,damage,true);
+            if (courses>0) towerWalls(stones,p,y-112,y-24,DONJON_HALF,0x91857c,tick,damage,true,false);
             stones.dispose();
         }
         if (courses==8) {

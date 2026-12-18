@@ -42,6 +42,14 @@ class TownHallTest {
         assert color(back,0xff8c2635)==0 : "Back view must not reveal front banners";
     }
 
+    static void exteriorAnnexBanner(Mission m) {
+        final int blueCloth=0xff18477f;
+        var outside=model(m,8,0);
+        var inside=model(m,0,0);
+        assert color(outside,blueCloth)>30 : "The annex must show its banner from outside";
+        assert color(inside,blueCloth)==0 : "The annex banner must not face the courtyard";
+    }
+
     static void centeredDonjon(Mission m) {
         int visible=0;
         for (int step=0; step<64; step++) {
@@ -375,6 +383,7 @@ class TownHallTest {
         research(m,place(m,Shop),ENGINEERING);
         transition(m,FORTRESS,stages);
         anchoredCrest(m);
+        exteriorAnnexBanner(m);
         centeredDonjon(m);
         bell(m,bells);
         ImageIO.write(stages,"png",new File("build/hall-upgrade.png"));
