@@ -55,7 +55,7 @@ public final class CameraInputProbe {
                     send(game,MouseEvent.MOUSE_MOVED,cell,MouseEvent.NOBUTTON,0);
                     if (turn % 4 == 1 || turn == 7) render(game,null);
                     assert m.sites.plan(worker,Field,site[0],site[1],game.angle).error().isEmpty();
-                    if (turn == 7) {
+                    if (turn == Camera.STEPS-1) {
                         click(game,cell,MouseEvent.BUTTON1);
                         GameEntity actual = m.GameMap.GroundLevel[site[0]][site[1]];
                         assert actual != null && actual.origin == Field && actual.rotation == 0;
