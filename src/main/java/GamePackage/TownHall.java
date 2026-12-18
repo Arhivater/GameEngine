@@ -790,9 +790,106 @@ final class TownHall {
         line(g,0x563225,3,p.x(a,73),top+3+p.depth(a,73)*.46,p.x(b,73),top+3+p.depth(b,73)*.46);
     }
 
+    private static void wallPrism(Graphics2D g, Projection p, int a, int b, int v,
+                                  int thickness, int top, int base, int material) {
+        if (b-a<2 || base<=top) return;
+        var block=(Graphics2D)g.create();
+        int center=(a+b)/2;
+        block.translate(p.x(center,v),p.depth(center,v)*.46);
+        solidBox(block,p,(b-a+1)/2,thickness,top,base,material);
+        block.dispose();
+    }
+
+    private static void wallRun(Graphics2D g, Projection p, int left, int right, int gap, int gapRadius,
+                                int thickness, int top, int bottom, int material) {
+        if (gapRadius==0) wallPrism(g,p,left,right,68,thickness,top,bottom,material);
+        else {
+            wallPrism(g,p,left,Math.min(right,gap-gapRadius),68,thickness,top,bottom,material);
+            wallPrism(g,p,Math.max(left,gap+gapRadius),right,68,thickness,top,bottom,material);
+        }
+    }
+
+    private static void stoneBoundary(Graphics2D g, Projection p, int face, int level,
+                                      double built, double fort, int damage) {
+        int right=-73+(int)(146*built);
+        if (right<-71) return;
+        int gap=breach(face);
+        int broken=damage>=2 ? 10+4*damage:0;
+        if (fort>.06) {
+            int height=Math.clamp((int)((fort-.06)*163),0,81);
+            if (face==0 && broken>0) {
+                // Both the gateway and the damage gap remain open on the deep wall.
+                wallRun(g,p,-71,-22,gap,broken,5,41-height,41,0xa28e80);
+                wallRun(g,p,22,71,gap,broken,5,41-height,41,0xa28e80);
+            } else wallRun(g,p,-71,71,face==0 ? 0:gap,face==0 ? 22:broken,5,41-height,41,0xa28e80);
+        }
+        // This walkable-looking crown is an opaque 3D sill; it has inside and outside faces.
+        wallRun(g,p,-73,right,gap,broken,6,-43,-23,0xa18b77);
+        for (int u : new int[]{-65,65}) {
+            if (u+7>right || broken>0 && Math.abs(gap-u)<broken+5) continue;
+            int rise=(int)(70*built);
+            wallPrism(g,p,u-7,u+7,68,6,40-rise,40,0x806758);
+        }
+        var teeth=new java.util.ArrayList<Integer>();
+        for (int u=-66;u+5<=right;u+=18) {
+            if (broken>0 && Math.abs(gap-u)<broken+4) continue;
+            teeth.add(u);
+        }
+        teeth.sort(java.util.Comparator.comparingInt(u->p.depth(u,68)));
+        for (int u:teeth) {
+            // Merlons have real depth, not the thin edge of a one-sided rectangle.
+            wallPrism(g,p,u-5,u+5,68,5,-56,-39,0xbba684);
+        }
+    }
+
+    private static void tierTwoGate(Graphics2D g, Projection p, int phase, int tick, int damage) {
+        var gate=(Graphics2D)g.create();
+        gate.translate(p.x(0,73),p.depth(0,73)*.46);
+        int eave=-16;
+        for (int u:new int[]{-24,24}) {
+            var pier=(Graphics2D)gate.create();
+            pier.translate(p.x(u,5),p.depth(u,5)*.46);
+            solidBox(pier,p,7,10,eave+3,42,0xa68a75);
+            pier.dispose();
+        }
+        if (p.cos>.001) {
+            var front=p.face(gate,12);
+            int open=doorOpening(phase);
+            oval(front,INK,0,9,21,21);
+            box(front,INK,-21,8,42,34);
+            for (int side:new int[]{-1,1}) {
+                for (int j=open;j<21;j+=5)
+                    box(front,shade(0x773f31,j),side*j-2,5,4,36);
+                box(front,BRASS,side<0 ? -20:open,30,20-open,3);
+                torch(front,side*27,31,tick,.78);
+            }
+            diamond(front,AZURE,0,eave+8,8);
+            diamond(front,GOLD,0,eave+8,4);
+            front.dispose();
+        }
+        if (damage==3) roofDamage(gate,p,eave,29);
+        else {
+            for (Projection side:new Projection[]{p,p.next().next()}) {
+                if (side.cos<.001) continue;
+                var gable=side.face(gate,16);
+                poly(gable,BEAM,-31,eave,0,eave-28,31,eave);
+                poly(gable,PLASTER,-24,eave-1,0,eave-22,24,eave-1);
+                line(gable,EDGE,2,-30,eave,0,eave-28);
+                line(gable,EDGE,2,0,eave-28,30,eave);
+                gable.dispose();
+            }
+            roofSlope(gate,p.next(),32,17,eave,28,TILE_BLUE);
+            roofSlope(gate,p.next().next().next(),32,17,eave,28,TILE_BLUE);
+            line(gate,BRASS,2,p.x(0,-17),eave-28+p.depth(0,-17)*.46,
+                    p.x(0,17),eave-28+p.depth(0,17)*.46);
+        }
+        gate.dispose();
+    }
+
     private static void perimeterFace(Graphics2D g, Projection p, int face, int level, int phase, int tick,
                                       double built, double fort, int damage) {
         if (level==1) fenceSection(g,p,face,damage);
+        stoneBoundary(g,p,face,level,built,fort,damage);
         if (p.cos<.001) return;
         var f=p.face(g,71);
         var intact=f.getClip();
@@ -807,28 +904,11 @@ final class TownHall {
             wall.subtract(new java.awt.geom.Area(hole));
             f.clip(wall);
         }
-        if (built > 0) {
-            for (int sign : new int[]{-1,1}) {
-                int h = (int)(built*70);
-                blocks(f,sign*65-7,41-h,14,h,11,0x806758);
-                box(f,EDGE,sign*65-7,41-h,14,3);
-            }
-            int width = (int)(144*built);
-            blocks(f,-72,-43,width,20,10,0xa18b77);
-            for (int i=-72; i<-72+width-9; i+=18) {
-                blocks(f,i,-55,11,14,7,0xb7a58d);
-                box(f,0xffd58f,i,-55,11,2);
-                box(f,INK,i+3,-39,5,10);
-            }
-        }
-        if (fort > .06) {
-            int h = Math.clamp((int)((fort-.06)*163),0,81);
-            blocks(f,-72,41-h,144,h,12,0xa28e80);
-            if (h>54) {
-                for (int i=-48; i<=48; i+=24) {
-                    box(f,INK,i-3,-22,6,18);
-                    box(f,BRASS,i-1,-18,2,12);
-                }
+        if (fort>.4) {
+            for (int i=-48;i<=48;i+=24) {
+                if (face==0 && Math.abs(i)<=24) continue;
+                box(f,INK,i-3,-22,6,18);
+                box(f,BRASS,i-1,-18,2,12);
             }
         }
         f.setClip(intact);
@@ -840,7 +920,7 @@ final class TownHall {
             line(f,EDGE,3,gap-8,38,gap+13,28);
             BuildingDamage.hearth(f,gap,31,idleFrame(tick)+face*5+4,damage,.85);
         }
-        if (face == 0 && level>1) {
+        if (face == 0 && level==3) {
             int open=doorOpening(phase);
             entrance(f,0,40,open,tick);
             if (fort>.25) gatehouse(f,0,40,open,tick,Math.min(1,(fort-.25)*1.6));
@@ -960,11 +1040,6 @@ final class TownHall {
     static double roundFront(double centerX, double centerDepth, double radius, double x) {
         double d=x-centerX;
         return centerDepth+Math.sqrt(Math.max(0,radius*radius-d*d));
-    }
-
-    private static double wallFront(Projection p, double x) {
-        double u=Math.abs(p.cos)<1e-8 ? 0:Math.clamp((x-p.sin*71)/p.cos,-72,72);
-        return p.cos*71-p.sin*u;
     }
 
     private record HallFrame(GameEntity hall, double heading, int tick, int phase, int level,
@@ -1270,11 +1345,12 @@ final class TownHall {
         for (int id=0; id<4; id++, boundary=boundary.next()) {
             int face=id;
             Projection side=boundary;
-            if (level>1 && side.cos<.001) continue;
-            int d=side.depth(0,71);
-            layers.add(new Layer(side.x(0,71),d,3,false,x -> wallFront(side,x),
+            int d=side.depth(0,68);
+            layers.add(new Layer(side.x(0,68),d,3,false,boxFront(side,0,68,73,6),
                     part -> perimeterFace(part,side,face,level,phase,tick,built,fort,damage)));
         }
+        if (level==2) layers.add(new Layer(p.x(0,73),p.depth(0,73),3,false,boxFront(p,0,73,32,17),
+                part -> tierTwoGate(part,p,phase,tick,damage)));
         if (level == 1) {
             if (progress>.025) {
                 int height = (int)((progress-.025)*680);

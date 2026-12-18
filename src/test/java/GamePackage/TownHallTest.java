@@ -74,6 +74,9 @@ class TownHallTest {
         for (int heading=0; heading<Animation.DIRECTIONS; heading++) {
             var frame=model(m,heading,0);
             if (color(frame,0xff9c6a3d)>=3) visible++;
+            // The outside face is never the only source of the visible palisade or crown.
+            int rim=m.keep.hallTier()==1 ? 0xff9d5736:0xffd3be9c;
+            assert color(frame,rim)>=3 : "Missing boundary on T"+m.keep.hallTier()+" heading "+heading;
         }
         assert visible>=2 : "The stage hatch is visible on T"+m.keep.hallTier()+": "+visible;
     }
