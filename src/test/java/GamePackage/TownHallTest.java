@@ -9,6 +9,7 @@ import static GamePackage.Technology.Tech.*;
 import static GamePackage.HumanTierTest.*;
 
 class TownHallTest {
+    private static final int MODEL_WIDTH=2*(TownHall.ART_HALF_WIDTH+2), MODEL_HEIGHT=440;
     private static BufferedImage render(Mission m, int angle) {
         m.cameraTurn = angle * Camera.QUARTER;
         var image = new BufferedImage(280, 380, BufferedImage.TYPE_INT_RGB);
@@ -21,14 +22,14 @@ class TownHallTest {
     }
 
     private static BufferedImage model(Mission m, int heading, int tick) {
-        var image = new BufferedImage(340,440,BufferedImage.TYPE_INT_ARGB);
+        var image = new BufferedImage(MODEL_WIDTH,MODEL_HEIGHT,BufferedImage.TYPE_INT_ARGB);
         var g = Art.brush(image);
-        g.translate(170,290);
+        g.translate(MODEL_WIDTH/2,290);
         if (m.keep.alive()) TownHall.draw(g,m.keep,heading,-1,tick);
         else TownHall.site(g,m,heading,tick);
         g.dispose();
-        for (int x=0; x<340; x++) assert (image.getRGB(x,0) | image.getRGB(x,439)) == 0 : heading+" x"+x+" top "+image.getRGB(x,0)+" bottom "+image.getRGB(x,439);
-        for (int y=0; y<440; y++) assert (image.getRGB(0,y) | image.getRGB(339,y)) == 0 : heading+" y"+y;
+        for (int x=0; x<MODEL_WIDTH; x++) assert (image.getRGB(x,0) | image.getRGB(x,MODEL_HEIGHT-1)) == 0 : heading+" x"+x+" top "+image.getRGB(x,0)+" bottom "+image.getRGB(x,MODEL_HEIGHT-1);
+        for (int y=0; y<MODEL_HEIGHT; y++) assert (image.getRGB(0,y) | image.getRGB(MODEL_WIDTH-1,y)) == 0 : heading+" y"+y;
         return image;
     }
 
@@ -138,7 +139,7 @@ class TownHallTest {
                 assert directions.get(index).add(hash) : "bell angle " + a + "/" + index;
                 assert poses.add(hash) : "bell " + a + "/" + index + " HP " + m.keep.HitPoints;
                 if (g != null && a == 4)
-                    g.drawImage(frame, index*340, (m.technology.tier(m.TheHuman)-1)*440, null);
+                    g.drawImage(frame, index*MODEL_WIDTH, (m.technology.tier(m.TheHuman)-1)*MODEL_HEIGHT, null);
             }
         }
         if (g != null) g.dispose();
@@ -247,7 +248,7 @@ class TownHallTest {
             assert copy.GameMap.GroundLevel[copy.keep.exitX()][copy.keep.exitY()].origin == Guard;
         }
         var stages = new BufferedImage(1680,760,BufferedImage.TYPE_INT_RGB);
-        var bells = new BufferedImage(5440,1320,BufferedImage.TYPE_INT_RGB);
+        var bells = new BufferedImage(Animation.POSES*MODEL_WIDTH,3*MODEL_HEIGHT,BufferedImage.TYPE_INT_RGB);
         var m = start(80);
         bell(m,bells);
         transition(m,VOIVODESHIP,stages);

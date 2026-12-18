@@ -9,6 +9,8 @@ import static GamePackage.PixelArt.*;
 /** The bell hangs on the same corner of the longhouse at every fortification level. */
 final class TownHall {
     private static final int TILE_BLUE = 0x305488, PLASTER = 0xdfae77;
+    // Leave room for the visible diagonal faces before the 1.48× map scale.
+    static final int ART_HALF_WIDTH = 186;
 
     static int focus(GameEntity e) {
         return (int)Math.round((e.width() == GamePrototype.Keep.width ? 125 : 98)/Game.PITCH);
@@ -766,7 +768,7 @@ final class TownHall {
             int base = 41+(int)(depth*.46);
             if (t < 1) {
                 var part = (Graphics2D)g.create();
-                part.clipRect(-170,-290,340,290+base+(x == 0 ? 37 : 5));
+                part.clipRect(-ART_HALF_WIDTH,-290,2*ART_HALF_WIDTH,290+base+(x == 0 ? 37 : 5));
                 part.translate(x,base+360*t*t);
                 part.rotate((x < 0 ? -1 : 1)*t*.26);
                 part.translate(-x,-base);
@@ -971,7 +973,7 @@ final class TownHall {
         destruction(g,m.keep,heading,Animation.POSES-1);
         var house = (Graphics2D)g.create();
         int rise = (int)(built*(m.keep.hallTier()==1 ? 275 : 375));
-        house.clipRect(-170,100-rise,340,rise);
+        house.clipRect(-ART_HALF_WIDTH,100-rise,2*ART_HALF_WIDTH,rise);
         paint(house,m.keep,heading,-1,m.tick,-1);
         house.dispose();
         // Lift the work platform with the top course, including the last roof courses.
