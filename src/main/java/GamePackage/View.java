@@ -723,17 +723,31 @@ class View extends JPanel {
     private void worldTag(Graphics2D map,Camera camera,int x,int y,String name,int color) {
         Graphics2D label=camera.upright(map,x,y+12);
         Mission m = game.mission;
-        int offset = 0;
+        label.setFont(SANS.deriveFont(14f));
+        int width=label.getFontMetrics().stringWidth(name)+22;
+        int offset=0;
         if (m.world.layer == 0 && m.hasKeep() && Kingdom.human(m.keep)) {
-            Point anchor = camera.local(x,y);
-            Point hall = camera.local(m.keep.centerX()*30,m.keep.centerY()*30);
-            if (depth.covers(m.keep,camera,anchor)) {
-                int side = anchor.x < hall.x ? -1 : 1;
-                offset = hall.x-anchor.x+side*(camera.width(m.keep)/2+48);
-                line(label,0xacc7a375,1.5,x,y,x+offset-side*30,y);
+            Point anchor=camera.local(x,y+12);
+            anchor.translate(0,-12);
+            var area=new Rectangle(anchor.x-width/2,anchor.y-17,width,23);
+            if (depth.overlaps(m.keep,camera,area)) {
+                Point hall=camera.local(m.keep.centerX()*30,m.keep.centerY()*30);
+                int side=anchor.x<hall.x ? -1:1;
+                // Leave the entire label outside the oversized hall, not just its anchor.
+                int padding=Math.max(camera.depth(m.keep)/2,250)+width/2+14;
+                int edge=width/2+6;
+                int target=hall.x+side*padding;
+                if (target<edge || target>WORLD_W-edge) {
+                    side=-side;
+                    target=hall.x+side*padding;
+                }
+                offset=Math.clamp(target,edge,WORLD_W-edge)-anchor.x;
+                line(label,0xacc7a375,1.5,x,y,x+offset-side*(width/2),y);
             }
         }
-        tag(label,x+offset,y,name,color);
+        // Ground markers must stay readable above the stonework and foliage.
+        box(label,0xff211922,x+offset-width/2,y-17,width,23);
+        text(label,name,x+offset,y,14,color,true,false);
         label.dispose();
     }
 

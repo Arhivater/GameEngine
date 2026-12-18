@@ -17,8 +17,24 @@ final class Depth {
     boolean covers(GameEntity e, Camera camera, Point cursor) {
         if (paintedHall != e || camera.hallHeading(e) != paintedAngle) return false;
         Point anchor = camera.local(e.centerX()*30,e.centerY()*30);
-        int x = cursor.x-anchor.x+HALL_X;
-        int y = (int)Math.round((cursor.y-anchor.y)*Game.PITCH)+HALL_Y;
+        return opaque(cursor.x-anchor.x+HALL_X,
+                (int)Math.round((cursor.y-anchor.y)*Game.PITCH)+HALL_Y);
+    }
+
+    boolean overlaps(GameEntity e, Camera camera, Rectangle label) {
+        if (paintedHall != e || camera.hallHeading(e) != paintedAngle) return false;
+        Point anchor = camera.local(e.centerX()*30,e.centerY()*30);
+        int x0=Math.max(0,label.x-anchor.x+HALL_X);
+        int x1=Math.min(hall.getWidth(),label.x+label.width-anchor.x+HALL_X);
+        int y0=Math.max(0,(int)Math.floor((label.y-anchor.y)*Game.PITCH)+HALL_Y);
+        int y1=Math.min(hall.getHeight(),(int)Math.ceil((label.y+label.height-anchor.y)*Game.PITCH)+HALL_Y);
+        for (int y=y0; y<y1; y+=2)
+            for (int x=x0; x<x1; x+=2)
+                if (opaque(x,y)) return true;
+        return false;
+    }
+
+    private boolean opaque(int x, int y) {
         return x>=0 && x<hall.getWidth() && y>=0 && y<hall.getHeight() && (hall.getRGB(x,y)>>>24)>160;
     }
 
@@ -30,6 +46,7 @@ final class Depth {
         g.scale(1,1/Game.PITCH);
         int half = camera.width(e)/2;
         double scale = half>90 ? 1.48 : 1;
+        if (half>90) TownHall.courtyard(g,half,camera.hallHeading(e)/Camera.QUARTER,m.tick,3,e.plinth);
         g.translate(0,half*Game.PITCH-86*scale);
         g.scale(scale,scale);
         int frame = TownHall.ruinFrame(m);
@@ -50,7 +67,7 @@ final class Depth {
         f.setComposite(AlphaComposite.SrcOver);
         f.translate(HALL_X,HALL_Y);
         int half = camera.width(e)/2;
-        if (half > 90) TownHall.courtyard(f,half,paintedAngle/Camera.QUARTER,m.tick,Regalia.health(e));
+        if (half > 90) TownHall.courtyard(f,half,paintedAngle/Camera.QUARTER,m.tick,Regalia.health(e),e.plinth);
         double scale = half > 90 ? 1.48 : 1;
         var building = (Graphics2D)f.create();
         building.translate(0,half*Game.PITCH-86*scale);
