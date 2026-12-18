@@ -49,6 +49,18 @@ final class BodyBladeGate {
             armReads++;
         }
         if (armReads != 6) throw new IllegalStateException("Unexpected arm sites: " + armReads);
+        var leg = node.methods.stream().filter(m -> m.name.equals("leg")
+                && m.desc.equals("(LGamePackage/FootmanPose$Leg;Z)V")).findFirst().orElseThrow();
+        int bootReads = 0;
+        for (var instruction : leg.instructions.toArray()) {
+            if (!(instruction instanceof MethodInsnNode call) || !call.name.equals("boot")
+                    || !call.owner.equals("GamePackage/FootmanPose$Leg")
+                    || !call.desc.equals("()LGamePackage/FootmanPose$Joint;")) continue;
+            leg.instructions.set(call,new MethodInsnNode(INVOKESTATIC,"GamePackage/GuardAftermath","bodyBoot",
+                    "(LGamePackage/FootmanPose$Leg;)LGamePackage/FootmanPose$Joint;",false));
+            bootReads++;
+        }
+        if (bootReads != 1) throw new IllegalStateException("Unexpected boot sites: " + bootReads);
         ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES|ClassWriter.COMPUTE_MAXS);
         node.accept(writer);
         Files.write(path,writer.toByteArray());

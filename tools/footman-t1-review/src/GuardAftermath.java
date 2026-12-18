@@ -125,6 +125,28 @@ final class GuardAftermath {
         return frame == null ? pose.right : GuardFallArms.at(pose,frame,false);
     }
 
+    static FootmanPose.Joint bodyBoot(FootmanPose.Leg leg) {
+        var frame = BODY_PASS.get();
+        return frame == null ? leg.boot() : fallBoot(leg,frame);
+    }
+
+    static FootmanPose.Joint fallBoot(FootmanPose.Leg leg, int frame) {
+        var boot = leg.boot();
+        if (frame <= 2) return boot;
+        // The death rig previously spun the ankles over ninety degrees in yaw
+        // while kneeling. Keep toes facing forward; lower them toward the soil
+        // as the shin becomes horizontal, without moving the ankle or knee.
+        double side = Math.copySign(1,boot.origin().x());
+        double t = Math.clamp((frame-2)/6.0,0,1);
+        double settle = t*t*(3-2*t);
+        double yaw = side*(.14+.09*settle);
+        double pitch = .25*settle;
+        var front = new FootmanPose.Point(Math.sin(yaw)*Math.cos(pitch),
+                Math.cos(yaw)*Math.cos(pitch), -Math.sin(pitch));
+        var across = new FootmanPose.Point(Math.cos(yaw), -Math.sin(yaw), 0);
+        return new FootmanPose.Joint(boot.origin(), across, front, across.cross(front));
+    }
+
     private record Screen(double x, double y) {
         Screen mix(Screen other, double k) {
             return new Screen(x + (other.x - x) * k, y + (other.y - y) * k);
@@ -159,9 +181,10 @@ final class GuardAftermath {
     private static void skeleton(Graphics2D g, Projection v) {
         Screen pelvis = v.point(END.waist.origin()), chest = v.point(END.chest.origin()), head = v.point(END.head.origin());
         for (var leg : new FootmanPose.Leg[]{END.leftLeg,END.rightLeg}) {
-            Screen hip = v.point(leg.hip()), knee = v.point(leg.knee()), foot = v.point(leg.boot().origin());
+            var boot = fallBoot(leg,15);
+            Screen hip = v.point(leg.hip()), knee = v.point(leg.knee()), foot = v.point(boot.origin());
             joint(g,hip,knee,3.8,BONE); joint(g,knee,foot,2.7,BONE_DARK);
-            Screen toe = v.point(leg.boot().at(0,3.1,0));
+            Screen toe = v.point(boot.at(0,3.1,0));
             joint(g,foot,toe,2.1,BONE);
         }
         for (var arm : new FootmanPose.Arm[]{GuardFallArms.at(END,15,true),GuardFallArms.at(END,15,false)}) {

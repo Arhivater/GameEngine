@@ -23,6 +23,21 @@ final class GuardDeathMatrix {
    }
    assert last.elbow().y()<last.shoulder().y() && last.hand().y()<last.elbow().y();
   }
+  for(boolean left:new boolean[]{true,false}){
+   FootmanPose.Point last=null;
+   for(int frame=0;frame<=15;frame++){
+    var pose=GuardAftermath.deathPose(frame);
+    var leg=left?pose.leftLeg:pose.rightLeg;
+    var boot=GuardAftermath.fallBoot(leg,frame);
+    assert boot.origin().equals(leg.boot().origin());
+    assert boot.front().y()>.90 && boot.at(0,4.6,0).z()>=0 : "reversed or buried boot "+frame;
+    assert last==null || boot.front().to(last).length()<.09 : "foot rotation snap "+frame;
+    last=boot.front();
+   }
+   var livePose=GuardAftermath.deathPose(10);
+   var unchanged=left?livePose.leftLeg:livePose.rightLeg;
+   assert GuardAftermath.bodyBoot(unchanged)==unchanged.boot();
+  }
   var trial=new FootmanTrial();
   for(int d=0;d<16;d++){
    var m=FootmanTrial.sample();
