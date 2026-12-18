@@ -21,7 +21,7 @@ class TownHallTest {
         return image;
     }
 
-    private static BufferedImage model(Mission m, int heading, int tick) {
+    private static BufferedImage model(Mission m, double heading, int tick) {
         var image = new BufferedImage(MODEL_WIDTH,MODEL_HEIGHT,BufferedImage.TYPE_INT_ARGB);
         var g = Art.brush(image);
         g.translate(MODEL_WIDTH/2,290);
@@ -43,20 +43,25 @@ class TownHallTest {
     }
 
     static void centeredDonjon(Mission m) {
-        for (int heading:new int[]{2,4,8,10,12}) {
+        int visible=0;
+        for (int step=0; step<64; step++) {
+            double heading=step*.25;
             var frame=model(m,heading,0);
             int center=MODEL_WIDTH/2;
             boolean found=false;
-            for (int y=34; y<=39; y++) {
+            for (int y=32; y<=48; y++) {
                 for (int x=center-19; x<=center+19; x++) {
-                    if ((frame.getRGB(x,y)>>>24)>160) {
+                    int pixel=frame.getRGB(x,y);
+                    if (Math.abs((pixel>>16&255)-248)<=3 && Math.abs((pixel>>8&255)-212)<=3
+                            && Math.abs((pixel&255)-137)<=3 && (pixel>>>24)>160) {
                         assert Math.abs(x-center)<=2 : "The donjon axis shifted at "+heading+": "+x;
                         found=true;
                     }
                 }
             }
-            assert found : "The top of the central finial is missing at "+heading;
+            if (found) visible++;
         }
+        assert visible>=54 : "The donjon finial should stay visible through the orbit: "+visible;
     }
 
     private static int color(BufferedImage image, int argb) {
@@ -98,6 +103,33 @@ class TownHallTest {
         assert cottage || finials>=8 : "The fixed belfry mast must be visible from several angles: "+finials;
     }
 
+    static void courtyardApproach(Mission m) {
+        double[] thresholds={71,85,71};
+        double door=thresholds[m.keep.hallTier()-1];
+        for (int i=0; i<64; i++) {
+            double heading=i/4., angle=Math.PI/2-heading*Math.PI/8;
+            double sin=Math.sin(angle), cos=Math.cos(angle);
+            var image=new BufferedImage(600,380,BufferedImage.TYPE_INT_ARGB);
+            var g=Art.brush(image);
+            g.translate(300,190);
+            TownHall.courtyard(g,180,heading,0,0,m.keep);
+            var model=(java.awt.Graphics2D)g.create();
+            TownHall.placeOnCourtyard(model,180);
+            var point=model.getTransform().transform(new java.awt.geom.Point2D.Double(
+                    sin*door,40+.46*cos*door),null);
+            model.dispose();
+            g.dispose();
+            assert Math.abs(point.getX()-(300+sin*door*1.48))<1e-8;
+            assert Math.abs(point.getY()-(190+cos*door*1.48*Game.PITCH))<1e-8;
+            // A real horizontal tread still lands on that centerline at the platform edge.
+            int x=(int)Math.round(300+178.5*sin), y=(int)Math.round(190+178.5*cos*Game.PITCH);
+            boolean tread=false;
+            for (int dy=-2; dy<=2; dy++) for (int dx=-2; dx<=2; dx++)
+                tread |= image.getRGB(x+dx,y+dy)==0xffa99a87;
+            assert cos<=.3 || tread : "Detached stairs on T"+m.keep.hallTier()+" heading "+heading;
+        }
+    }
+
     private static void idle(Mission m) {
         var directions = new java.util.ArrayList<HashSet<Integer>>();
         for (int i=0; i<Animation.POSES; i++) directions.add(new HashSet<>());
@@ -116,6 +148,7 @@ class TownHallTest {
 
     private static void bell(Mission m, BufferedImage sheet) throws Exception {
         belfryStructure(m);
+        courtyardApproach(m);
         m = SaveGame.decode(SaveGame.encode(m));
         assert TownHall.ringing(m.keep) == -1;
         destruction(SaveGame.decode(SaveGame.encode(m)));

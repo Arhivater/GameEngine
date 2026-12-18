@@ -9,8 +9,8 @@ import static GamePackage.PixelArt.*;
 
 /** Painter order uses the moving feet, or the near edge of a fixed footprint. */
 final class Depth {
-    private static final int HALL_X = 280, HALL_Y = 440;
-    private final BufferedImage hall = new BufferedImage(2*HALL_X,660,BufferedImage.TYPE_INT_ARGB_PRE);
+    private static final int HALL_X = 280, HALL_Y = TownHall.courtyardHeadroom();
+    private final BufferedImage hall = new BufferedImage(2*HALL_X,HALL_Y+245,BufferedImage.TYPE_INT_ARGB_PRE);
     private GameEntity paintedHall;
     private double paintedAngle;
 
@@ -45,10 +45,8 @@ final class Depth {
         g.translate(x,y);
         g.scale(1,1/Game.PITCH);
         int half = camera.width(e)/2;
-        double scale = half>90 ? 1.48 : 1;
-        if (half>90) TownHall.courtyard(g,half,camera.hallHeading(e)/Camera.QUARTER,m.tick,3,e.plinth);
-        g.translate(0,half*Game.PITCH-86*scale);
-        g.scale(scale,scale);
+        if (half>90) TownHall.courtyard(g,half,camera.hallHeading(e),m.tick,3,e);
+        TownHall.placeOnCourtyard(g,half);
         int frame = TownHall.ruinFrame(m);
         double heading = camera.hallHeading(e);
         TownHall.site(g,m,heading,frame);
@@ -67,11 +65,9 @@ final class Depth {
         f.setComposite(AlphaComposite.SrcOver);
         f.translate(HALL_X,HALL_Y);
         int half = camera.width(e)/2;
-        if (half > 90) TownHall.courtyard(f,half,paintedAngle/Camera.QUARTER,m.tick,Regalia.health(e),e.plinth);
-        double scale = half > 90 ? 1.48 : 1;
+        if (half > 90) TownHall.courtyard(f,half,paintedAngle,m.tick,Regalia.health(e),e);
         var building = (Graphics2D)f.create();
-        building.translate(0,half*Game.PITCH-86*scale);
-        building.scale(scale,scale);
+        TownHall.placeOnCourtyard(building,half);
         TownHall.draw(building,e,paintedAngle,Kingdom.cycle(e,m.tick),m.tick);
         building.dispose();
         int base = camera.foot(e);
