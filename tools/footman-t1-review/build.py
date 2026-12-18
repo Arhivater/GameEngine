@@ -16,6 +16,7 @@ EXPORTS = [
 ]
 POSE = 'GamePackage/FootmanPose.class'
 PROTOTYPE = 'GamePackage/FootmanPrototype.class'
+AFTERMATH = 'GamePackage/Aftermath.class'
 
 def command(*args):
     exe, *rest = args
@@ -41,7 +42,7 @@ def apply_java(jdk, src, dst, directory, hook, targets, helpers=()):
             f = directory/name
             f.parent.mkdir(parents=True, exist_ok=True)
             f.write_bytes(jar.read(name))
-    parameter = directory if hook in ('AttachBoot','AttachCarry') else directory/PROTOTYPE
+    parameter = directory if hook in ('AttachBoot','AttachCarry') else directory/targets[0]
     command(jdk/'java', *EXPORTS, '-cp', os.pathsep.join(map(str, (directory, src))), hook, parameter)
     additions = {
         str(path.relative_to(directory).as_posix()): path.read_bytes()
@@ -55,6 +56,7 @@ def main():
     parser.add_argument('base_zip', type=Path)
     parser.add_argument('output_zip', type=Path)
     parser.add_argument('--jdk', type=Path, default=Path(os.environ.get('JAVA_HOME', '')))
+    parser.add_argument('--verify', action='store_true', help='Run the all-facing death and sword continuity checks.')
     args = parser.parse_args()
     base, output = args.base_zip.resolve(), args.output_zip.resolve()
     if base == output:
@@ -82,6 +84,8 @@ def main():
             ('java','BladeLength',(PROTOTYPE,),()),
             ('java','RearDetailsPatch',(PROTOTYPE,),('RearDetails',)),
             ('py','temple'),
+            ('java','GuardAftermathPatch',(AFTERMATH,),('GuardAftermath',)),
+            ('java','BodyBladeGate',(PROTOTYPE,),()),
         ]
         for number, (kind, script, *extra) in enumerate(steps, 1):
             next_jar = work/f'step{number}.jar'
@@ -92,6 +96,13 @@ def main():
                 classes.mkdir()
                 apply_java(jdk, current, next_jar, classes, script, *extra)
             current = next_jar
+        if args.verify:
+            test = work/'verify'
+            test.mkdir()
+            compile_sources(jdk, current, test, ('BladeContinuity','GuardDeathMatrix'))
+            cp = os.pathsep.join(map(str,(current,test)))
+            command(jdk/'java','-ea','-Xverify:all','-Djava.awt.headless=true','-cp',cp,'GamePackage.BladeContinuity')
+            command(jdk/'java','-ea','-Xverify:all','-Djava.awt.headless=true','-cp',cp,'GamePackage.GuardDeathMatrix',test/'frames')
         output.parent.mkdir(parents=True, exist_ok=True)
         rewrite(base, output, {'game.jar':current.read_bytes()})
         with zipfile.ZipFile(output) as archive:

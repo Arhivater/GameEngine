@@ -1,0 +1,229 @@
+package GamePackage;
+
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+import static GamePackage.Art.*;
+
+final class GuardAftermath {
+    private static final int CARRY = 0x4754;
+    private static final int INK_EDGE = 0x181322;
+    private static final int BONE = 0xc3ac88;
+    private static final int BONE_LIGHT = 0xe7d3ae;
+    private static final int BONE_DARK = 0x847055;
+    private static final int SHIELD = 0x2b62aa;
+    private static final int STEEL = 0x8795a7;
+    private static final double PITCH = Game.PITCH * 1.2;
+    private static final FootmanPose END = new FootmanPose(FootmanPose.Clip.DEATH, 15, 0, 20.0);
+    private static final ThreadLocal<Boolean> BODY_PASS = new ThreadLocal<>();
+    private static final double BLADE_LENGTH = 24.0;
+    private static final FootmanPose.Point GROUND_TIP = new FootmanPose.Point(-13,2,0);
+    private static final FootmanPose.Point PLANTED_AXIS = new FootmanPose.Point(1.55,-.8,-22).unit();
+    private static final FootmanPose RELEASE = new FootmanPose(FootmanPose.Clip.DEATH, 4, 0, 20.0);
+    private static final BufferedImage[][] BODY = new BufferedImage[16][16];
+
+    // dx and dy are unused on non-strike traces, and already persisted by the v15 save format.
+    // The marker is present only for owners using the golden Guard live renderer.
+    static Aftermath.Trace mark(Aftermath.Trace trace, Mission mission, GameEntity entity) {
+        if (entity.origin != GamePrototype.Guard || entity.owner != mission.TheHuman || !Kingdom.human(entity))
+            return trace;
+        return new Aftermath.Trace(trace.x(), trace.y(), trace.layer(), trace.born(), trace.seed(),
+                trace.type(), Math.floorMod(entity.shownFacing, 16), CARRY, false);
+    }
+
+    static boolean draw(Graphics2D graphics, Aftermath.Trace trace, int age, int mode, Camera camera, Mission mission) {
+        if (trace.strike() || trace.type() != GamePrototype.Guard || trace.dy() != CARRY ||
+                trace.dx() < 0 || trace.dx() >= 16)
+            return false;
+        int bodyTicks = mission.rules.get(Scenario.Key.BODY) * Mission.SECOND;
+        int bonesTicks = mission.rules.get(Scenario.Key.BONES) * Mission.SECOND;
+        if (age >= bodyTicks + bonesTicks)
+            return true;
+        int facing = camera.facing(trace.dx());
+        int duration = mode == 0 ? 16 : mode == 1 ? 8 : 1;
+        int frame = Math.min(15, Math.max(0, age * 15 / duration));
+        var view = new Projection(facing);
+        Graphics2D g = (Graphics2D) graphics.create();
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+        boolean bones = age >= bodyTicks;
+        boolean gearOnGround = bones || frame >= 9;
+        double swordFrame = bones ? 15.0 : Math.clamp(age * 15.0 / duration, 0.0, 15.0);
+        var blade = bladePose(swordFrame);
+        boolean near = view.depth(blade.hilt) >= 0;
+        if (bones || frame >= 12)
+            shadow(g, view);
+        if (!near)
+            sword(g, view, blade, swordFrame);
+        if (!bones) {
+            g.drawImage(body(facing, frame), -102, -105, null);
+        } else {
+            skeleton(g, view);
+        }
+        if (gearOnGround)
+            shield(g, view);
+        if (near)
+            sword(g, view, blade, swordFrame);
+        g.dispose();
+        return true;
+    }
+
+    private static BufferedImage body(int facing, int frame) {
+        var old = BODY[facing][frame];
+        if (old != null)
+            return old;
+        var pose = new FootmanPose(FootmanPose.Clip.DEATH, frame, 0, 20.0);
+        var kit = frame < 9 ? FootmanPrototype.Kit.FULL : FootmanPrototype.Kit.ARMOUR;
+        BufferedImage source;
+        BODY_PASS.set(Boolean.TRUE);
+        try {
+            source = new FootmanPrototype(pose, facing, PITCH).draw(kit);
+        } finally {
+            BODY_PASS.remove();
+        }
+        var image = new BufferedImage(source.getWidth(), 135, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = brush(image);
+        g.drawImage(source, 0, 0, image.getWidth(), image.getHeight(), null);
+        g.dispose();
+        BODY[facing][frame] = image;
+        return image;
+    }
+
+    static boolean hideCachedBodyBlade() {
+        return Boolean.TRUE.equals(BODY_PASS.get());
+    }
+
+    private record Screen(double x, double y) {
+        Screen mix(Screen other, double k) {
+            return new Screen(x + (other.x - x) * k, y + (other.y - y) * k);
+        }
+    }
+
+    private record Projection(double sin, double cos) {
+        Projection(int facing) {
+            this(Math.sin(Math.PI * facing / 8), Math.cos(Math.PI * facing / 8));
+        }
+        Screen point(FootmanPose.Point p) {
+            double pitch = .24 + (PITCH - .24) * Math.clamp(1 - p.z()/25, 0, 1);
+            return new Screen(1.5 * (p.x() * sin + p.y() * cos),
+                    1.25 * (-p.z() + pitch * (p.y() * sin - p.x() * cos)));
+        }
+        double depth(FootmanPose.Point p) { return p.y()*sin-p.x()*cos; }
+        Screen point(double x, double y, double z) {
+            return point(new FootmanPose.Point(x,y,z));
+        }
+    }
+
+    private static void shadow(Graphics2D g, Projection v) {
+        Screen a = v.point(0,-15,0), b = v.point(0,16,0);
+        line(g,0x65110f20,12,a.x,a.y,b.x,b.y);
+    }
+
+    private static void joint(Graphics2D g, Screen a, Screen b, double width, int tone) {
+        line(g, INK_EDGE, width+1.6, a.x, a.y, b.x, b.y);
+        line(g, tone, width, a.x, a.y, b.x, b.y);
+    }
+
+    private static void skeleton(Graphics2D g, Projection v) {
+        Screen pelvis = v.point(END.waist.origin()), chest = v.point(END.chest.origin()), head = v.point(END.head.origin());
+        for (var leg : new FootmanPose.Leg[]{END.leftLeg,END.rightLeg}) {
+            Screen hip = v.point(leg.hip()), knee = v.point(leg.knee()), foot = v.point(leg.boot().origin());
+            joint(g,hip,knee,3.8,BONE); joint(g,knee,foot,2.7,BONE_DARK);
+            Screen toe = v.point(leg.boot().at(0,3.1,0));
+            joint(g,foot,toe,2.1,BONE);
+        }
+        for (var arm : new FootmanPose.Arm[]{END.left,END.right}) {
+            Screen a = v.point(arm.shoulder()), b = v.point(arm.elbow()), c = v.point(arm.hand());
+            joint(g,a,b,3.0,BONE); joint(g,b,c,2.6,BONE_DARK);
+        }
+        for (int k=0;k<4;k++) {
+            double y = -1.5+k*1.65;
+            Screen a = v.point(END.chest.at(-3.9+k*.25,y,0));
+            Screen b = v.point(END.chest.at(3.9-k*.25,y,0));
+            joint(g,a,b,1.9,k%2==0?BONE_LIGHT:BONE);
+        }
+        joint(g,pelvis,chest,3.0,BONE_DARK);
+        Screen hipL = v.point(END.leftLeg.hip()), hipR = v.point(END.rightLeg.hip());
+        // Separate pelvic wings and a small socket rather than a second round head.
+        joint(g,hipL,pelvis.mix(hipR,.22),3.0,BONE);
+        joint(g,hipR,pelvis.mix(hipL,.22),3.0,BONE);
+        oval(g,INK_EDGE,pelvis.x,pelvis.y,2.1,1.45);
+        // Use the body renderer's exact helmet stamp, tilt side, scale and head anchor.
+        oval(g,INK_EDGE,head.x,head.y+1.5,7.3,5.0);
+        oval(g,BONE_LIGHT,head.x,head.y+1.5,5.8,4.0);
+        if (v.sin >= .70) {
+            box(g,INK_EDGE,head.x-2.6,head.y+1,1.5,1.5);
+            box(g,INK_EDGE,head.x+1.2,head.y+1,1.5,1.5);
+        } else if (v.sin > -.20) {
+            box(g,INK_EDGE,head.x+(v.cos<0?-2.8:1.2),head.y+1,1.5,1.5);
+        }
+        var helmet = (Graphics2D)g.create();
+        helmet.translate(head.x,head.y-10.0*135/162);
+        helmet.scale(1,135.0/162);
+        FootmanParts.stamp(helmet, Math.abs(v.cos)>.60?FootmanParts.HELMET_SIDE:FootmanParts.HELMET, 0, 0, v.cos>.01);
+        helmet.dispose();
+    }
+
+    private static void plate(Graphics2D g, Projection v, int color, double... points) {
+        double[] xy = new double[points.length];
+        for (int i=0;i<points.length;i+=2) {
+            Screen q = v.point(13+points[i],3+points[i+1],.6+Math.max(0,points[i+1])*.16);
+            xy[i]=q.x; xy[i+1]=q.y;
+        }
+        poly(g,color,xy);
+    }
+
+    private static void shield(Graphics2D g, Projection v) {
+        plate(g,v,INK_EDGE,-7,7,7,7,6,-3,3,-7,0,-9,-3,-7,-6,-3);
+        plate(g,v,STEEL,-6.2,6,6.2,6,5.2,-2.8,2.8,-6.3,0,-7.7,-2.8,-6.3,-5.2,-2.8);
+        plate(g,v,SHIELD,-5.1,5,5.1,5,4.3,-2.2,2.2,-5.6,0,-6.8,-2.2,-5.6,-4.3,-2.2);
+        plate(g,v,0xe6e1d1,-4,-1,0,3,4,-1,3,-2,0,.8,-3,-2);
+        plate(g,v,0x95afcb,0,-3.3,1.5,-1.7,0,-.8,-1.5,-1.7);
+    }
+
+    record BladePose(FootmanPose.Point hilt, FootmanPose.Point tip, FootmanPose.Point pommel) {}
+
+    static BladePose bladePose(double frame) {
+        FootmanPose.Point hilt, axis;
+        if (frame <= 4) {
+            int k = (int)Math.floor(frame);
+            double sub = frame-k;
+            var a = new FootmanPose(FootmanPose.Clip.DEATH,k,0,20);
+            var b = new FootmanPose(FootmanPose.Clip.DEATH,Math.min(4,k+1),0,20);
+            hilt = lerp(a.right.hand(),b.right.hand(),sub);
+            axis = lerp(a.sword.up(),b.sword.up(),sub).unit();
+        } else {
+            double t = Math.clamp((frame-4)/11.0,0,1);
+            double ease = t*t*(3-2*t);
+            axis = lerp(RELEASE.sword.up(),PLANTED_AXIS,ease).unit();
+            var settledHilt = GROUND_TIP.add(PLANTED_AXIS.scale(-BLADE_LENGTH));
+            hilt = lerp(RELEASE.right.hand(),settledHilt,ease).move(0,0,1.5*Math.sin(Math.PI*t));
+            double tipZ = hilt.z()+axis.z()*BLADE_LENGTH;
+            if (tipZ < 0) hilt=hilt.move(0,0,-tipZ);
+        }
+        var tip=hilt.add(axis.scale(BLADE_LENGTH));
+        return new BladePose(hilt,tip,hilt.add(axis.scale(-5.9)));
+    }
+
+    private static FootmanPose.Point lerp(FootmanPose.Point a, FootmanPose.Point b, double t) {
+        return a.scale(1-t).add(b.scale(t));
+    }
+
+    private static void sword(Graphics2D g, Projection v, BladePose p, double frame) {
+        Screen tip=v.point(p.tip), grip=v.point(p.hilt), pommel=v.point(p.pommel);
+        double ux=tip.x-grip.x, uy=tip.y-grip.y;
+        double span=Math.max(.35,Math.hypot(ux,uy));
+        double sx=-uy/span, sy=ux/span, x=tip.x,y=tip.y,a=grip.x,b=grip.y;
+        if(frame>=14) {
+            var soil=v.point(GROUND_TIP);
+            oval(g,0x65110f20,soil.x,soil.y+.3,8.0,2.4);
+        }
+        poly(g,INK_EDGE,x,y,a+sx*3,b+sy*3,a-sx*3,b-sy*3);
+        double tx=tip.x-ux*.08, ty=tip.y-uy*.08;
+        poly(g,0x75839b,tx,ty,a+sx*1.9,b+sy*1.9,a-sx*1.9,b-sy*1.9);
+        poly(g,0xf2eee3,tx,ty,a,b,a-sx*1.75,b-sy*1.75);
+        joint(g,grip,pommel,2.7,0x68462e);
+        line(g,INK_EDGE,3.8,a-sx*5,b-sy*5,a+sx*5,b+sy*5);
+        line(g,STEEL,1.8,a-sx*4.4,b-sy*4.4,a+sx*4.4,b+sy*4.4);
+        oval(g,STEEL,pommel.x,pommel.y,2.25,1.8);
+    }
+}
