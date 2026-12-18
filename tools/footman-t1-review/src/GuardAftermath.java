@@ -14,7 +14,8 @@ final class GuardAftermath {
     private static final int STEEL = 0x8795a7;
     private static final double PITCH = Game.PITCH * 1.2;
     private static final FootmanPose END = new FootmanPose(FootmanPose.Clip.DEATH, 15, 0, 20.0);
-    private static final ThreadLocal<Integer> BODY_PASS = new ThreadLocal<>();
+    private record BodyPass(int frame, int facing) {}
+    private static final ThreadLocal<BodyPass> BODY_PASS = new ThreadLocal<>();
     private static final double BLADE_LENGTH = 24.0;
     private static final double SIDE_SWEEP = .82;
     static final double CONTACT_FRAME = 8.0;
@@ -65,7 +66,7 @@ final class GuardAftermath {
         if (!bones) {
             g.drawImage(body(facing, frame), -102, -105, null);
         } else {
-            skeleton(g, view);
+            skeleton(g, view, facing);
         }
         if (near)
             sword(g, view, blade, swordFrame);
@@ -80,7 +81,7 @@ final class GuardAftermath {
         var pose = new FootmanPose(FootmanPose.Clip.DEATH, frame, 0, 20.0);
         var kit = frame < SHIELD_CONTACT_FRAME ? FootmanPrototype.Kit.FULL : FootmanPrototype.Kit.ARMOUR;
         BufferedImage source;
-        BODY_PASS.set(frame);
+        BODY_PASS.set(new BodyPass(frame,facing));
         try {
             source = new FootmanPrototype(pose, facing, PITCH).draw(kit);
         } finally {
@@ -117,17 +118,26 @@ final class GuardAftermath {
 
     static FootmanPose.Arm bodyLeft(FootmanPose pose) {
         var frame = BODY_PASS.get();
-        return frame == null ? pose.left : GuardFallArms.at(pose,frame,true);
+        return frame == null ? pose.left : GuardFallArms.at(pose,frame.frame,true);
     }
 
     static FootmanPose.Arm bodyRight(FootmanPose pose) {
         var frame = BODY_PASS.get();
-        return frame == null ? pose.right : GuardFallArms.at(pose,frame,false);
+        return frame == null ? pose.right : GuardFallArms.at(pose,frame.frame,false);
     }
 
     static FootmanPose.Joint bodyBoot(FootmanPose.Leg leg) {
         var frame = BODY_PASS.get();
-        return frame == null ? leg.boot() : fallBoot(leg,frame);
+        return frame == null ? leg.boot() : fallBoot(leg,frame.frame);
+    }
+
+    static boolean bootBehindLeg() {
+        var pass = BODY_PASS.get();
+        return pass != null && bootsAreFar(pass.frame,pass.facing);
+    }
+
+    private static boolean bootsAreFar(int frame, int facing) {
+        return frame >= 4 && facing >= 1 && facing <= 7;
     }
 
     static FootmanPose.Joint fallBoot(FootmanPose.Leg leg, int frame) {
@@ -178,14 +188,16 @@ final class GuardAftermath {
         line(g, tone, width, a.x, a.y, b.x, b.y);
     }
 
-    private static void skeleton(Graphics2D g, Projection v) {
+    private static void skeleton(Graphics2D g, Projection v, int facing) {
         Screen pelvis = v.point(END.waist.origin()), chest = v.point(END.chest.origin()), head = v.point(END.head.origin());
         for (var leg : new FootmanPose.Leg[]{END.leftLeg,END.rightLeg}) {
             var boot = fallBoot(leg,15);
             Screen hip = v.point(leg.hip()), knee = v.point(leg.knee()), foot = v.point(boot.origin());
-            joint(g,hip,knee,3.8,BONE); joint(g,knee,foot,2.7,BONE_DARK);
             Screen toe = v.point(boot.at(0,3.1,0));
-            joint(g,foot,toe,2.1,BONE);
+            boolean far = bootsAreFar(15,facing);
+            if (far) joint(g,foot,toe,2.1,BONE);
+            joint(g,hip,knee,3.8,BONE); joint(g,knee,foot,2.7,BONE_DARK);
+            if (!far) joint(g,foot,toe,2.1,BONE);
         }
         for (var arm : new FootmanPose.Arm[]{GuardFallArms.at(END,15,true),GuardFallArms.at(END,15,false)}) {
             Screen a = v.point(arm.shoulder()), b = v.point(arm.elbow()), c = v.point(arm.hand());
