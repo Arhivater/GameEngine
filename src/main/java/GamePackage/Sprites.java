@@ -1019,23 +1019,17 @@ class Sprites {
         int frame=tick%84;
         BufferedImage[] frames=faces.computeIfAbsent(java.util.Arrays.asList(Types).indexOf(type)*32+look,t -> new BufferedImage[84]);
         if(frames[frame]!=null) return frames[frame];
+        if(type==Priest) return frames[frame]=LeifPortrait.draw(null,frame,look,0);
         BufferedImage image=new BufferedImage(72,72,BufferedImage.TYPE_INT_RGB);
         Graphics2D g=PixelArt.pixels(image);
         grad(g,0x1d1922,0x272238,0,0,144,144);
         light(g,0xe3e46b23,15,54,102);
         light(g,0x696978a5,130,100,78);
         double nod=Math.sin(frame*Math.PI/42);
-        g.translate(72,(type==Priest ? 55:73)+nod*1.45);
-        double size=type==Priest ? 3.42:4.05;
+        g.translate(72,73+nod*1.45);
+        double size=4.05;
         g.scale(size,size);
         int coat=cloth(type,look);
-        if(type==Priest) {
-            Regalia.priestCollar(g,-Math.sin(frame*Math.PI/42-.25));
-            Regalia.priestNeck(g,.24,6,12);
-            head(g,type,.24+nod*.045,.95,Math.max(0,1-Math.abs(frame-66)/3.),look);
-            g.dispose();
-            return frames[frame]=PixelArt.finish(image,6);
-        }
         poly(g,INK,-23,18,-15,11,-6,9,7,9,17,12,22,18,0,21);
         poly(g,coat,-23,19,-15,12,-7,9,6,9,17,12,22,19,0,21);
         for(int s:new int[]{-1,1})

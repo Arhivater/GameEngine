@@ -29,21 +29,6 @@ final class Regalia {
         poly(g,0xd89b7e,x-2.4,y+1,x+1.6,y+1,2.1,base-1,3.8,base+.5,-3.8,base+.5,-2.2,base-1);
     }
 
-    static void priestCollar(Graphics2D g,double inhale) {
-        poly(g,INK,-24,24,-19,14,-13,10,-7,9,7,9,13,10,19,14,24,24);
-        poly(g,0x55274f,-24,24,-18,14,-12,11,-7,10,7,10,12,11,18,14,24,24);
-        for(int side:new int[]{-1,1}) {
-            poly(g,0xead8c7,side*7,9,side*14,10,side*20,13,side*17,16,side*12,15);
-            line(g,0xf2bd84,1,side*8,10,side*13,14);
-            line(g,0xf2bd84,1,side*13,14,side*18,14);
-        }
-        var front=(Graphics2D)g.create();
-        front.translate(0,17.2);
-        front.scale(1.43,1.07);
-        priestBodice(front,.94,inhale);
-        front.dispose();
-    }
-
     static void priestBodice(Graphics2D g,double front,double inhale) {
         if(front<0) {
             poly(g,0x6a365d,-7,-5,7,-5,6,6,-6,6);
@@ -96,6 +81,7 @@ final class Regalia {
         // alone cannot add or remove scars or change the breathing cycle.
         int max=Sprites.faceType(e.origin).HitPointsMax;
         int stage=Math.clamp(4-(4*e.HitPoints+max-1)/max,0,3),look=100+Sprites.look(e);
+        if(e.origin==Priest) return LeifPortrait.draw(e,tick,look,stage);
         double cycle=(tick+e.id*5)*(.075+.02*stage);
         double breath=Math.sin(cycle),turn=Math.sin(tick*.039+e.id);
         int hit=Math.clamp(e.hurtUntil-tick,0,8);
@@ -104,45 +90,41 @@ final class Regalia {
         grad(g,0x3e3348,0x101329,0,0,160,160);
         light(g,0xdafb8c34,14,55,108);
         light(g,0x993574c3,151,72,81);
-        g.translate(80,e.origin==Priest ? 61:78);
-        double size=e.origin==Priest ? 3.62:4.35;
+        g.translate(80,78);
+        double size=4.35;
         g.scale(size,size);
         var shoulders=(Graphics2D)g.create();
         double rise=Math.sin(cycle-.85)*.45;
-        shoulders.translate(e.origin==Priest ? 0:-turn*.8,rise);
-        if(e.origin==Priest) priestCollar(shoulders,-Math.sin(cycle-.55));
-        else {
-            poly(shoulders,INK,-22,19,-18,12,-8,8,7,8,18,12,22,19);
-            poly(shoulders,0x28569f,-22,19,-17,13,-8,9,7,9,17,13,22,19);
-            for(int s:new int[]{-1,1})
-            {
-                if(e.origin==Worker) {
-                    line(shoulders,0xa87345,2,s*8,9,s*13,18);
-                    line(shoulders,0xc59459,.7,s*8.6,10,s*13.4,18);
-                    continue;
-                }
-                if(e.origin==Militia) {
-                    poly(shoulders,0x534840,s*5,12,s*12,9,s*18,13,s*12,17);
-                    poly(shoulders,0x829194,s*5,12,s*12,9.5,s*17,13,s*12,15.5);
-                    line(shoulders,0xbf9a64,.8,s*6,12,s*12,10);
-                    continue;
-                }
-                poly(shoulders,s<0 ? 0x959bad:0x435078,s*5,12,s*12,9,s*18,13,s*12,17);
-                line(shoulders,s<0 ? 0xffdb93:0xbe8248,.8,s*6,12,s*12,10);
-                line(shoulders,0xe9a250,.8,s*12,10,s*17,13);
-                diamond(shoulders,GOLD,s*10,13,1.3);
+        shoulders.translate(-turn*.8,rise);
+        poly(shoulders,INK,-22,19,-18,12,-8,8,7,8,18,12,22,19);
+        poly(shoulders,0x28569f,-22,19,-17,13,-8,9,7,9,17,13,22,19);
+        for(int s:new int[]{-1,1})
+        {
+            if(e.origin==Worker) {
+                line(shoulders,0xa87345,2,s*8,9,s*13,18);
+                line(shoulders,0xc59459,.7,s*8.6,10,s*13.4,18);
+                continue;
             }
-            poly(shoulders,0x391e29,-7,7,7,7,6,13,0,16,-7,12);
-            poly(shoulders,0x3474b6,-10,10,0,13,10,10,0,17);
-            diamond(shoulders,GOLD,0,15,2);
+            if(e.origin==Militia) {
+                poly(shoulders,0x534840,s*5,12,s*12,9,s*18,13,s*12,17);
+                poly(shoulders,0x829194,s*5,12,s*12,9.5,s*17,13,s*12,15.5);
+                line(shoulders,0xbf9a64,.8,s*6,12,s*12,10);
+                continue;
+            }
+            poly(shoulders,s<0 ? 0x959bad:0x435078,s*5,12,s*12,9,s*18,13,s*12,17);
+            line(shoulders,s<0 ? 0xffdb93:0xbe8248,.8,s*6,12,s*12,10);
+            line(shoulders,0xe9a250,.8,s*12,10,s*17,13);
+            diamond(shoulders,GOLD,s*10,13,1.3);
         }
+        poly(shoulders,0x391e29,-7,7,7,7,6,13,0,16,-7,12);
+        poly(shoulders,0x3474b6,-10,10,0,13,10,10,0,17);
+        diamond(shoulders,GOLD,0,15,2);
         shoulders.dispose();
         var h=(Graphics2D)g.create();
         double dx=turn-hit*.18,dy=breath*(.33+stage*.1)+stage*.4;
         h.translate(dx,dy);
         h.rotate(turn*.035-.018*stage-hit*.015);
         double fx=.22+turn*.12;
-        if(e.origin==Priest) priestNeck(g,dx+fx,dy+6,rise+12);
         double blink=Math.max(0,1-Math.abs((tick+e.id)%81-66)/3.);
         Sprites.head(h,e.origin,fx,.95,Math.min(1,blink+stage*.12+hit*.11),look,Sprites.facePreset(e));
         double a=3.4*fx;
@@ -174,6 +156,12 @@ final class Regalia {
             line(h,0x72944a,.38,a+6,3,a+4.4,4.5);
         }
         h.dispose();
+        status(g,e,tick,breath);
+        g.dispose();
+        return PixelArt.finish(image,4);
+    }
+
+    static void status(Graphics2D g,GameEntity e,int tick,double breath) {
         if(e.rootUntil>tick)
             for(int s:new int[]{-1,1})
                 for(int i=0;i<8;i++)
@@ -185,7 +173,5 @@ final class Regalia {
                 }
         else if(e.protectedUntil>tick && e.poisonUntil<=tick)
             for(int s:new int[]{-1,1}) diamond(g,0x9fdfff,15*s,12+breath,1.5);
-        g.dispose();
-        return PixelArt.finish(image,4);
     }
 }
