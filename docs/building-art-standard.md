@@ -4,6 +4,8 @@
 
 **Критерий готовности:** здание сохраняет форму, опоры и положение деталей при плавном повороте камеры. Ни один ракурс не исправляется ценой другого. Один удачный кадр, число различных изображений или зелёная сборка не заменяют просмотр поворота.
 
+**Начинаете с описания или эскиза?** Используйте [производственный маршрут от наброска до игры](building-from-sketch.md).
+
 ## Золотой стандарт: ратуши Людей Т1–Т3
 
 Эталон зафиксирован в [`f5bd4c2`](https://github.com/Arhivater/GameEngine/commit/f5bd4c24ba4fbfb1563ad8abb7536e7f8d28da4a): [геометрия и материалы ратуши](https://github.com/Arhivater/GameEngine/blob/f5bd4c24ba4fbfb1563ad8abb7536e7f8d28da4a/src/main/java/GamePackage/TownHall.java) и [контрольные проверки](https://github.com/Arhivater/GameEngine/blob/f5bd4c24ba4fbfb1563ad8abb7536e7f8d28da4a/src/test/java/GamePackage/TownHallTest.java). Для просмотра используй [проверенную Windows-сборку этого коммита](https://github.com/Arhivater/GameEngine/actions/runs/50271405418#artifacts), пока доступен её архив. После истечения срока архив заменяет локальная сборка того же коммита командой `python3 build.py`.
