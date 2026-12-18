@@ -17,9 +17,10 @@ final class GuardAftermath {
     private static final FootmanPose END = new FootmanPose(FootmanPose.Clip.DEATH, 15, 0, 20.0);
     private static final ThreadLocal<Boolean> BODY_PASS = new ThreadLocal<>();
     private static final double BLADE_LENGTH = 24.0;
-    private static final FootmanPose.Point GROUND_TIP = new FootmanPose.Point(-13,2,0);
-    private static final FootmanPose.Point PLANTED_AXIS = new FootmanPose.Point(1.55,-.8,-22).unit();
-    private static final FootmanPose RELEASE = new FootmanPose(FootmanPose.Clip.DEATH, 4, 0, 20.0);
+    static final double CONTACT_FRAME = 8.0;
+    private static final FootmanPose CONTACT = deathPose((int) CONTACT_FRAME);
+    private static final FootmanPose.Point CONTACT_AXIS = incline(CONTACT.sword.up(), -CONTACT.right.hand().z() / BLADE_LENGTH);
+    static final FootmanPose.Point GROUND_TIP = CONTACT.right.hand().add(CONTACT_AXIS.scale(BLADE_LENGTH));
     private static final BufferedImage[][] BODY = new BufferedImage[16][16];
 
     // dx and dy are unused on non-strike traces, and already persisted by the v15 save format.
@@ -47,7 +48,7 @@ final class GuardAftermath {
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
         boolean bones = age >= bodyTicks;
         boolean gearOnGround = bones || frame >= 9;
-        double swordFrame = bones ? 15.0 : Math.clamp(age * 15.0 / duration, 0.0, 15.0);
+        double swordFrame = bones ? 15.0 : frame;
         var blade = bladePose(swordFrame);
         boolean near = view.depth(blade.hilt) >= 0;
         if (bones || frame >= 12)
@@ -182,25 +183,39 @@ final class GuardAftermath {
 
     record BladePose(FootmanPose.Point hilt, FootmanPose.Point tip, FootmanPose.Point pommel) {}
 
+    static FootmanPose deathPose(int frame) {
+        return new FootmanPose(FootmanPose.Clip.DEATH, frame, 0, 20.0);
+    }
+
+    private static FootmanPose.Point incline(FootmanPose.Point a, double z) {
+        double f = Math.sqrt((1-z*z)/(a.x()*a.x()+a.y()*a.y()));
+        return new FootmanPose.Point(a.x()*f, a.y()*f, z);
+    }
+
     static BladePose bladePose(double frame) {
-        FootmanPose.Point hilt, axis;
-        if (frame <= 4) {
+        FootmanPose.Point hilt, axis, tip;
+        if (frame <= CONTACT_FRAME) {
             int k = (int)Math.floor(frame);
             double sub = frame-k;
-            var a = new FootmanPose(FootmanPose.Clip.DEATH,k,0,20);
-            var b = new FootmanPose(FootmanPose.Clip.DEATH,Math.min(4,k+1),0,20);
+            var a = deathPose(k);
+            var b = deathPose(Math.min((int)CONTACT_FRAME,k+1));
             hilt = lerp(a.right.hand(),b.right.hand(),sub);
-            axis = lerp(a.sword.up(),b.sword.up(),sub).unit();
+            var grip = lerp(a.sword.up(),b.sword.up(),sub).unit();
+            // The wrist tilts down as the guard falls. The grip never leaves the hand
+            // while the blade is airborne, and the tip only reaches soil at contact.
+            double t = Math.clamp((frame-2)/(CONTACT_FRAME-2),0,1);
+            double anticipation = t*t*(3-2*t);
+            axis = incline(grip, Math.max(-hilt.z()/BLADE_LENGTH,
+                    grip.z() + (CONTACT_AXIS.z()-grip.z())*anticipation));
+            tip = hilt.add(axis.scale(BLADE_LENGTH));
         } else {
-            double t = Math.clamp((frame-4)/11.0,0,1);
-            double ease = t*t*(3-2*t);
-            axis = lerp(RELEASE.sword.up(),PLANTED_AXIS,ease).unit();
-            var settledHilt = GROUND_TIP.add(PLANTED_AXIS.scale(-BLADE_LENGTH));
-            hilt = lerp(RELEASE.right.hand(),settledHilt,ease).move(0,0,1.5*Math.sin(Math.PI*t));
-            double tipZ = hilt.z()+axis.z()*BLADE_LENGTH;
-            if (tipZ < 0) hilt=hilt.move(0,0,-tipZ);
+            // The hand drops away; ground contact carries the blade's weight.
+            // Settle a few degrees around the fixed point instead of rotating mid-air.
+            double t = Math.clamp((frame-CONTACT_FRAME)/3,0,1);
+            axis = incline(CONTACT_AXIS, CONTACT_AXIS.z()+.06*t*(2-t));
+            tip = GROUND_TIP;
+            hilt = tip.add(axis.scale(-BLADE_LENGTH));
         }
-        var tip=hilt.add(axis.scale(BLADE_LENGTH));
         return new BladePose(hilt,tip,hilt.add(axis.scale(-5.9)));
     }
 
@@ -213,7 +228,7 @@ final class GuardAftermath {
         double ux=tip.x-grip.x, uy=tip.y-grip.y;
         double span=Math.max(.35,Math.hypot(ux,uy));
         double sx=-uy/span, sy=ux/span, x=tip.x,y=tip.y,a=grip.x,b=grip.y;
-        if(frame>=14) {
+        if(frame>=CONTACT_FRAME) {
             var soil=v.point(GROUND_TIP);
             oval(g,0x65110f20,soil.x,soil.y+.3,8.0,2.4);
         }

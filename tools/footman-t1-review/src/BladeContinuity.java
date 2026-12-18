@@ -2,16 +2,28 @@ package GamePackage;
 class BladeContinuity {
  public static void main(String[] args) {
   GuardAftermath.BladePose prev=null;
+  var contact=GuardAftermath.GROUND_TIP;
   double max=0;
   for(int n=0;n<=150;n++){
    double t=n/10.0; var p=GuardAftermath.bladePose(t);
    if(p.tip().z()<-.0000001)throw new AssertionError("through soil "+t);
    if(Math.abs(p.hilt().to(p.tip()).length()-24)>.000001)throw new AssertionError("blade length");
-   if(prev!=null)max=Math.max(max,prev.tip().to(p.tip()).length());
+   if(t<GuardAftermath.CONTACT_FRAME){
+    if(p.tip().z()<=0)throw new AssertionError("early contact "+t);
+    int k=(int)t;
+    var hand=GuardAftermath.deathPose(k).right.hand().scale(1-t+k)
+       .add(GuardAftermath.deathPose(k+1).right.hand().scale(t-k));
+    if(p.hilt().to(hand).length()>1e-8)throw new AssertionError("airborne grip drift "+t);
+   } else if(p.tip().to(contact).length()>1e-8)throw new AssertionError("ground contact drift "+t);
+   if(prev!=null){
+    max=Math.max(max,prev.tip().to(p.tip()).length());
+    var axis= p.hilt().to(p.tip()).unit();
+    var last=prev.hilt().to(prev.tip()).unit();
+    if(axis.to(last).length()>.04)throw new AssertionError("angular snap "+t);
+   }
    if(n%10==0)System.out.printf("%2d hilt %.1f/%.1f/%.1f · tip %.1f/%.1f/%.1f%n",n/10,p.hilt().x(),p.hilt().y(),p.hilt().z(),p.tip().x(),p.tip().y(),p.tip().z());
    prev=p;
   }
   assert max<2: max;
-  assert prev.tip().to(new FootmanPose.Point(-13,2,0)).length()<1e-8;
  }
 }
