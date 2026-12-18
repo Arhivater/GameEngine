@@ -21,6 +21,14 @@ class BladeContinuity {
     var last=prev.hilt().to(prev.tip()).unit();
     if(axis.to(last).length()>.04)throw new AssertionError("angular snap "+t);
    }
+   if(t>=GuardAftermath.CONTACT_FRAME){
+    for(int view=11;view<=14;view++){
+     double yaw=Math.PI*view/8;
+     var edge=p.hilt().to(p.tip());
+     double screenX=1.5*(edge.x()*Math.sin(yaw)+edge.y()*Math.cos(yaw));
+     if(screenX<18)throw new AssertionError("rear silhouette too short "+view+"/"+t);
+    }
+   }
    if(n%10==0)System.out.printf("%2d hilt %.1f/%.1f/%.1f · tip %.1f/%.1f/%.1f%n",n/10,p.hilt().x(),p.hilt().y(),p.hilt().z(),p.tip().x(),p.tip().y(),p.tip().z());
    prev=p;
   }

@@ -17,9 +17,10 @@ final class GuardAftermath {
     private static final FootmanPose END = new FootmanPose(FootmanPose.Clip.DEATH, 15, 0, 20.0);
     private static final ThreadLocal<Boolean> BODY_PASS = new ThreadLocal<>();
     private static final double BLADE_LENGTH = 24.0;
+    private static final double SIDE_SWEEP = .82;
     static final double CONTACT_FRAME = 8.0;
     private static final FootmanPose CONTACT = deathPose((int) CONTACT_FRAME);
-    private static final FootmanPose.Point CONTACT_AXIS = incline(CONTACT.sword.up(), -CONTACT.right.hand().z() / BLADE_LENGTH);
+    private static final FootmanPose.Point CONTACT_AXIS = incline(CONTACT.sword.up(), -CONTACT.right.hand().z() / BLADE_LENGTH, SIDE_SWEEP);
     static final FootmanPose.Point GROUND_TIP = CONTACT.right.hand().add(CONTACT_AXIS.scale(BLADE_LENGTH));
     private static final BufferedImage[][] BODY = new BufferedImage[16][16];
 
@@ -188,8 +189,20 @@ final class GuardAftermath {
     }
 
     private static FootmanPose.Point incline(FootmanPose.Point a, double z) {
+        return incline(a,z,0);
+    }
+
+    private static FootmanPose.Point incline(FootmanPose.Point a, double z, double outward) {
         double f = Math.sqrt((1-z*z)/(a.x()*a.x()+a.y()*a.y()));
-        return new FootmanPose.Point(a.x()*f, a.y()*f, z);
+        double c = Math.cos(outward), s = Math.sin(outward);
+        return new FootmanPose.Point((a.x()*c-a.y()*s)*f, (a.y()*c+a.x()*s)*f, z);
+    }
+
+    private static double outwardTurn(double frame) {
+        // Keep the tip outside the body's fall path; rear views should see it
+        // beside the guard, not compressed straight through his outline.
+        double t = Math.clamp((frame-1)/(CONTACT_FRAME-1),0,1);
+        return SIDE_SWEEP*t*t*(3-2*t);
     }
 
     static BladePose bladePose(double frame) {
@@ -206,7 +219,8 @@ final class GuardAftermath {
             double t = Math.clamp((frame-2)/(CONTACT_FRAME-2),0,1);
             double anticipation = t*t*(3-2*t);
             axis = incline(grip, Math.max(-hilt.z()/BLADE_LENGTH,
-                    grip.z() + (CONTACT_AXIS.z()-grip.z())*anticipation));
+                    grip.z() + (CONTACT_AXIS.z()-grip.z())*anticipation),
+                    outwardTurn(frame));
             tip = hilt.add(axis.scale(BLADE_LENGTH));
         } else {
             // The hand drops away; ground contact carries the blade's weight.
@@ -230,7 +244,7 @@ final class GuardAftermath {
         double sx=-uy/span, sy=ux/span, x=tip.x,y=tip.y,a=grip.x,b=grip.y;
         if(frame>=CONTACT_FRAME) {
             var soil=v.point(GROUND_TIP);
-            oval(g,0x65110f20,soil.x,soil.y+.3,8.0,2.4);
+            oval(g,0x49110f20,soil.x,soil.y+.28,3.8,1.05);
         }
         poly(g,INK_EDGE,x,y,a+sx*3,b+sy*3,a-sx*3,b-sy*3);
         double tx=tip.x-ux*.08, ty=tip.y-uy*.08;
