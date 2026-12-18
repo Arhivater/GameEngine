@@ -14,7 +14,7 @@ final class GuardAftermath {
     private static final int STEEL = 0x8795a7;
     private static final double PITCH = Game.PITCH * 1.2;
     private static final FootmanPose END = new FootmanPose(FootmanPose.Clip.DEATH, 15, 0, 20.0);
-    private static final ThreadLocal<Boolean> BODY_PASS = new ThreadLocal<>();
+    private static final ThreadLocal<Integer> BODY_PASS = new ThreadLocal<>();
     private static final double BLADE_LENGTH = 24.0;
     private static final double SIDE_SWEEP = .82;
     static final double CONTACT_FRAME = 8.0;
@@ -80,7 +80,7 @@ final class GuardAftermath {
         var pose = new FootmanPose(FootmanPose.Clip.DEATH, frame, 0, 20.0);
         var kit = frame < SHIELD_CONTACT_FRAME ? FootmanPrototype.Kit.FULL : FootmanPrototype.Kit.ARMOUR;
         BufferedImage source;
-        BODY_PASS.set(Boolean.TRUE);
+        BODY_PASS.set(frame);
         try {
             source = new FootmanPrototype(pose, facing, PITCH).draw(kit);
         } finally {
@@ -112,7 +112,17 @@ final class GuardAftermath {
     }
 
     static boolean hideCachedBodyBlade() {
-        return Boolean.TRUE.equals(BODY_PASS.get());
+        return BODY_PASS.get() != null;
+    }
+
+    static FootmanPose.Arm bodyLeft(FootmanPose pose) {
+        var frame = BODY_PASS.get();
+        return frame == null ? pose.left : GuardFallArms.at(pose,frame,true);
+    }
+
+    static FootmanPose.Arm bodyRight(FootmanPose pose) {
+        var frame = BODY_PASS.get();
+        return frame == null ? pose.right : GuardFallArms.at(pose,frame,false);
     }
 
     private record Screen(double x, double y) {
@@ -154,7 +164,7 @@ final class GuardAftermath {
             Screen toe = v.point(leg.boot().at(0,3.1,0));
             joint(g,foot,toe,2.1,BONE);
         }
-        for (var arm : new FootmanPose.Arm[]{END.left,END.right}) {
+        for (var arm : new FootmanPose.Arm[]{GuardFallArms.at(END,15,true),GuardFallArms.at(END,15,false)}) {
             Screen a = v.point(arm.shoulder()), b = v.point(arm.elbow()), c = v.point(arm.hand());
             joint(g,a,b,3.0,BONE); joint(g,b,c,2.6,BONE_DARK);
         }

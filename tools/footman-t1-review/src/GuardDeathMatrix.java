@@ -8,6 +8,21 @@ final class GuardDeathMatrix {
  static final int X=116, Y=126;
  public static void main(String[] args)throws Exception{
   Path out=Path.of(args[0]);Files.createDirectories(out);
+  for(boolean left:new boolean[]{true,false}){
+   var pose=GuardAftermath.deathPose(8);
+   var neutral=GuardFallArms.at(pose,8,left);
+   assert neutral==(left?pose.left:pose.right);
+   var last=neutral;
+   for(int frame=9;frame<=15;frame++){
+    var arm=GuardFallArms.at(GuardAftermath.deathPose(frame),frame,left);
+    assert Math.abs(arm.shoulder().to(arm.elbow()).length()-neutral.shoulder().to(neutral.elbow()).length())<1e-8;
+    assert Math.abs(arm.elbow().to(arm.hand()).length()-neutral.elbow().to(neutral.hand()).length())<1e-8;
+    assert arm.elbow().z()>=1 && arm.hand().z()>=1 : "arm penetrates ground "+frame;
+    assert last.hand().to(arm.hand()).length()<6.2 && last.elbow().to(arm.elbow()).length()<6.2 : "arm snap "+frame;
+    last=arm;
+   }
+   assert last.elbow().y()<last.shoulder().y() && last.hand().y()<last.elbow().y();
+  }
   var trial=new FootmanTrial();
   for(int d=0;d<16;d++){
    var m=FootmanTrial.sample();

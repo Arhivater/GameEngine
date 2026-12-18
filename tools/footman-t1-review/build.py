@@ -85,7 +85,7 @@ def main():
             ('java','RearDetailsPatch',(PROTOTYPE,),('RearDetails',)),
             ('py','temple'),
             ('java','BodyBladeGate',(PROTOTYPE,),()),
-            ('java','GuardAftermathPatch',(AFTERMATH,),('GuardAftermath',)),
+            ('java','GuardAftermathPatch',(AFTERMATH,),('GuardAftermath','GuardFallArms')),
         ]
         for number, (kind, script, *extra) in enumerate(steps, 1):
             next_jar = work/f'step{number}.jar'

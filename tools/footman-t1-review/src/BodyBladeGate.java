@@ -30,6 +30,25 @@ final class BodyBladeGate {
         shieldOnly.instructions.add(new FieldInsnNode(GETFIELD, owner, "image", image));
         shieldOnly.instructions.add(new InsnNode(ARETURN));
         node.methods.add(shieldOnly);
+        // Route only the renderer's two arm records through the fall pose hook.
+        // Outside a body sprite pass the hook returns the original records.
+        var draw = node.methods.stream().filter(m -> m.name.equals("draw")
+                && m.desc.contains("FootmanPrototype$Kit")).findFirst().orElseThrow();
+        int armReads = 0;
+        for (var instruction : draw.instructions.toArray()) {
+            if (!(instruction instanceof FieldInsnNode field) || field.getOpcode() != GETFIELD
+                    || !field.owner.equals("GamePackage/FootmanPose")
+                    || !field.desc.equals("LGamePackage/FootmanPose$Arm;")) continue;
+            String name = switch (field.name) {
+                case "left" -> "bodyLeft";
+                case "right" -> "bodyRight";
+                default -> throw new IllegalStateException(field.name);
+            };
+            draw.instructions.set(field, new MethodInsnNode(INVOKESTATIC,"GamePackage/GuardAftermath",name,
+                    "(LGamePackage/FootmanPose;)LGamePackage/FootmanPose$Arm;",false));
+            armReads++;
+        }
+        if (armReads != 6) throw new IllegalStateException("Unexpected arm sites: " + armReads);
         ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES|ClassWriter.COMPUTE_MAXS);
         node.accept(writer);
         Files.write(path,writer.toByteArray());
