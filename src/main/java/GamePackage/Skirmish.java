@@ -158,8 +158,7 @@ final class Skirmish {
         }
     }
 
-    void terrain(Frontier world)
-    {
+    List<InitialMap.Position> terrain(Frontier world) {
         Map s=world.m.GameMap,c=world.cave;
         for(byte[] cells:c.floor) Arrays.fill(cells,Map.BEDROCK);
         for(int[] p:ridges)
@@ -196,7 +195,6 @@ final class Skirmish {
         for(int sign:new int[]{-1,1})
         {
             int x=sign<0 ? left:right,k=sign<0 ? turn:2*mid-turn;
-            world.gate(x,landing,null);
             world.tunnel(x,landing,k,landing);
             world.tunnel(k,landing,k,hall);
             world.tunnel(x,hall,mid,hall);
@@ -216,13 +214,37 @@ final class Skirmish {
         world.tunnel(left,landing,right,landing);
         world.tunnel(southX,southY,mid,southY);
         world.tunnel(southX,southY,southX,landing);
-        world.gate(southX,southY,null);
         world.tunnel(right,hall,right+4,hall);
         c.floor[right+2][hall]=Map.SOFT;
         world.cameraX[1]=left*60+30-Game.WORLD_W/2;
         world.cameraY[1]=landing*60+30-Game.WORLD_H/2;
         world.lastX=west;world.lastY=row;
-        Elevation.attach(s,terrainData);
+        return entrances();
+    }
+
+    private List<InitialMap.Position> entrances() {
+        return List.of(new InitialMap.Position(left, landing),
+                new InitialMap.Position(right, landing), new InitialMap.Position(southX, southY));
+    }
+
+    TerrainLayout resourceTerraces() {
+        StringBuilder text = new StringBuilder(MapBase.of(this).header(size));
+        for (var gate : entrances()) {
+            text.append("gate ").append(gate.x()).append(" ").append(gate.y()).append('\n');
+        }
+        // Keep the mine door and its approach level. The inner trail faces
+        // the river, while the two cargo lanes reach the southern lip.
+        for (int side = 0; side < 2; side++) {
+            int[] gold = deposits[side + 2];
+            int x = gold[0], y = gold[1];
+            int trail = x + (side == 0 ? 4 : -3);
+            String direction = side == 0 ? "W" : "E";
+            text.append("area %d %d %d %d 0%n".formatted(x - 4, y - 4, x + 4, y + 4));
+            text.append("area %d %d %d %d 1%n".formatted(x - 2, y - 2, x + 3, y + 3));
+            text.append("ramp trail%d %d %d %s 1 foot%n".formatted(side, trail, y + 1, direction));
+            text.append("ramp road%d %d %d N 2 cargo%n".formatted(side, x - 2, y + 4));
+        }
+        return TerrainLayout.parse(text.toString());
     }
 
     void populate(Mission m,int side,int opponent)
@@ -246,6 +268,14 @@ final class Skirmish {
         m.spawn(Trials.specialist(opponent),m.GameMap,m.enemy,east-4,row+1,0);
         var scout=m.spawn(Worker,m.GameMap,m.enemy,east+2,row-1,0);
         scout.transport=opponent+1;
+        if (terrainData != null && terrainData.initial != null) {
+            for (var placement : terrainData.initial.placements()) {
+                reserve(placement.x(), placement.y(), Math.max(placement.type().width, placement.type().height) + 1);
+            }
+            for (var point : terrainData.initial.deposits().values()) {
+                reserve(point.x(), point.y(), 4);
+            }
+        }
         Random r=new Random(99173L*seed+size);
         for(int i=0;i<size*size/22;i++)
         {
@@ -262,49 +292,161 @@ final class Skirmish {
         }
     }
 
-    // Validate before the first observation. Restore the unopened rock and
-    // erase the temporary pathfinder knowledge even for rejected layouts.
-    boolean routes(Mission m)
-    {
-        Map s=m.GameMap,c=m.world.cave;
-        byte[][] rock=new byte[size][];
-        for(int x=0;x<size;x++) rock[x]=c.floor[x].clone();
-        s.validating=c.validating=true;
+    boolean routes(Mission m) {
+        return routes(m, this, terrainData != null && terrainData.initial != null);
+    }
+
+    // Test excavatable passages without teaching either side about the map.
+    private static boolean routes(Mission m, Skirmish layout, boolean custom) {
+        Map surface = m.GameMap;
+        Map cave = m.world.cave;
+        var opened = new ArrayList<InitialMap.Position>();
+        surface.validating = true;
+        cave.validating = true;
         try {
-            for(int x=0;x<size;x++) for(int y=0;y<size;y++)
-                if(c.floor[x][y]==Map.SOFT && (s.GroundLevel[x][y]==null || s.GroundLevel[x][y].owner==m.nature)) c.floor[x][y]=Map.FLOOR;
-            for(int t=0;t<=3;t++)
-            {
-                GameEntity courier=new GameEntity(Worker,c,m.TheHuman,mid,ruins,0,true);
-                courier.transport=t;
-                for(var gate:m.world.gates)
-                    if(c.setPath(courier,gate.x,gate.y,null,0)==null) return false;
-                for(int i=0;i<2;i++)
-                {
-                    int x=i==0 ? west:east,g=i==0 ? left:right;
-                    var e=new GameEntity(Worker,s,m.TheHuman,x+(i==0 ? 2:-3),row,0,true);
-                    e.transport=t;
-                    int[] gold=deposits[i];
-                    for(int[] p:new int[][]{{gold[0]+1,gold[1]+2},{x+(i==0 ? -3:3),row+2},
-                            {deposits[i+2][0]+1,deposits[i+2][1]+2},{i==0 ? east-3:west+2,row},
-                            {southX,southY},{g,landing}})
-                        if(s.setPath(e,p[0],p[1],null,0)==null) return false;
-                    approach[i]=s.pathLength[g][landing];
+            for (int x = 0; x < cave.width; x++) {
+                for (int y = 0; y < cave.height; y++) {
+                    GameEntity above = surface.GroundLevel[x][y];
+                    if (cave.floor[x][y] == Map.SOFT && (above == null || above.owner == m.nature)) {
+                        opened.add(new InitialMap.Position(x, y));
+                        cave.floor[x][y] = Map.FLOOR;
+                    }
                 }
-                if(Math.abs(approach[0]-approach[1])>35) return false;
+            }
+            for (int transport = 0; transport <= 3; transport++) {
+                var courier = new GameEntity(Worker, cave, m.TheHuman, m.logistics.relicX, m.logistics.relicY, 0, true);
+                courier.transport = transport;
+                if (custom) {
+                    checkPassages(m, courier);
+                } else {
+                    for (var gate : m.world.gates) {
+                        if (cave.setPath(courier, gate.x, gate.y, null, 0) == null) {
+                            return false;
+                        }
+                    }
+                }
+                if (layout != null && !layout.surfaceRoutes(m, transport, custom)) {
+                    return false;
+                }
             }
             return true;
         } finally {
-            for(int x=0;x<size;x++) c.floor[x]=rock[x];
-            s.validating=c.validating=false;
+            for (var cell : opened) {
+                cave.floor[cell.x()][cell.y()] = Map.SOFT;
+            }
+            surface.validating = false;
+            cave.validating = false;
+        }
+    }
+
+    private boolean surfaceRoutes(Mission m, int transport, boolean custom) {
+        Map map = m.GameMap;
+        for (int i = 0; i < 2; i++) {
+            int home = i == 0 ? west : east;
+            int x = home + (i == 0 ? 2 : -3);
+            var worker = new GameEntity(Worker, map, i == 0 ? m.TheHuman : m.enemy, x, row, 0, true);
+            worker.transport = transport;
+            var gold = m.sites.deposits.get(i);
+            var expansion = m.sites.deposits.get(i + 2);
+            for (int[] p : new int[][]{{gold.x + 1, gold.y + 2}, {home + (i == 0 ? -3 : 3), row + 2},
+                    {expansion.x + 1, expansion.y + 2}, {i == 0 ? east - 3 : west + 2, row}}) {
+                if (map.setPath(worker, p[0], p[1], null, 0) == null) {
+                    if (custom) {
+                        throw new IllegalArgumentException("Перекрыт маршрут к (" + p[0] + "," + p[1] + ").");
+                    }
+                    return false;
+                }
+            }
+            if (!custom) {
+                int gate = i == 0 ? left : right;
+                if (map.setPath(worker, southX, southY, null, 0) == null
+                        || map.setPath(worker, gate, landing, null, 0) == null) {
+                    return false;
+                }
+                approach[i] = map.pathLength[gate][landing];
+            }
+        }
+        return custom || Math.abs(approach[0] - approach[1]) <= 35;
+    }
+
+    private static void checkPassages(Mission m, GameEntity courier) {
+        Map surface = m.GameMap;
+        Map cave = m.world.cave;
+        var connected = new ArrayList<Frontier.Gate>();
+        for (var gate : m.world.gates) {
+            if (surface.solid(gate.x, gate.y)) {
+                throw new IllegalArgumentException("Занят вход (" + gate.x + "," + gate.y + ").");
+            }
+            if (cave.passable(courier, courier.x, courier.y)
+                    && cave.setPath(courier, gate.x, gate.y, null, 0) != null) {
+                connected.add(gate);
+            }
+        }
+        for (GameEntity base : List.of(m.keep, m.camp)) {
+            int x = base == m.keep ? base.x + base.width() : base.x - 1;
+            int y = base.y + 1;
+            var worker = new GameEntity(Worker, surface, base.owner, x, y, 0, true);
+            worker.transport = courier.transport;
+            boolean reached = false;
+            for (var gate : connected) {
+                if (surface.setPath(worker, gate.x, gate.y, null, 0) != null) {
+                    reached = true;
+                    break;
+                }
+            }
+            if (!reached) {
+                String who = worker.transport == 0 ? "рабочий" : Rules.transport[worker.transport];
+                throw new IllegalArgumentException("Нет пути от (" + x + "," + y + ") до тесирита ("
+                        + courier.x + "," + courier.y + ") • " + who);
+            }
+        }
+    }
+
+    private static void validateStart(Mission m, TerrainLayout terrain) {
+        if (terrain == null || terrain.initial == null) {
+            return;
+        }
+        Map surface = m.GameMap;
+        for (int id : terrain.initial.deposits().keySet()) {
+            var gold = m.sites.deposits.get(id);
+            for (var other : m.sites.deposits) {
+                if (other != gold && Math.abs(other.x - gold.x) < Shaft.width && Math.abs(other.y - gold.y) < Shaft.height) {
+                    throw new IllegalArgumentException("Залежи пересекаются (" + gold.x + "," + gold.y + ").");
+                }
+            }
+            for (int x = gold.x; x < gold.x + Shaft.width; x++) {
+                for (int y = gold.y; y < gold.y + Shaft.height; y++) {
+                    if (!surface.free(x, y) || m.world.gateAt(x, y) != null || surface.elevation.slope(x, y)
+                            || surface.altitude[x][y] != surface.altitude[gold.x][gold.y]
+                            || !surface.allowsCargo(1, x, y)) {
+                        throw new IllegalArgumentException("Неверная площадка рудника (" + x + "," + y + ").");
+                    }
+                }
+            }
         }
     }
 
     static Mission withTerrain(int size, int seed, int side, int opponent, TerrainLayout terrain) {
-        if (size == 80) return Trials.start(side, opponent, terrain);
+        if (terrain != null && terrain.initial != null && terrain.initial.base() != null) {
+            MapBase base = terrain.initial.base();
+            size = base.choice(terrain.initial.width());
+            seed = base.seed();
+        }
+        if (size == 80) {
+            Mission trial = Trials.start(side, opponent, terrain);
+            validateStart(trial, terrain);
+            if (terrain != null && terrain.initial != null) {
+                routes(trial, null, true);
+            }
+            return trial;
+        }
         Skirmish layout = size < 0 ? new Skirmish(size == -113, terrain) : new Skirmish(size, seed, terrain);
         Mission m = new Mission(layout);
         layout.populate(m, side, opponent);
+        if (terrain != null && terrain.initial != null) {
+            terrain.initial.populate(m);
+        }
+        validateStart(m, terrain);
         if (!layout.routes(m)) throw new IllegalArgumentException("Рельеф перекрыл один из обязательных маршрутов.");
         m.world.survey();
         m.sites.step();

@@ -226,8 +226,8 @@ class Expedition {
                 miner.workTime==0 && (miner.order==null || miner.order.command()==GATHER) &&
                 m.sites.build(miner,Shrine,x-2,y+3,0,false)) return;
         if(miner==null || miner.order!=null || miner.cadre>0) return;
-        int[] p=a.deposits[1];
-        var deposit=m.sites.deposit(p[0],p[1],1);
+        var p = m.sites.deposits.get(1);
+        var deposit=m.sites.deposit(p.x,p.y,1);
         if(deposit==null)
         {
             move(miner,x+3,y-2,0,MOVE);
@@ -249,7 +249,7 @@ class Expedition {
         }
         if(shaft==null && deposit.gold>0)
         {
-            for(int r=0;r<4;r++) if(m.sites.build(miner,Shaft,p[0],p[1],r,false)) return;
+            for(int r=0;r<4;r++) if(m.sites.build(miner,Shaft,p.x,p.y,r,false)) return;
         }
 
         if(shaft!=null && deposit.gold>0) m.sites.assign(miner,shaft);

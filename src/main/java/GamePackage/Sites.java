@@ -103,6 +103,12 @@ class Sites {
         m.inspected=null;
     }
 
+    boolean foundation(int x, int y, int i, int j) {
+        Map map = m.GameMap;
+        return map.elevation == null || !map.elevation.slope(i, j)
+                && (!map.elevation.levelGround(i, j) || map.altitude[i][j] == map.altitude[x][y]);
+    }
+
     static int doorX(int x,int w,int r) { return x+switch(r) { case 1 -> -1; case 3 -> w; default -> w/2; }; }
     static int doorY(int y,int h,int r) { return y+switch(r) { case 0 -> h; case 2 -> -1; default -> h/2; }; }
 
@@ -127,8 +133,7 @@ class Sites {
             for(int j=y;j<y+h && error.isEmpty();j++)
             {
                 if(!map.visible(side,i,j)) { error="Нужен обзор площадки"; break; }
-                if(map.elevation!=null && (map.elevation.slope(i,j) || map.elevation.levelGround(i,j) &&
-                        (map.altitude[i][j]!=map.altitude[x][y]))) { error="Склон или край уступа"; break; }
+                if(!foundation(x,y,i,j)) { error="Склон или край уступа"; break; }
                 if(!map.free(i,j) || m.world.gateAt(i,j)!=null || map.floor[i][j]==Map.FORD ||
                         map.floor[i][j]==Map.STEEP || map.floor[i][j]==Map.NARROW || t!=Shaft && deposit(i,j,side)!=null) error="Площадка занята или непригодна";
                 for(GameEntity e:owner.PlayerEntity)

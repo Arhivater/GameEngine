@@ -9,7 +9,7 @@ import java.util.List;
 
 final class TerrainLayout {
     static final int TEXT_LIMIT = 16384;
-    static final TerrainLayout AUTO = new TerrainLayout("AUTO", List.of(), List.of());
+    static final TerrainLayout AUTO = new TerrainLayout("AUTO", List.of(), List.of(), null, true);
     record Area(int x, int y, int u, int v, int height) {}
     record Ramp(String id, int x, int y, int dx, int dy, int width, boolean cargo) {}
 
@@ -17,7 +17,12 @@ final class TerrainLayout {
     final List<Area> areas;
     final List<Ramp> ramps;
 
-    private TerrainLayout(String source, List<Area> areas, List<Ramp> ramps) {
+    final InitialMap initial;
+    final boolean automatic;
+
+    private TerrainLayout(String source, List<Area> areas, List<Ramp> ramps, InitialMap initial, boolean automatic) {
+        this.initial = initial;
+        this.automatic = automatic;
         this.source = source;
         this.areas = List.copyOf(areas);
         this.ramps = List.copyOf(ramps);
@@ -33,6 +38,14 @@ final class TerrainLayout {
         var areas = new ArrayList<Area>();
         var ramps = new ArrayList<Ramp>();
         var ids = new HashSet<String>();
+        MapBase base = null;
+        var entrances = new ArrayList<InitialMap.Position>();
+        var deposits = new java.util.HashMap<Integer, InitialMap.Position>();
+        InitialMap.Position relic = null;
+        var placements = new ArrayList<Placement>();
+        var cells = new ArrayList<InitialMap.Cell>();
+        int widthMap = 0, heightMap = 0;
+        boolean level = false, automatic = false;
         boolean header = false;
         int lineNo = 0;
         for (String line : source.split("\\R")) {
@@ -42,8 +55,32 @@ final class TerrainLayout {
             try {
                 String[] parts = line.split("\\s+");
                 if (!header) {
-                    if (!line.equals("TESIL-TERRAIN 1")) throw new IllegalArgumentException();
+                    level = line.equals("TESIL-MAP 1");
+                    if (!level && !line.equals("TESIL-TERRAIN 1")) throw new IllegalArgumentException();
                     header = true;
+                } else if (level && widthMap == 0) {
+                    if (!parts[0].equals("size") || parts.length != 3) {
+                        throw new IllegalArgumentException();
+                    }
+                    widthMap = number(parts[1]);
+                    heightMap = number(parts[2]);
+                    if (widthMap == 0 || heightMap == 0) {
+                        throw new IllegalArgumentException();
+                    }
+                } else if (level && base == null && parts[0].equals("base") && parts.length == 3) {
+                    base = new MapBase(number(parts[1]), Integer.parseInt(parts[2]));
+                } else if (level && parts[0].equals("gate") && parts.length == 3) {
+                    entrances.add(new InitialMap.Position(number(parts[1]), number(parts[2])));
+                } else if (level && parts.length == 4 && (parts[0].equals("surface") || parts[0].equals("cave"))) {
+                    cells.add(InitialMap.Cell.read(parts));
+                } else if (level && parts[0].equals("deposit") && parts.length == 4) {
+                    deposits.put(number(parts[1]), new InitialMap.Position(number(parts[2]), number(parts[3])));
+                } else if (level && parts[0].equals("relic") && parts.length == 3) {
+                    relic = new InitialMap.Position(number(parts[1]), number(parts[2]));
+                } else if (level && parts[0].equals("spawn") && parts.length == 5) {
+                    placements.add(Placement.read(parts));
+                } else if (level && line.equals("AUTO") && !automatic) {
+                    automatic = true;
                 } else if (parts[0].equals("area") && parts.length == 6) {
                     int x = number(parts[1]), y = number(parts[2]), u = number(parts[3]), v = number(parts[4]);
                     int h = number(parts[5]);
@@ -67,8 +104,12 @@ final class TerrainLayout {
                 throw new IllegalArgumentException("Некорректный рельеф: строка " + lineNo, ex);
             }
         }
-        if (!header || areas.isEmpty()) throw new IllegalArgumentException("В рельефе нет областей.");
-        return new TerrainLayout(source, areas, ramps);
+        if (automatic && (!areas.isEmpty() || !ramps.isEmpty())) {
+            throw new IllegalArgumentException("AUTO несовместим с заданными высотами и подъёмами.");
+        }
+        if (!automatic && areas.isEmpty()) throw new IllegalArgumentException("В рельефе нет областей.");
+        InitialMap initial = level ? new InitialMap(widthMap, heightMap, base, entrances, cells, deposits, relic, placements) : null;
+        return new TerrainLayout(source, areas, ramps, initial, automatic);
     }
 
     private static int number(String value) {

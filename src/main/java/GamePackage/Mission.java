@@ -80,7 +80,7 @@ class Mission {
         world=new Frontier(this);
         sites=new Sites(this);
         logistics=new Logistics(this);
-        Elevation.attach(GameMap,terrain);
+        world.initialize(terrain);
         if(populate) { Crossing.populate(this); world.survey(); sites.step(); }
     }
 
@@ -91,6 +91,7 @@ class Mission {
         world=new Frontier(this);
         sites=new Sites(this);
         logistics=new Logistics(this);
+        world.initialize(null);
     }
 
     Mission(Skirmish plan)
@@ -101,6 +102,7 @@ class Mission {
         world=new Frontier(this);
         sites=new Sites(this);
         logistics=new Logistics(this);
+        world.initialize(plan.terrainData);
     }
 
     GameEntity add(GamePrototype type, int x, int y)

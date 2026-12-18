@@ -19,6 +19,8 @@ class Frontier {
         Gate(int x, int y, GameEntity mine) { this.x=x; this.y=y; this.mine=mine; }
     }
 
+    private List<InitialMap.Position> entrances = List.of();
+
     Frontier(Mission m)
     {
         this.m=m;
@@ -26,7 +28,10 @@ class Frontier {
         cave=new Map(s.width,s.height);
         cave.depth=1;
         s.world=cave.world=this;
-        if(m.layout!=null) { m.layout.terrain(this);return; }
+        if (m.layout != null) {
+            entrances = m.layout.terrain(this);
+            return;
+        }
         if(s.width<60 || s.height<60) return;
         for(int x=0;x<s.width;x++)
             for(int y=0;y<s.height;y++)
@@ -72,9 +77,21 @@ class Frontier {
         for(int[] p:new int[][]{{40,32},{38,29},{42,29},{47,32},{46,33}})
             cave.floor[p[0]][p[1]]=Map.SOFT;
         cave.floor[37][31]=Map.NARROW;
-        gate(33,38,null); gate(46,31,null); gate(45,51,null);
+        entrances = List.of(new InitialMap.Position(33, 38), new InitialMap.Position(46, 31),
+                new InitialMap.Position(45, 51));
         cameraX[1]=33*60-Game.WORLD_W/2;
         cameraY[1]=38*60-Game.WORLD_H/2;
+    }
+
+    void initialize(TerrainLayout terrain) {
+        InitialMap plan = terrain == null ? null : terrain.initial;
+        if (plan == null) {
+            if (entrances.isEmpty()) {
+                return;
+            }
+            plan = new InitialMap(m.GameMap.width, m.GameMap.height, null, entrances, List.of(), java.util.Map.of(), null, List.of());
+        }
+        plan.apply(this, terrain);
     }
 
     void tunnel(int a,int b,int x,int y)

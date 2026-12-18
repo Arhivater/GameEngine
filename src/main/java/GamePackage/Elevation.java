@@ -27,7 +27,7 @@ final class Elevation {
         if (layout == null) return;
         if (map.depth != 0) throw new IllegalArgumentException("Рельеф применяется только к поверхности.");
         Elevation terrain = new Elevation(map, layout);
-        if (layout == TerrainLayout.AUTO) {
+        if (layout.automatic) {
             terrain.automatic();
         } else {
             for (TerrainLayout.Area area : layout.areas) terrain.terrace(area);
@@ -44,7 +44,7 @@ final class Elevation {
 
     private void terrace(TerrainLayout.Area area) {
         if (!map.inside(area.x(), area.y()) || !map.inside(area.u(), area.v()))
-            throw new IllegalArgumentException("Область рельефа выходит за границы карты.");
+            throw new IllegalArgumentException("Область за границей карты (" + area.u() + "," + area.v() + ").");
         for (int x = area.x(); x <= area.u(); x++)
             for (int y = area.y(); y <= area.v(); y++) {
                 if (map.water[x][y]) continue;
@@ -96,7 +96,7 @@ final class Elevation {
         if (!land(x, y)) return false;
         int f = map.floor[x][y];
         return f != Map.FORD && f != Map.NARROW && f != Map.LOOSE
-                && (f != Map.STEEP || layout != TerrainLayout.AUTO && manages(x, y));
+                && (f != Map.STEEP || !layout.automatic && manages(x, y));
     }
 
     private boolean bankPair(int x, int y, int u, int v, int a, int b, int c, int d) {

@@ -68,6 +68,7 @@ public class Game extends JFrame {
     final Timer timer;
     Screen screen=MENU;
     Mission mission;
+    boolean testingMap;
     boolean full;
     String notice="";
     private long clock, elapsed;
@@ -152,6 +153,7 @@ public class Game extends JFrame {
 
     void startMission(Mission m)
     {
+        testingMap = testingMap && mission != null && m.terrain() == mission.terrain();
         mission=m;
         if(view.ground!=null) view.ground.close();
         view.ground=new Landscape(m);
@@ -161,6 +163,7 @@ public class Game extends JFrame {
 
     void menu()
     {
+        testingMap = false;
         mission=null;
         if(view.ground!=null) view.ground.close();
         view.ground=null;
@@ -169,6 +172,10 @@ public class Game extends JFrame {
 
     void save()
     {
+        if (testingMap) {
+            notice = "Тест редактора. Обычный слот не изменён.";
+            return;
+        }
         try {
             saves.save(mission);
             notice="Миссия сохранена";
@@ -200,6 +207,10 @@ public class Game extends JFrame {
 
     void handle(int code,int stroke)
     {
+        if (screen == TRIAL && stroke == KeyEvent.VK_F4) {
+            MapEditor.open(this);
+            return;
+        }
         if(screen==PAUSE && controls.is("pause",stroke)) { showScreen(PLAY);return; }
         if(code==KeyEvent.VK_ESCAPE)
         {

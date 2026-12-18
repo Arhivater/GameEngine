@@ -28,6 +28,9 @@ class Trials {
         GameEntity seeker=m.spawn(Worker,m.GameMap,m.enemy,49,33,0);
         seeker.transport=rival+1;
         m.enemy.Wood=180; m.enemy.Gold=100;
+        if (terrain != null && terrain.initial != null) {
+            terrain.initial.populate(m);
+        }
         m.world.survey();
         m.say("Испытание • "+Rules.factions[faction]+" против "+Rules.factions[rival]+". Найдите тесирит в руинах.",6);
         return m;
