@@ -518,7 +518,7 @@ final class WorkerArt {
             outline(silhouette(crownRim, hairRim, chinRim), 1.40f);
             fillShell(skinRim, chinRim, chin);
             fillShell(crownRim, hairRim, mane);
-            liveFace(head, skull, visible, sideView);
+            liveFace(head, skull, visible, sideView, foreman && !portraitDetail ? silhouette(skinRim, chinRim) : null);
         }
     }
 
@@ -551,7 +551,7 @@ final class WorkerArt {
         }
     }
 
-    private void liveFace(HeadSpace head, Point skull, double facing, double sideView) {
+    private void liveFace(HeadSpace head, Point skull, double facing, double sideView, Path2D faceContour) {
         int near = sideView >= 0 ? 1 : -1;
         if (facing < -.18 && hairline != 3) {
             Point back = skull.sub(head.front.scale(3.82));
@@ -577,7 +577,11 @@ final class WorkerArt {
             }
             for (int s = -1; s <= 1; s += 2) {
                 if (eyeVisible(facing, s * sideView)) {
-                    eye(head, s);
+                    if (faceContour != null) {
+                        mapForemanEye(head, s, faceContour);
+                    } else {
+                        eye(head, s);
+                    }
                 }
             }
             if (foreman) {
@@ -792,10 +796,6 @@ final class WorkerArt {
     }
 
     private void foremanEye(HeadSpace head, int s) {
-        if (!portraitDetail) {
-            mapForemanEye(head, s);
-            return;
-        }
         Point inner = head.point(s * 1.08, 3.70, .62);
         Point corner = head.point(s * 2.76, 3.33, .71);
         Point socket = head.point(s * 1.86, 3.63, 1.03);
@@ -814,14 +814,26 @@ final class WorkerArt {
 
     static final int MAP_FOREMAN_PUPIL = 0x342634;
 
-    private void mapForemanEye(HeadSpace head, int s) {
+    private void mapForemanEye(HeadSpace head, int s, Path2D faceContour) {
         Point inner = head.point(s * 1.14, 3.81, .38);
         Point outer = head.point(s * 2.84, 3.40, .44);
         Point iris = head.point(s * 1.84, 3.73, .41);
+        var formerClip = g.getClip();
+        g.clip(faceContour);
         ink(0xe4c49d, 1.05, inner, outer);
-        // A subpixel ellipse alternates between disappearing and two pixels during head motion.
-        g.setColor(color(MAP_FOREMAN_PUPIL));
-        g.fillRect((int) floor(x(iris)), (int) floor(y(iris)), 1, 1);
+        g.setClip(formerClip);
+        // Anchor one complete pixel on the cheek, even when the projected outer rim
+        // crosses a pixel center at a grazing angle. The sclera never overhangs.
+        int px = (int) floor(x(iris));
+        int py = (int) floor(y(iris));
+        int towardCenter = x(head.center) >= px + .5 ? 1 : -1;
+        for (int i=0; i<3; i++,px+=towardCenter) {
+            if (faceContour.contains(px+.5,py+.5)) {
+                g.setColor(color(MAP_FOREMAN_PUPIL));
+                g.fillRect(px, py, 1, 1);
+                break;
+            }
+        }
         // Keep the eyebrow warmer and wider than the pupil, with skin between it and the cap.
         Point bridge = head.point(s * 1.17, 3.77, 1.71);
         Point arch = head.point(s * 2.11, 3.62, 1.92);
