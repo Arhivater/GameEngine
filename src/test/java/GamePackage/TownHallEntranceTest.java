@@ -310,6 +310,27 @@ final class TownHallEntranceTest {
         return count;
     }
 
+    private static void entryRoofLivery(BufferedImage blue,BufferedImage red,BufferedImage neutral) {
+        int tiles=0,turnedRed=0,turnedGrey=0,trim=0;
+        for (int y=254;y<277;y++) for (int x=181;x<229;x++) {
+            int before=blue.getRGB(x,y), after=red.getRGB(x,y), grey=neutral.getRGB(x,y);
+            int b=before&255,g=before>>8&255,r=before>>16&255;
+            if (b>r+22 && b>g+15) {
+                tiles++;
+                if ((after>>16&255)>(after&255)+25) turnedRed++;
+                if (Math.abs((grey>>16&255)-(grey&255))<=2) turnedGrey++;
+            }
+            if (before==(0xff000000|Art.BRASS)) {
+                assert before==after && before==grey : "door canopy's brass was recoloured";
+                trim++;
+            }
+        }
+        assert tiles>120 && trim>8;
+        assert turnedRed>=tiles*.9 && turnedGrey>=tiles*.85 : "blue entry tiles did not follow owner";
+        assert Arrays.equals(blue.getRGB(182,281,46,25,null,0,46),
+                red.getRGB(182,281,46,25,null,0,46)) : "door timber or steps were recoloured";
+    }
+
     private static void liveryFollowsOwner(Mission mission) {
         var hall=mission.keep;
         var owner=hall.owner;
@@ -333,13 +354,11 @@ final class TownHallEntranceTest {
                     !=swatches(redRear,0x233d61,193,215,217,270)
                     || !Arrays.equals(blueRear.getRGB(193,215,24,55,null,0,24),redRear.getRGB(193,215,24,55,null,0,24));
             assert !Arrays.equals(blueRear.getRGB(217,60,48,68,null,0,48),redRear.getRGB(217,60,48,68,null,0,48));
-            // The blue canopy, bare wood, tiles and steps use material
-            // colours, not the owner's palette.
-            assert Arrays.equals(blueFront.getRGB(182,238,46,68,null,0,46),
-                    redFront.getRGB(182,238,46,68,null,0,46));
+            // The main roof remains a building material, not heraldry.
             assert Arrays.equals(blueRear.getRGB(160,150,15,28,null,0,15),
                     redRear.getRGB(160,150,15,28,null,0,15));
             hall.owner=mission.nature;
+            entryRoofLivery(blueFront,redFront,model(mission,4,-1));
             var neutral=model(mission,12,-1);
             assert swatches(neutral,TeamLivery.NEUTRAL.paint(0x3f6474),153,242,257,280)>10;
             hall.owner=owner;

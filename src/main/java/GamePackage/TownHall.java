@@ -1040,7 +1040,7 @@ final class TownHall {
 
     // T1's door sits inside an actual timber recess. Every member uses the
     // hall's local u/v axes, including the step and the two roof slopes.
-    private static void tierOneEntrance(Graphics2D g, Projection p, int phase, int tick, int damage) {
+    private static void tierOneEntrance(Graphics2D g, Projection p, int phase, int tick, int damage, TeamLivery livery) {
         // The door leaves are on the front plane; the canopy, jambs and step
         // are solid parts of the building and must survive the side-on view.
         if (p.cos > .001) {
@@ -1077,7 +1077,7 @@ final class TownHall {
         var porch = (Graphics2D)g.create();
         porch.translate(p.exactX(0,55), p.exactDepth(0,55)*HALL_PITCH);
         solidBox(porch,p,23,8,7,12,0x72452c);
-        if (damage<3) gabledRoof(porch,p,24,9,7,13,TILE_BLUE,3);
+        if (damage<3) gabledRoof(porch,p,24,9,7,13,livery.paint(TILE_BLUE),3);
         porch.dispose();
         if (p.cos > .001) {
             var trim = p.face(g,64);
@@ -2074,7 +2074,7 @@ final class TownHall {
         if (level==1) {
             int v=55;
             layers.add(new Layer(p.x(0,v),p.exactDepth(0,v),3,false,boxFront(p,0,v,24,13),
-                    part -> tierOneEntrance(part,p,phase,tick,damage)));
+                    part -> tierOneEntrance(part,p,phase,tick,damage,livery)));
             for (int u:new int[]{-71,71}) for (int cornerV:new int[]{-71,71}) {
                 layers.add(new Layer(p.x(u,cornerV),p.exactDepth(u,cornerV),3,false,
                         boxFront(p,u,cornerV,4,4),
