@@ -2,6 +2,7 @@ package GamePackage;
 
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
+import java.awt.geom.Point2D;
 import java.util.ArrayList;
 import java.util.Comparator;
 import static GamePackage.ArcherPose.*;
@@ -13,15 +14,23 @@ final class ArcherArt {
     private static final int EDGE = 0x190f20, DARK = 0x261b2b, SEAM = 0x392333;
     private final int navy, blue, sky, light;
     private static final int HIDE = 0x603837, TAN = 0x955335, HONEY = 0xd58b4b;
-    enum Stage { BODY, CLOTHES, EQUIPPED }
+    enum Stage { BODY, CLOTHES, EQUIPPED, QUIVER, SKELETON }
+
+    static final int REMAINS_WIDTH=204, REMAINS_HEIGHT=154, REMAINS_X=102, REMAINS_Y=108;
     private final ArcherPose p;
     private final double fx, fy;
+    private final int damage;
     private Stage stage;
     private Graphics2D g;
     private record Layer(double depth, Runnable paint) {}
     private final ArrayList<Layer> layers = new ArrayList<>();
 
     ArcherArt(int direction, ArcherPose pose, TeamLivery fabric) {
+        this(direction,pose,fabric,0);
+    }
+
+    ArcherArt(int direction, ArcherPose pose, TeamLivery fabric, int damage) {
+        this.damage=damage;
         navy = fabric.paint(0x122347);
         blue = fabric.paint(0x214788);
         sky = fabric.paint(0x3877c0);
@@ -41,6 +50,15 @@ final class ArcherArt {
 
     private double y(Point a) {
         return -1.25*a.up() + depth(a)*(.30 + (1.5*Game.PITCH-.30)*clamp(1-a.up()/25,0,1));
+    }
+
+    Point2D project(Point a) {
+        return new Point2D.Double(x(a),y(a));
+    }
+
+    boolean behind(Point a) {
+        Point trunk=p.chest.to(p.waist,.37);
+        return depth(a)+.32*a.up()<depth(trunk)+.32*trunk.up();
     }
 
     private void layer(Point a, Runnable paint) {
@@ -391,65 +409,175 @@ final class ArcherArt {
         });
     }
 
-    private Point limb(double along, double back) {
-        return p.left.hand().add(p.bowAxis.scale(along)).sub(p.bowFront.scale(back));
+    private static Point limb(Point grip, Point axis, Point front, double along, double back) {
+        return grip.add(axis.scale(along)).sub(front.scale(back));
     }
 
-    private void bow() {
-        Point grip = p.left.hand();
-        // Both tips share a taut straight string, even across the change of pitch at the feet.
-        Point top = limb(24,6.7), bottom = limb(-24,6.7);
-        Point string = top.to(bottom,.5);
+    private void bow(Point grip, Point axis, Point front, Point nock, double tension) {
+        double arc=6.7+1.75*tension, half=24-.9*tension;
+        Point top=limb(grip,axis,front,half,arc), bottom=limb(grip,axis,front,-half,arc);
+        Point string=nock==null ? top.to(bottom,.5):nock;
         for (int sign : new int[]{-1,1}) {
-            Point tip = sign > 0 ? top : bottom;
-            layer(string.to(tip,.5), () -> {
-                double u = (x(top)+x(bottom))*.5, v = (y(top)+y(bottom))*.5;
+            Point tip=sign>0 ? top:bottom;
+            layer(string.to(tip,.5),()->{
+                double u=nock==null ? (x(top)+x(bottom))*.5:x(nock);
+                double v=nock==null ? (y(top)+y(bottom))*.5:y(nock);
                 line(g,DARK,2,u,v,x(tip),y(tip));
                 line(g,0xe4dabb,1,u,v,x(tip),y(tip));
             });
-            Point[] curve = { limb(sign*2.7,0), limb(sign*5,0), limb(sign*11,.85), limb(sign*16,3),
-                    limb(sign*20.8,6.2), limb(sign*23.2,7.1), tip };
-            layer(grip.to(tip,.47), () -> {
-                for (int i = 1; i < curve.length; i++) {
-                    stroke(EDGE,i < 4 ? 5 : 4,curve[i-1],curve[i]);
+            Point[] curve={
+                limb(grip,axis,front,sign*2.7,0),limb(grip,axis,front,sign*5,0),
+                limb(grip,axis,front,sign*11,.85),limb(grip,axis,front,sign*16,3+.45*tension),
+                limb(grip,axis,front,sign*20.8,arc-.66),limb(grip,axis,front,sign*(half-.8),arc+.43),tip
+            };
+            layer(grip.to(tip,.47),()->{
+                for (int i=1;i<curve.length;i++) stroke(EDGE,i<4 ? 5:4,curve[i-1],curve[i]);
+                for (int i=1;i<curve.length;i++) {
+                    Point a=curve[i-1],b=curve[i];
+                    stroke(i==1 ? HIDE:TAN,i<4 ? 3:2,a,b);
+                    stroke(i==1 ? TAN:0xf3b665,1,a,b);
                 }
-                for (int i = 1; i < curve.length; i++) {
-                    Point a = curve[i-1], b = curve[i];
-                    stroke(i == 1 ? HIDE : TAN,i < 4 ? 3 : 2,a,b);
-                    stroke(i == 1 ? TAN : 0xf3b665,1,a,b);
-                }
-                stroke(EDGE,5.2,limb(sign*3.6,0),limb(sign*5.2,0));
-                stroke(0xcc8041,3.2,limb(sign*3.6,0),limb(sign*5.2,0));
-                stroke(GOLD,1.4,limb(sign*4.4,0),limb(sign*5.2,0));
+                stroke(EDGE,5.2,limb(grip,axis,front,sign*3.6,0),limb(grip,axis,front,sign*5.2,0));
+                stroke(0xcc8041,3.2,limb(grip,axis,front,sign*3.6,0),limb(grip,axis,front,sign*5.2,0));
+                stroke(GOLD,1.4,limb(grip,axis,front,sign*4.4,0),limb(grip,axis,front,sign*5.2,0));
                 stroke(GOLD,1.8,curve[5],tip);
             });
         }
     }
 
-    BufferedImage render(Stage stage) {
-        this.stage = stage;
-        layers.clear();
-        var image = new BufferedImage(136,108,BufferedImage.TYPE_INT_ARGB);
-        g = PixelArt.pixels(image);
-        g.scale(2,2);
-        g.translate(Sprites.FOOT_X,Sprites.FOOT_Y);
+    static void detachedBow(Graphics2D g, int dir, Point grip, Point axis, Point front) {
+        var art=new ArcherArt(dir,new ArcherPose(),TeamLivery.BLUE);
+        art.g=(Graphics2D)g.create();
+        art.bow(grip,axis,front,null,0);
+        art.paintLayers();
+        art.g.dispose();
+    }
+
+    private void skeleton() {
+        for (var leg:new Leg[]{p.leftLeg,p.rightLeg}) {
+            bone(leg.hip(),leg.knee(),4.3);
+            bone(leg.knee(),leg.ankle(),3.5);
+            bone(leg.ankle(),leg.toe(),2.3);
+        }
+        for (var arm:new Arm[]{p.left,p.right}) {
+            bone(arm.shoulder(),arm.elbow(),3.7);
+            bone(arm.elbow(),arm.hand(),3.1);
+        }
+        bone(p.waist,p.chest,4.0);
+        bone(p.leftLeg.hip(),p.rightLeg.hip(),4.7);
+        for (int i=0;i<5;i++) {
+            Point rib=p.mount(0,0,-2.3-i*1.73);
+            for (int side : new int[]{-1,1}) {
+                Point curve=rib.add(p.across.scale(side*(5.2-i*.23))).add(p.forward.scale(1.45));
+                bone(rib,curve,2.1);
+                bone(curve,rib.add(p.forward.scale(4.1)).sub(p.spine.scale(.78)),1.9);
+            }
+        }
+        var skull=p.head;
+        layer(skull,()->{
+            double a=x(skull),b=y(skull);
+            oval(g,EDGE,a,b,13.4,12.0);
+            oval(g,0xbda886,a,b,10.5,9.3);
+            oval(g,0xe6d7ae,a-1.6,b-2.45,7.7,5.4);
+            double forwardView=fy*cos(p.headTurn)+fx*sin(p.headTurn);
+            int side=fx>=0 ? 1:-1;
+            if(forwardView>.5) {
+                box(g,DARK,a-3.5,b-.1,2.4,2.05);
+                box(g,DARK,a+1.5,b-.1,2.4,2.05);
+                box(g,0x775d46,a-1.4,b+2.35,2.5,1.1);
+            } else if(forwardView>=0) {
+                box(g,DARK,a+side*2.1,b-.1,2.5,2.05);
+            }
+            if(forwardView>=0) line(g,0x8e7257,1,a-2.4,b+3.8,a+2.2,b+3.8);
+        });
+    }
+
+    private void bone(Point a, Point b, double width) {
+        layer(a.to(b,.5),()->{
+            stroke(EDGE,width+1.9,a,b);
+            stroke(0xc5af88,width,a,b);
+            stroke(0xebe0c3,1.05,a.to(b,.15),a.to(b,.77));
+        });
+    }
+
+    private void wear() {
+        if(damage==0) return;
+        int view=depth(p.forward)>0 ? 1:-1;
+        Point start=p.mount(3.9,view*4.90,-5.7);
+        layer(start,()->{
+            for(int i=0;i<damage;i++) {
+                Point a=start.sub(p.spine.scale(i*2.3)).sub(p.across.scale(i*1.92));
+                Point b=a.add(p.across.scale(2.4+i*.35)).sub(p.spine.scale(1.25));
+                stroke(0x592c31,1.6,a,b);
+                stroke(0xa06652,.8,a.to(b,.37),b);
+            }
+        });
+    }
+
+    private void live(Stage stage) {
         leg(p.leftLeg);
         leg(p.rightLeg);
         layer(p.chest.to(p.waist,.37),this::trunk);
         arm(p.left);
         arm(p.right);
         layer(p.head,this::face);
-        if (stage != Stage.BODY) {
+        if(stage!=Stage.BODY) {
             mantle();
+            wear();
         }
-        if (stage == Stage.EQUIPPED) {
-            quiver();
-            bow();
+        if(stage==Stage.EQUIPPED || stage==Stage.QUIVER) quiver();
+        if(stage==Stage.EQUIPPED) {
+            bow(p.left.hand(),p.bowAxis,p.bowFront,p.stringNock,p.tension);
+            if(p.arrow!=null) {
+                Point tail=p.arrow, tip=p.tip;
+                layer(tail.to(tip,.35),()->ArrowArt.shaft(g,x(tail),y(tail),x(tip),y(tip),false));
+            }
         }
+    }
+
+    private void paintLayers() {
         layers.sort(Comparator.comparingDouble(Layer::depth));
-        for (Layer part : layers) {
-            part.paint.run();
-        }
+        for(Layer part:layers) part.paint.run();
+    }
+
+    static BufferedImage portrait(ArcherPose pose, TeamLivery fabric, int damage) {
+        var image=new BufferedImage(160,160,BufferedImage.TYPE_INT_RGB);
+        var bg=image.createGraphics();
+        grad(bg,0x56372c,0x172239,0,0,160,160);
+        oval(bg,0x61d79756,81,75,54,49);
+        bg.dispose();
+        var art=new ArcherArt(3,pose,fabric,damage);
+        art.g=PixelArt.pixels(image);
+        art.g.scale(2,2);
+        art.g.translate(80,326);
+        art.g.scale(4.46,4.46);
+        art.stage=Stage.CLOTHES;
+        art.live(Stage.CLOTHES);
+        art.paintLayers();
+        art.g.dispose();
+        return image;
+    }
+
+    BufferedImage render(Stage stage) {
+        return render(stage,136,108,Sprites.FOOT_X,Sprites.FOOT_Y,false);
+    }
+
+    BufferedImage renderRemains(Stage stage) {
+        return render(stage,REMAINS_WIDTH,REMAINS_HEIGHT,REMAINS_X,REMAINS_Y,true);
+    }
+
+    private BufferedImage render(Stage stage, int width, int height, int anchorX, int anchorY, boolean remains) {
+        this.stage=stage;
+        layers.clear();
+        var image=new BufferedImage(width,height,BufferedImage.TYPE_INT_ARGB);
+        g=PixelArt.pixels(image);
+        g.scale(2,2);
+        g.translate(anchorX,anchorY);
+        if(stage==Stage.SKELETON) {
+            skeleton();
+            if(remains) quiver();
+        } else live(stage);
+        paintLayers();
         g.dispose();
         return image;
     }
