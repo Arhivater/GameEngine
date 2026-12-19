@@ -10,12 +10,10 @@ import static GamePackage.Scenario.Key.*;
 final class RemainsArtTest {
     private static BufferedImage render(Mission m, GamePrototype type, int d) {
         m.cameraTurn = d;
-        boolean worker = WorkerRemains.applies(type);
-        var image = new BufferedImage(worker ? WorkerArt.WIDTH : 136, worker ? WorkerArt.HEIGHT : 128,
-                BufferedImage.TYPE_INT_ARGB);
+        var bounds = bounds(type);
+        var image = new BufferedImage(bounds.width,bounds.height,BufferedImage.TYPE_INT_ARGB);
         var g = Art.brush(image);
-        g.translate(worker ? WorkerArt.ANCHOR_X : Sprites.FOOT_X,
-                worker ? WorkerArt.ANCHOR_Y : Sprites.FOOT_Y);
+        g.translate(bounds.x,bounds.y);
         g.scale(1, Game.PITCH);
         g.translate(0, -19);
         g.rotate(d * Math.PI / 8);
@@ -23,6 +21,23 @@ final class RemainsArtTest {
         m.aftermath.draw(g, m, 0);
         g.dispose();
         return image;
+    }
+
+    private record Bounds(int width, int height, int x, int y) {}
+
+    private static Bounds bounds(GamePrototype type) {
+        if (WorkerRemains.applies(type)) {
+            return new Bounds(WorkerArt.WIDTH,WorkerArt.HEIGHT,WorkerArt.ANCHOR_X,WorkerArt.ANCHOR_Y);
+        }
+        // Detached props are world-space stamps and can extend farther than
+        // the live sprite. Give the capture enough room to verify their tips.
+        if (type==Guard) {
+            return new Bounds(232,176,116,108);
+        }
+        if (type==Archer) {
+            return new Bounds(226,182,113,119);
+        }
+        return new Bounds(136,128,Sprites.FOOT_X,Sprites.FOOT_Y);
     }
 
     private static void review(GamePrototype type) throws Exception {
@@ -35,8 +50,8 @@ final class RemainsArtTest {
         int body = m.rules.get(BODY)*Mission.SECOND;
         int ttl = body + m.rules.get(BONES)*Mission.SECOND;
         int[] ages = {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,body-1,body,ttl-1};
-        int width = WorkerRemains.applies(type) ? WorkerArt.WIDTH : 136;
-        int height = WorkerRemains.applies(type) ? WorkerArt.HEIGHT : 128;
+        var bounds = bounds(type);
+        int width = bounds.width, height = bounds.height;
         var sheet = new BufferedImage(width*ages.length,height*16,BufferedImage.TYPE_INT_RGB);
         var g = Art.brush(sheet);
         int[][] settled = new int[16][];

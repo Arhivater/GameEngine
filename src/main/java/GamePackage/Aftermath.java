@@ -28,13 +28,18 @@ final class Aftermath {
                 var snapshot = WorkerRemains.capture(m,e);
                 dx = snapshot.dx();
                 dy = snapshot.dy();
+            } else if (ArcherVisual.supports(e)) {
+                var snapshot = ArcherRemains.capture(m,e);
+                dx = snapshot.dx();
+                dy = snapshot.dy();
             } else {
                 int facing = Gait.moving(e) ? GameEntity.direction(Map.dx[e.movedir], Map.dy[e.movedir]) : e.shownFacing;
                 dx = (int) Math.round(1000 * Math.cos(facing * Math.PI / 8));
                 dy = (int) Math.round(1000 * Math.sin(facing * Math.PI / 8));
             }
         }
-        add(new Trace(e.x,e.y,e.location.depth,m.tick,e.id,e.origin,dx,dy,false));
+        var trace = new Trace(e.x,e.y,e.location.depth,m.tick,e.id,e.origin,dx,dy,false);
+        add(GuardAftermath.mark(trace,m,e));
     }
 
     void finish(Mission m,GameEntity attacker,GameEntity victim)
@@ -76,6 +81,7 @@ final class Aftermath {
             };
 
     private final WorkerRemains workers = new WorkerRemains();
+    private final ArcherRemains archers = new ArcherRemains();
 
     void draw(Graphics2D g,Mission m,int mode)
     {
@@ -90,6 +96,14 @@ final class Aftermath {
             if(t.strike && (mode==2 || mode==1 && age>=6)) continue;
             if (WorkerRemains.isSnapshot(t)) {
                 workers.draw(g,m,t,age,mode,colors,camera);
+                continue;
+            }
+            if (GuardAftermath.usesGuardArt(t)) {
+                GuardAftermath.drawGround(g,t,age,mode,camera,m);
+                continue;
+            }
+            if (ArcherRemains.applies(t)) {
+                archers.draw(g,m,t,age,mode,colors,camera);
                 continue;
             }
             int x=t.x*60+30,y=t.y*60+46;

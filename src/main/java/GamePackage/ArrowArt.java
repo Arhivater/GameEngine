@@ -43,12 +43,21 @@ final class ArrowArt {
         }
         double t = (time - BowArt.RELEASE) / (BowArt.IMPACT - BowArt.RELEASE);
         boolean bolt = actor.origin == GamePrototype.Crossbow;
-        double angle = camera.unitFacing(actor) * Math.PI / 8;
-        double fx = Math.cos(angle);
-        double fy = Math.sin(angle);
-        var bow = new BowArt(fx,fy,BowArt.RELEASE-1,bolt,0);
-        Point2D base = start(bow,bow.arrow,fx,fy,actor);
-        Point2D point = start(bow,bow.tip,fx,fy,actor);
+        Point2D base, point;
+        boolean behind;
+        if (ArcherVisual.supports(actor)) {
+            var launch=ArcherVisual.launch(actor,camera);
+            base=launch.base();
+            point=launch.tip();
+            behind=launch.behind();
+        } else {
+            double angle=camera.unitFacing(actor)*Math.PI/8;
+            double fx=Math.cos(angle), fy=Math.sin(angle);
+            var bow=new BowArt(fx,fy,BowArt.RELEASE-1,bolt,0);
+            base=start(bow,bow.arrow,fx,fy,actor);
+            point=start(bow,bow.tip,fx,fy,actor);
+            behind=bow.shaftBehind();
+        }
         var from = camera.local(camera.unitX(actor),camera.unitY(actor));
         var to = camera.local(camera.unitX(target),camera.unitY(target));
         double dx = to.x - from.x - point.getX();
@@ -67,7 +76,7 @@ final class ArrowArt {
         double vx = (1-blend)*(point.getX()-base.getX()) + blend*dx*ratio;
         double vy = (1-blend)*(point.getY()-base.getY()) + blend*(ground*Game.PITCH+slope)*ratio;
         // Keep the launch on the same side of the silhouette as the loaded weapon.
-        return new Flight(x-vx,y-vy,x,y,bow.shaftBehind());
+        return new Flight(x-vx,y-vy,x,y,behind);
     }
 
     static Flight visible(Mission m, Camera camera, GameEntity actor) {

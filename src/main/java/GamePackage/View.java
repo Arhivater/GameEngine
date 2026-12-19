@@ -563,8 +563,10 @@ class View extends JPanel {
             standing.drawImage(sprites.sprite(e,game.finishing,camera,game.sideColors),
                     -Sprites.anchorX(e),-Sprites.anchorY(e),null);
             standing.dispose();
-            if(selected || e.HitPoints<e.maxHealth() || e.owner==m.enemy)
-                bar(actor,x-21,y-(int)(72/PITCH),42,e);
+            if(selected || e.HitPoints<e.maxHealth() || e.owner==m.enemy) {
+                int barHeight=GuardVisual.supports(e) ? 80:72;
+                bar(actor,x-21,y-(int)(barHeight/PITCH),42,e);
+            }
             if(e.torch)
             {
                 Graphics2D lightWorld=(Graphics2D)map.create();

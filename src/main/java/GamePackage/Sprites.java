@@ -32,16 +32,34 @@ class Sprites {
         }
     };
 
+    private final java.util.LinkedHashMap<GuardVisual.Frame,BufferedImage> guards=new java.util.LinkedHashMap<>(128,.75f,true) {
+        protected boolean removeEldestEntry(java.util.Map.Entry<GuardVisual.Frame,BufferedImage> entry) {
+            return size()>224;
+        }
+    };
+    private final java.util.LinkedHashMap<ArcherVisual.Frame,BufferedImage> archers=new java.util.LinkedHashMap<>(128,.75f,true) {
+        protected boolean removeEldestEntry(java.util.Map.Entry<ArcherVisual.Frame,BufferedImage> entry) {
+            return size()>224;
+        }
+    };
+    private final HashMap<GuardVisual.Portrait,BufferedImage> guardFaces=new HashMap<>();
+
     static int anchorX(GameEntity actor) {
-        return WorkerVisual.supports(actor) ? WorkerArt.ANCHOR_X:FOOT_X;
+        return GuardVisual.supports(actor) ? GuardVisual.ANCHOR_X:WorkerVisual.supports(actor) ? WorkerArt.ANCHOR_X:FOOT_X;
     }
 
     static int anchorY(GameEntity actor) {
-        return WorkerVisual.supports(actor) ? WorkerArt.ANCHOR_Y:FOOT_Y;
+        return GuardVisual.supports(actor) ? GuardVisual.ANCHOR_Y:WorkerVisual.supports(actor) ? WorkerArt.ANCHOR_Y:FOOT_Y;
     }
 
     BufferedImage sprite(GamePrototype type, int direction, GameEntity.Motion motion, int frame)
     {
+        if (type==Guard) {
+            return guards.computeIfAbsent(GuardVisual.preview(direction,motion,frame),GuardVisual.Frame::render);
+        }
+        if (type==Archer) {
+            return archers.computeIfAbsent(ArcherVisual.preview(direction,motion,frame),ArcherVisual.Frame::render);
+        }
         if (WorkerVisual.supports(type)) {
             var key=WorkerVisual.preview(type,direction,motion,frame);
             return workers.computeIfAbsent(key,WorkerVisual.Frame::render);
@@ -68,6 +86,12 @@ class Sprites {
     }
 
     BufferedImage sprite(GameEntity e,int mode,Camera camera,SideColors colors) {
+        if (GuardVisual.supports(e)) {
+            return guards.computeIfAbsent(GuardVisual.sample(e,camera),GuardVisual.Frame::render);
+        }
+        if (ArcherVisual.supports(e)) {
+            return archers.computeIfAbsent(ArcherVisual.sample(e,camera,colors),ArcherVisual.Frame::render);
+        }
         if (WorkerVisual.supports(e)) {
             var key=WorkerVisual.sample(e,camera,colors);
             return workers.computeIfAbsent(key,WorkerVisual.Frame::render);
@@ -1100,6 +1124,11 @@ class Sprites {
     }
 
     BufferedImage portrait(GameEntity e, int tick, SideColors colors) {
+        if (GuardVisual.supports(e)) {
+            var key=new GuardVisual.Portrait(Math.floorMod(tick/5,Animation.POSES),Regalia.health(e));
+            return guardFaces.computeIfAbsent(key,GuardVisual.Portrait::render);
+        }
+        if (ArcherVisual.supports(e)) return ArcherVisual.portrait(e,tick,colors);
         if (WorkerVisual.supports(e)) {
             var key=new WorkerPortrait(WorkerVisual.identity(e.id),WorkerVisual.damage(e),e.origin==Militia,
                     WorkerVisual.paint(e,colors),Math.floorMod(tick,84));
@@ -1109,6 +1138,10 @@ class Sprites {
     }
 
     BufferedImage recruitPortrait(GamePrototype type, Mission m, SideColors colors) {
+        if (type==Guard && m.faction==0) {
+            return guardFaces.computeIfAbsent(new GuardVisual.Portrait(0,0),GuardVisual.Portrait::render);
+        }
+        if (type==Archer && m.faction==0) return ArcherVisual.recruitPortrait(colors.inWorld(m,m.TheHuman),0);
         // The Worker type is shared by the factions; only the human recruit uses the new rig.
         if (WorkerVisual.supports(type) && m.faction==0) {
             var key=new WorkerPortrait(0,0,type==Militia,colors.inWorld(m,m.TheHuman),0);
