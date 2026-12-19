@@ -363,9 +363,17 @@ final class TownHall {
         for (int i=0; i<4; i++,side=side.next()) {
             if (side.cos<.001) continue;
             var fascia=side.face(g,edge);
+            if (cottage) fascia.clipRect(-edge,y,2*edge,thickness);
             box(fascia,BEAM,-edge,y,2*edge,thickness);
             line(fascia,0x96673f,2,-edge,y+2,edge,y+2);
-            line(fascia,INK,1.5,-edge,y+thickness-(cottage ? .75:0),edge,y+thickness-(cottage ? .75:0));
+            if (cottage) {
+                // Inset the full dark border on the visible fascia, rather
+                // than thinning it or letting a stroked edge spill below it.
+                box(fascia,INK,-edge,y,2*edge,1);
+                box(fascia,INK,-edge,y+2.2,2*edge,1.8);
+                box(fascia,INK,-edge,y,1.5,thickness);
+                box(fascia,INK,edge-1.5,y,1.5,thickness);
+            } else line(fascia,INK,1.5,-edge,y+thickness,edge,y+thickness);
             fascia.dispose();
         }
         var deck=(Graphics2D)g.create();
@@ -1190,12 +1198,17 @@ final class TownHall {
             wall.clip(face);
             clipCottageSlope(wall,p,left);
             poly(wall,i%2==0 ? 0x895335:0x613a28,x0,-73+d0,x1,-73+d1,x1,y1,x0,y0);
-            for (int board=0; board<=4; board++) {
+            for (int board=1; board<4; board++) {
                 double t=board/4.;
                 double x=x0+(x1-x0)*t, depth=d0+(d1-d0)*t;
                 double bottom=y0+(y1-y0)*t;
-                line(wall,board==0 || board==4 ? INK:0x553623,board==0 || board==4 ? 2:1,x,-73+depth,x,bottom);
+                line(wall,0x553623,1,x,-73+depth,x,bottom);
             }
+            // Restore the shaft's silhouette on its actual visible faces.
+            // A centred wide stroke keeps half its width after face clipping.
+            wall.setColor(color(INK));
+            wall.setStroke(new BasicStroke(3.2f,BasicStroke.CAP_BUTT,BasicStroke.JOIN_MITER));
+            wall.draw(face);
             wall.dispose();
         }
     }
@@ -1234,6 +1247,9 @@ final class TownHall {
         post.clip(end);
         line(post,INK,6,x,deck-1,x,roof+3);
         line(post,0x965132,3.8,x,deck-1,x,roof+3);
+        // Keep the dark end grain inside the clipped timber. Drawing the
+        // line on its boundary contributes only the part above the tiles.
+        line(post,INK,2.4,left,roof-slope*3.5,right,roof+slope*3.5);
         post.dispose();
         if (height>-59) {
             // Each knee brace belongs to one upright, not a strip across the roof.
@@ -1313,6 +1329,17 @@ final class TownHall {
         }
     }
 
+    private static void cottageEaveOutline(Graphics2D g, Projection p, int half, int eave) {
+        for (int i=0;i<4;i++,p=p.next()) {
+            if (p.cos<=0) continue;
+            int x0=p.x(-half,half), x1=p.x(half,half);
+            double y0=eave+p.depth(-half,half)*HALL_PITCH;
+            double y1=eave+p.depth(half,half)*HALL_PITCH;
+            // Keep the strip within the four-unit fascia of towerRoof.
+            poly(g,INK,x0,y0+2.35,x1,y1+2.35,x1,y1+4,x0,y0+4);
+        }
+    }
+
     private static void cottage(Graphics2D g, Projection p, int age, int tick, int damage) {
         // The two fixtures occupy opposite roof corners. At their overlap the
         // nearer fixture must exchange places with the farther one on the return orbit.
@@ -1329,6 +1356,7 @@ final class TownHall {
         else {
             int apex=foot-73;
             towerRoof(tower,p,27,foot-48,25,0x854032,false);
+            cottageEaveOutline(tower,p,27,foot-48);
             // The old cloth started only 13 units above the apex and was
             // 20 units tall: it extended through the roof even at rest.
             int flagTop=apex-39;
