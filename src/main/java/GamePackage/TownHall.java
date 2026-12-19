@@ -1193,25 +1193,42 @@ final class TownHall {
     }
 
     private static void steppedEntry(Graphics2D g, Projection p, int damage, TeamLivery owner) {
-        // Only the center comes forward. The side walls end at v=28; the threshold stays at v=47.
         var room=HallRooms.VESTIBULE;
+        var west=HallRooms.ENTRY_JOIN;
         var body=hallPart(g,p,room.u(),room.v());
-        var side=p;
-        for (int i=0; i<4; i++, side=side.next()) {
-            if (i==2 || side.cos<=.001) continue;
-            int half=i==0 ? 23 : 9;
-            var wall=side.face(body,i==0 ? 9 : 23);
-            steppedWall(wall,half,-23,new int[0],damage,false,owner);
-            if (i==0) {
-                steppedGable(wall,half,-23,34,owner,true);
-                // The raised entry has its own bearing timber, not a graphic pasted over the porch.
-                box(wall,0x69412d,-21,-7,42,4);
-                line(wall,0xc69057,1,-20,-7,20,-7);
-                for (int sign : new int[]{-1,1}) {
-                    line(wall,0x68412e,3.8,sign*20,-4,sign*11,8);
-                    line(wall,0xaf7448,.8,sign*20,-5,sign*11,7);
-                }
+        if (p.cos>.001) {
+            var wall=p.face(body,room.halfV());
+            int a=west.minU(), b=room.maxU(), knee=west.maxU();
+            double eave=HallYard.roofHeight(a), inner=HallYard.roofHeight(HallYard.ROOF_INNER);
+            var cladding=(Graphics2D)wall.create();
+            var outline=new java.awt.geom.Path2D.Double();
+            outline.moveTo(a,41);outline.lineTo(a,eave);
+            outline.lineTo(HallYard.ROOF_INNER,inner);outline.lineTo(knee,-23);
+            outline.lineTo(b,-23);outline.lineTo(b,41);outline.closePath();
+            cladding.clip(outline);
+            // One façade, one plane and board course; no separate painted room edges here.
+            box(cladding,0x9d542c,a,-40,b-a,73);
+            for (int y=-38;y<29;y+=7) {
+                box(cladding,shade(0xb87542,y%17),a,y+1,b-a,4);
+                line(cladding,0x794c37,.9,a,y,b,y);
             }
+            blocks(cladding,a,32,b-a,9,6,0x8a7563);
+            box(cladding,0x53392f,a,29,b-a,4);
+            line(cladding,0xc8925c,1,a,30,b,30);
+            for (int x:new int[]{a,b-4}) {
+                box(cladding,0x63402f,x,-40,4,73);
+                line(cladding,0xb18554,1,x+1,-40,x+1,32);
+            }
+            cladding.dispose();
+            steppedGable(wall,room.halfU(),-23,34,owner,true);
+            box(wall,0x69412d,-21,-7,42,4);
+            line(wall,0xc69057,1,-20,-7,20,-7);
+            wall.dispose();
+        }
+        var east=p.next();
+        if (east.cos>.001) {
+            var wall=east.face(body,room.halfU());
+            steppedWall(wall,room.halfV(),-23,new int[0],damage,false,owner);
             wall.dispose();
         }
         gabledRoof(body,p,25,11,-23,34,owner.paint(shade(COTTAGE_TILE,13)),2);
@@ -1359,29 +1376,28 @@ final class TownHall {
 
     private static void workshopRoot(Graphics2D g, Projection p, int damage, TeamLivery owner) {
         var room=HallRooms.WORK;
-        var body=hallPart(g,p,-45,room.v());
-        var orient=p.next().next().next();
-        var front=orient.face(body,9);
-        if (orient.cos>0) steppedWall(front,room.halfV(),-28,new int[0],damage,false,owner);
-        front.dispose();
-        for (int sign : new int[]{-1,1}) {
-            var side=sign>0 ? p : p.next().next();
-            if (side.cos<=0) continue;
-            var wall=side.face(body,room.halfV());
-            steppedWall(wall,9,-28,new int[0],damage,false,owner);
-            wall.dispose();
+        var body=hallPart(g,p,-45,HallYard.ROOF_CENTER_V);
+        var west=p.next().next().next();
+        var side=west.face(body,9);
+        if (west.cos>0) steppedWall(side,HallYard.ROOF_HALF_V,-28,new int[0],damage,false,owner);
+        side.dispose();
+        var rear=p.next().next();
+        if (rear.cos>0) {
+            var end=rear.face(body,HallYard.ROOF_HALF_V);
+            steppedWall(end,9,-28,new int[0],damage,false,owner);
+            end.dispose();
         }
+        // The front end belongs to steppedEntry; the side lands at the very
+        // same coordinate. Drawing it here as well would reintroduce the seam.
         body.dispose();
-
     }
 
     private static void yardCanopy(Graphics2D g,Projection p,TeamLivery owner,int damage) {
         if(damage>=3) return;
         var room=HallRooms.WORK;
-        var roof=hallPart(g,p,HallYard.ROOF_INNER,room.v());
-        // Exactly the same courses, joints, edge trim and palette as the main roof.
-        roofSlope(roof,p.next().next().next(),HallYard.ROOF_INNER-room.minU(),room.halfV(),-10,29,
-                owner.paint(COTTAGE_TILE),1);
+        var roof=hallPart(g,p,HallYard.ROOF_INNER,HallYard.ROOF_CENTER_V);
+        roofSlope(roof,p.next().next().next(),HallYard.ROOF_INNER-room.minU(),HallYard.ROOF_HALF_V,
+                -10,HallYard.ROOF_PITCH,owner.paint(COTTAGE_TILE),1);
         roof.dispose();
     }
 
@@ -2546,13 +2562,17 @@ final class TownHall {
             int flagV=core.minV()-7;
             layers.add(yardLayer(p,core.u(),flagV,16,5,
                     YardDepth.box(p,core.u(),flagV,16,5,-42,15),part -> yardBanner(part,p,tick,livery)));
-            layers.add(yardHouse(p,HallRooms.VESTIBULE,false,25,11,-23,34,
+            var vestibule=HallRooms.VESTIBULE;
+            var westBay=HallRooms.ENTRY_JOIN;
+            layers.add(yardLayer(p,vestibule.u(),vestibule.v(),vestibule.halfU(),vestibule.halfV(),
+                    YardDepth.union(YardDepth.house(p,vestibule,false,25,11,-23,34),
+                            YardDepth.box(p,(westBay.minU()+westBay.maxU())/2.,(westBay.minV()+westBay.maxV())/2.,
+                                    (westBay.maxU()-westBay.minU())/2.,(westBay.maxV()-westBay.minV())/2.,-39,41)),
                     part -> steppedEntry(part,p,damage,livery)));
-            for(var junction:new HallRooms.Room[]{HallRooms.ENTRY_JOIN,HallRooms.ENTRY_RETURN}) {
-                var joint=HallYard.entryJoin(p,junction,damage);
-                layers.add(yardLayer(p,junction.u(),junction.v(),junction.halfU()+1,junction.halfV(),
-                        joint.surface(),joint::paint));
-            }
+            var junction=HallRooms.ENTRY_RETURN;
+            var returnWall=HallYard.pantryReturn(p);
+            layers.add(yardLayer(p,junction.u(),junction.v(),junction.halfU()+1,junction.halfV(),
+                    returnWall.surface(),returnWall::paint));
             var pantry=HallRooms.PANTRY;
             layers.add(yardHouse(p,pantry,true,pantry.halfV()+2,pantry.halfU()+2,PANTRY_EAVE,PANTRY_PITCH,
                     part -> transverseChamber(part,p,tick,damage,livery)));
@@ -2580,7 +2600,7 @@ final class TownHall {
             var grain=HallRooms.GRAIN;
             layers.add(yardHouse(p,grain,true,grain.halfV()+3,grain.halfU()+2,6,18,
                     part -> rearGrainStore(part,p,damage,livery)));
-            int workV=HallRooms.WORK.v(), workHalf=HallRooms.WORK.halfV();
+            int workV=HallYard.ROOF_CENTER_V, workHalf=HallYard.ROOF_HALF_V;
             layers.add(yardLayer(p,-45,workV,9,workHalf,YardDepth.box(p,-45,workV,9,workHalf,-34,41),
                     part -> workshopRoot(part,p,damage,livery)));
         } else {
@@ -2618,7 +2638,7 @@ final class TownHall {
             var work=HallRooms.WORK;
             var shop=HallYard.workshop(p,damage);
             layers.add(yardLayer(p,work.u(),work.v(),work.halfU(),work.halfV(),shop.surface(),shop::paint));
-            layers.add(yardLayer(p,-66,work.v(),31,work.halfV(),YardDepth.shed(p),
+            layers.add(yardLayer(p,-66,HallYard.ROOF_CENTER_V,31,HallYard.ROOF_HALF_V,YardDepth.shed(p),
                     part -> yardCanopy(part,p,livery,damage)));
             layers.add(new Layer(p.x(HallYard.STOCK_U, HallYard.STOCK_V),
                     p.exactDepth(HallYard.STOCK_U, HallYard.STOCK_V), 3, false,

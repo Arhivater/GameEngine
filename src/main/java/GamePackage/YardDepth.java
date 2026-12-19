@@ -70,8 +70,8 @@ final class YardDepth {
         var r=HallRooms.WORK;
         double b=HallYard.roofHeight(0), m=HallYard.ROOF_SLOPE;
         // A thin roof, not a blocking wedge under the open canopy.
-        var planes=bounds(p,(HallYard.ROOF_INNER+r.minU())/2.,r.v(),
-                (HallYard.ROOF_INNER-r.minU())/2.,r.halfV(),-5,2);
+        var planes=bounds(p,(HallYard.ROOF_INNER+r.minU())/2.,HallYard.ROOF_CENTER_V,
+                (HallYard.ROOF_INNER-r.minU())/2.,HallYard.ROOF_HALF_V,-5,2);
         planes[5]=plane(p,m,0,-1,-b+1);
         planes[6]=plane(p,-m,0,1,b+4);
         return interval(planes);

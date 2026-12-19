@@ -18,8 +18,10 @@ final class HallYard {
     private static final int FLOOR = 40, TIMBER = 0x805034, TRIM = 0xbf8e57, STONE = 0x756963;
     private static final int BACK=HallRooms.WORK.minV(), FRONT=HallRooms.WORK.maxV();
     private static final int OUTER=HallRooms.WORK.minU();
-    static final int ROOF_INNER=HallRooms.HALL.minU();
-    static final double ROOF_SLOPE=-29.0/(ROOF_INNER-OUTER);
+    static final int ROOF_INNER=HallRooms.HALL.minU(), ROOF_PITCH=29;
+    static final int ROOF_FRONT=HallRooms.VESTIBULE.maxV();
+    static final int ROOF_CENTER_V=(BACK+ROOF_FRONT)/2, ROOF_HALF_V=(ROOF_FRONT-BACK)/2;
+    static final double ROOF_SLOPE=-ROOF_PITCH/(double)(ROOF_INNER-OUTER);
     private record Point(double u, double v, double z) {}
     private record Face(int color, Point[] corners) {}
 
@@ -100,28 +102,14 @@ final class HallYard {
         }
     }
 
-    static WorkshopMesh entryJoin(TownHall.Projection p,HallRooms.Room room,int wear) {
+    static WorkshopMesh pantryReturn(TownHall.Projection p) {
+        var room=HallRooms.ENTRY_RETURN;
         var faces=new ArrayList<Face>();
         int a=room.minU(),b=room.maxU(),back=room.minV(),front=room.maxV();
-        boolean west=room==HallRooms.ENTRY_JOIN;
-        int eave=west?-27:-14;
-        // Real footing and boarded framed return; not a screen-facing patch.
-        cuboid(faces,a, b,back,front,31,41,STONE,p);
+        cuboid(faces,a,b,back,front,31,41,STONE,p);
         for(int u=a;u<b;u+=3)
-            cuboid(faces,u,Math.min(u+3,b),back,front,eave,32,shade(TIMBER,(u-a)%7*3),p);
-        int outer=west?a:b-2;
-        cuboid(faces,outer,outer+2,back,front+.7,eave,34,0x67432e,p);
-        cuboid(faces,a,b,front-.5,front+1,eave+3,eave+7,0x95623c,p);
-        cuboid(faces,a,b,front-.5,front+1,26,30,0x6a4834,p);
-        // Diagonal stays lie on the exposed face, inset below the head beam.
-        if(west && wear<3 && p.cos()>.001) {
-            face(faces,0x6b4935,a+1,front+1,19,a+1,front+1,13,
-                    b-1,front+1,-9,b-1,front+1,-3);
-            face(faces,0xc4935a,a+1,front+1.1,13,a+1,front+1.1,12,
-                    b-1,front+1.1,-10,b-1,front+1.1,-9);
-        }
-        // Low head cap under the main eaves covers the narrow top seam.
-        cuboid(faces,a-.6,b+.6,back,front+.7,eave-2,eave+1,0x71513b,p);
+            cuboid(faces,u,Math.min(u+3,b),back,front,-14,32,shade(TIMBER,(u-a)%7*3),p);
+        cuboid(faces,a,b,front-.5,front+.7,26,30,0x6a4834,p);
         return new WorkshopMesh(p,faces);
     }
 
