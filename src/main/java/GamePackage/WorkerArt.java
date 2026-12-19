@@ -32,14 +32,20 @@ final class WorkerArt {
     private final Graphics2D g;
     private final int direction, beard, hairline, eyeColor, damage, skin, hair, cloth, clothDark, clothLight;
     private final double noseShape, chinShape, brow;
-    private final boolean militia, foreman;
+    private final boolean militia, foreman, portraitDetail;
     private final Layer layer;
     private final double fx,fy;
     private final ArrayList<Part> parts=new ArrayList<>();
 
     private WorkerArt(Graphics2D g,WorkerPose p,int angle,Layer layer,TeamLivery livery,int identity,int damage,boolean militia) {
+        this(g,p,angle,layer,livery,identity,damage,militia,false);
+    }
+
+    private WorkerArt(Graphics2D g, WorkerPose p, int angle, Layer layer, TeamLivery livery,
+                      int identity, int damage, boolean militia, boolean portraitDetail) {
         this.g=g;
         this.p=p;
+        this.portraitDetail=portraitDetail;
         this.layer=layer;
         int preset=Math.floorMod(identity,9360), features=preset/13;
         int tone=Math.floorMod(preset,5);
@@ -116,7 +122,7 @@ final class WorkerArt {
         g.translate(77,338);
         g.scale(4.45,4.45);
         var pose=new WorkerPose(Action.IDLE,frame/16.,60,false);
-        var rig=new WorkerArt(g,pose,3,Layer.CLOTHES,livery,identity,damage,militia);
+        var rig=new WorkerArt(g,pose,3,Layer.CLOTHES,livery,identity,damage,militia,true);
         // Same head and shoulder mesh as the sprite, at portrait scale; no independent identity.
         rig.draw(Prop.NONE,0,Prop.NONE,false,false);
         g.dispose();
@@ -641,6 +647,17 @@ final class WorkerArt {
     }
 
     private void woolCap(HeadSpace head) {
+        if (!portraitDetail) {
+            // At map scale the knitted stitches can rasterize as a second row of pupils.
+            // Raise only the lower edge and use one quiet cuff instead of separate stitches.
+            Point[] crown = ring(head.point(-.32, -.78, 6.87), head.side, head.front, 2.88, 2.54);
+            Point[] seam = ring(head.point(0, -.54, 4.82), head.side, head.front, 4.16, 3.64);
+            Point[] hem = ring(head.point(0, -.52, 3.65), head.side, head.front, 4.19, 3.83);
+            outline(silhouette(crown, seam, hem), .96f);
+            fillShell(crown, seam, 0x4c3a34);
+            fillShell(seam, hem, 0x5b463c);
+            return;
+        }
         Point[] top = ring(head.point(-.32, -.78, 6.87), head.side, head.front, 2.88, 2.54);
         Point[] shoulder = ring(head.point(0, -.54, 4.48), head.side, head.front, 4.21, 3.67);
         Point[] welt = ring(head.point(0, -.47, 2.85), head.side, head.front, 4.30, 3.94);
@@ -662,6 +679,10 @@ final class WorkerArt {
     }
 
     private void foremanMouth(HeadSpace head, double facing, int near) {
+        if (!portraitDetail) {
+            mapMoustache(head, facing, near);
+            return;
+        }
         Point root = head.point(0, 4.27, -1.68);
         Point center = head.point(0, 4.22, -3.03);
         for (int s = -1; s <= 1; s += 2) {
@@ -679,6 +700,24 @@ final class WorkerArt {
         Point jaw = head.point(0, 3.28, -3.67);
         ink(shade(skin, -30), .56, jaw.sub(head.side.scale(.64)), jaw.add(head.side.scale(.61)));
         ink(shade(skin, 15), .63, head.point(-.51, 3.25, -4.11), head.point(.48, 3.25, -4.14));
+    }
+
+    private void mapMoustache(HeadSpace head, double facing, int near) {
+        Point center = head.point(0, 4.25, -2.05);
+        Point lower = head.point(0, 4.21, -3.32);
+        for (int s = -1; s <= 1; s += 2) {
+            if (s != near && facing < .48) {
+                continue;
+            }
+            Point crest = head.point(s * 1.45, 4.16, -2.02);
+            Point shoulder = head.point(s * 2.39, 3.72, -2.29);
+            Point end = head.point(s * 2.95, 3.36, -3.24);
+            Point body = head.point(s * 1.73, 3.96, -3.48);
+            facet(0x513425, center, crest, shoulder, end, body, lower);
+            facet(0x754b31, center, crest, shoulder, body.to(shoulder,.56), lower.to(center,.56));
+        }
+        // At this scale a separate mouth stroke under the moustache looks like a second moustache.
+        ink(shade(skin, 12), .76, head.point(-.68, 3.21, -4.13), head.point(.62, 3.21, -4.16));
     }
 
     private void ear(HeadSpace head, int s) {
@@ -753,6 +792,10 @@ final class WorkerArt {
     }
 
     private void foremanEye(HeadSpace head, int s) {
+        if (!portraitDetail) {
+            mapForemanEye(head, s);
+            return;
+        }
         Point inner = head.point(s * 1.08, 3.70, .62);
         Point corner = head.point(s * 2.76, 3.33, .71);
         Point socket = head.point(s * 1.86, 3.63, 1.03);
@@ -767,6 +810,24 @@ final class WorkerArt {
         Point out = head.point(s * 2.84, 3.31, 1.73);
         ink(0x614329, .88, in, peak);
         ink(0x614329, .88, peak, out);
+    }
+
+    static final int MAP_FOREMAN_PUPIL = 0x342634;
+
+    private void mapForemanEye(HeadSpace head, int s) {
+        Point inner = head.point(s * 1.14, 3.81, .38);
+        Point outer = head.point(s * 2.84, 3.40, .44);
+        Point iris = head.point(s * 1.84, 3.73, .41);
+        ink(0xe4c49d, 1.05, inner, outer);
+        // A subpixel ellipse alternates between disappearing and two pixels during head motion.
+        g.setColor(color(MAP_FOREMAN_PUPIL));
+        g.fillRect((int) floor(x(iris)), (int) floor(y(iris)), 1, 1);
+        // Keep the eyebrow warmer and wider than the pupil, with skin between it and the cap.
+        Point bridge = head.point(s * 1.17, 3.77, 1.71);
+        Point arch = head.point(s * 2.11, 3.62, 1.92);
+        Point tip = head.point(s * 2.93, 3.37, 1.64);
+        ink(0x855536, .76, bridge, arch);
+        ink(0x855536, .76, arch, tip);
     }
 
     private void nose(HeadSpace head, double facing, double sideView) {
