@@ -244,7 +244,13 @@ class Sprites {
         if(!human && fy>=0 && !workBody)
             poly(g,coat,-6,-33,7,-32,10-fx*10,-10+stride*2,-fx*11,-14,-10-fx*9,-9-stride*2);
         int far=(hasShield(p) ? fx-fy*.65:fx)>=0 ? 1:-1;
-        arm(g,p,far,fx,fy,stride,swing,cast);
+        BowArt shot = t.bow() && p.motion == ATTACK && p.look < 140
+                ? new BowArt(fx, fy, p.frame, t == Crossbow, coat) : null;
+        if (shot != null) {
+            shot.layer(g, false);
+        } else {
+            arm(g,p,far,fx,fy,stride,swing,cast);
+        }
         if(t==Priest) priestGown(g,fx,fy,stride,resting ? -Math.sin(cycle-.25):0);
         else {
             poly(g,INK,-11,-32,0,-36,11,-32,8,-24,11,-12,0,-9,-11,-12,-8,-24);
@@ -330,7 +336,11 @@ class Sprites {
             mount.foreground(foreground, cycle);
             foreground.dispose();
         }
-        arm(g,p,-far,fx,fy,stride,swing,cast);
+        if (shot != null) {
+            shot.layer(g, true);
+        } else {
+            arm(g,p,-far,fx,fy,stride,swing,cast);
+        }
         if(cast>0 && !healing(p))
         {
             light(g,0xb374ffb0,0,-42,27);
