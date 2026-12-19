@@ -255,6 +255,27 @@ final class TownHallEntranceTest {
         }
     }
 
+    private static void bannerBracketOcclusion(Mission mission) {
+        double[] headings={8.12,8.33,15.67};
+        int[] from={215,215,250}, to={231,228,263};
+        for (int i=0;i<headings.length;i++) {
+            double heading=headings[i], theta=Math.PI/2-heading*Math.PI/8;
+            var image=new BufferedImage(480,380,BufferedImage.TYPE_INT_ARGB);
+            var g=Art.brush(image);
+            g.translate(240+250*Math.sin(theta),145+5*(40+50*Math.cos(theta)*.46));
+            g.scale(5,5);
+            TownHall.draw(g,mission.keep,heading,-1,0);
+            g.dispose();
+            int shingle=0;
+            for (int x=from[i];x<to[i];x++) for (int y=160;y<172;y++) {
+                int rgb=image.getRGB(x,y);
+                assert rgb!=0xffcb9961 : "rear bracket painted over tiles at "+heading;
+                if ((rgb>>>24)>200 && (rgb>>16&255)>(rgb>>8&255)+24) shingle++;
+            }
+            assert shingle>50 : "tested section of roof missing at "+heading;
+        }
+    }
+
     private static void preview(Mission mission,Path folder) throws Exception {
         Files.createDirectories(folder);
         for (int tick=0;tick<124;tick++) {
@@ -302,6 +323,7 @@ final class TownHallEntranceTest {
         assert sideCanopy(model(mission,12,-1),true)==0 && sideCanopy(model(mission,12,-1),false)==0;
 
         openChimneyMouth(mission);
+        bannerBracketOcclusion(mission);
         rearBannerRelief(mission);
         cottageWindowBays(mission);
         fenceCorners(mission);

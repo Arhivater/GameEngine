@@ -771,13 +771,13 @@ final class TownHall {
     }
 
     private static final int COTTAGE_REAR_WALL=46, COTTAGE_BANNER_ROD=54;
-    private static final int COTTAGE_BANNER_TOP=-43;
+    private static final int COTTAGE_BANNER_TOP=-37;
     private record ClothPoint(double x,double y,double depth) {}
     private record ClothPleat(java.awt.geom.Path2D shape,double depth,int color) {}
 
     private static ClothPoint rearCloth(Projection rear,double u,double t,double wind) {
         double wave=Math.sin(wind+t*2.8);
-        double h=COTTAGE_BANNER_TOP+t*(45-10*Math.abs(u)/11);
+        double h=COTTAGE_BANNER_TOP+t*(39-9*Math.abs(u)/11);
         double v=COTTAGE_BANNER_ROD+1.5*Math.cos((u+1)*.52)*(1-.32*t)
                 +2.6*Math.sin(Math.PI*t)+t*(1.9+1.7*wave);
         double drift=t*t*1.35*Math.sin(wind+t);
@@ -798,9 +798,9 @@ final class TownHall {
         poly(g,color,a.x,a.y,b.x,b.y,c.x,c.y,d.x,d.y);
     }
 
-    private static void cottageRearBanner(Graphics2D g,Projection rear,int tick) {
-        // The beam and both brackets have separate attachment and free ends.
-        // On the side profile the cloth is outside the wall, not compressed on it.
+    private static void cottageBannerBrackets(Graphics2D g,Projection rear) {
+        // The roots sit under the gable overhang. Rendering the struts
+        // before the roof prevents the hidden part from bleeding over tiles.
         for (int u:new int[]{-9,9}) {
             var a=hangerPoint(rear,u,COTTAGE_REAR_WALL,COTTAGE_BANNER_TOP+4);
             var b=hangerPoint(rear,u,COTTAGE_BANNER_ROD,COTTAGE_BANNER_TOP-2);
@@ -809,6 +809,10 @@ final class TownHall {
             line(g,0x98633e,2,peg.x,peg.y,b.x,b.y);
             line(g,0xcb9961,.8,a.x,a.y,b.x,b.y);
         }
+    }
+
+    private static void cottageBannerCloth(Graphics2D g,Projection rear,int tick) {
+        // The rod and cloth hang beyond the overhang and keep their own depth.
         var a=hangerPoint(rear,-14,COTTAGE_BANNER_ROD,COTTAGE_BANNER_TOP-2);
         var b=hangerPoint(rear,14,COTTAGE_BANNER_ROD,COTTAGE_BANNER_TOP-2);
         line(g,INK,4.4,a.x,a.y,b.x,b.y);
@@ -1016,18 +1020,22 @@ final class TownHall {
         int top = level == 1 ? -24 : -75;
         int pitch = level == 1 ? 44 : 64;
         var rear=p.next().next();
-        if (level==1 && rear.cos<0) cottageRearBanner(g,rear,tick);
+        if (level==1 && rear.cos<0) {
+            cottageBannerBrackets(g,rear);
+            cottageBannerCloth(g,rear,tick);
+        }
         for (int face=0; face<4; face++, p=p.next()) {
             if (p.cos < .001) continue;
             var f = p.face(g,face%2 == 0 ? length : width);
             wall(f,face,face%2 == 0 ? width : length,top,level,tick,damage,phase);
             f.dispose();
         }
+        if (level==1 && rear.cos>=0) cottageBannerBrackets(g,rear);
         int color = level == 1 ? 0x96462d : TILE_BLUE;
         // The stone hall's gable and roof share the exact same pitch.
         if (level==2) gabledRoof(g,p,width,length+3,top,pitch,color,3);
         else gabledRoof(g,p,width+5,length+5,top,pitch,color,5);
-        if (level==1 && rear.cos>=0) cottageRearBanner(g,rear,tick);
+        if (level==1 && rear.cos>=0) cottageBannerCloth(g,rear,tick);
     }
 
     // T1's door sits inside an actual timber recess. Every member uses the
