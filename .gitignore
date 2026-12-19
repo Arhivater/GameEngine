@@ -1,1 +1,7 @@
 /build/
+/out/
+/target/
+/.idea/
+*.iml
+!archive/student-engine/src/main/main.iml
+__pycache__/
