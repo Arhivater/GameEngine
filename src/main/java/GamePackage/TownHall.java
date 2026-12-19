@@ -1596,41 +1596,59 @@ final class TownHall {
         gabledRoof(body,orient,span,room.halfU()+2,eave,pitch,
                 owner.paint(shade(COTTAGE_TILE,-9)),2);
         body.dispose();
-        pantryFlash(g,p,damage);
+        pantryFlash(g,p,damage,owner);
     }
 
     private static final int FLUE_U=HallRooms.PANTRY.u()+1, FLUE_V=HallRooms.PANTRY.v()-6;
-    private static final int FLUE_FOOT=(int)(PANTRY_EAVE-PANTRY_PITCH+
-            PANTRY_PITCH*6./(HallRooms.PANTRY.halfV()+2));
-    private static final int FLUE_CAP=FLUE_FOOT-46;
+    private static final int FLUE_HALF_U=6, FLUE_HALF_V=5;
+    private static final int FLUE_CAP=(int)pantryRoofHeight(FLUE_V)-46;
+    private static final int FLUE_BASE=(int)Math.ceil(pantryRoofHeight(FLUE_V-FLUE_HALF_V));
 
-    private static void pantryFlash(Graphics2D g,Projection p,int damage) {
+    private static double pantryRoofHeight(double v) {
         var room=HallRooms.PANTRY;
-        int eave=PANTRY_EAVE, pitch=PANTRY_PITCH, span=room.halfV()+2;
-        int fv=FLUE_V;
-        var flue=hallPart(g,p,FLUE_U,FLUE_V);
-        double[] flashing=new double[8];
-        int[] du={-8,8,8,-8}, dv={-7,-7,7,7};
-        for(int i=0;i<4;i++) {
-            flashing[2*i]=p.exactX(du[i],dv[i]);
-            double height=eave-pitch+pitch*Math.abs(fv+dv[i]-room.v())/(double)span;
-            flashing[2*i+1]=p.exactDepth(du[i],dv[i])*HALL_PITCH+height-.5;
-        }
-        // Split at the ridge (the apron crosses it by one unit).
-        if (damage<3) {
-            double ridgeV=room.v()-fv;
-            double ax=p.exactX(-8,ridgeV), bx=p.exactX(8,ridgeV);
-            double ay=p.exactDepth(-8,ridgeV)*HALL_PITCH+eave-pitch-.5;
-            double by=p.exactDepth(8,ridgeV)*HALL_PITCH+eave-pitch-.5;
-            poly(flue,0x67636a,flashing[0],flashing[1],flashing[2],flashing[3],bx,by,ax,ay);
-            poly(flue,0x777079,ax,ay,bx,by,flashing[4],flashing[5],flashing[6],flashing[7]);
-        }
-        flue.dispose();
+        return PANTRY_EAVE-PANTRY_PITCH+PANTRY_PITCH*Math.abs(v-room.v())/(room.halfV()+2.);
+    }
+
+    private static void pantryFlash(Graphics2D g,Projection p,int damage,TeamLivery owner) {
+        if(damage>=3) return;
+        var flash=hallPart(g,p,FLUE_U,FLUE_V);
+        // Just the narrow metal lip on the roof plane. It stays downhill
+        // of the ridge instead of crossing it as a dark outlined rectangle.
+        double u=FLUE_HALF_U+.8,v=FLUE_HALF_V+.7;
+        double low=pantryRoofHeight(FLUE_V-v)-.12, high=pantryRoofHeight(FLUE_V+v)-.12;
+        poly(flash,owner.paint(0x49627c),
+                p.exactX(-u,-v),p.exactDepth(-u,-v)*HALL_PITCH+low,
+                p.exactX(u,-v),p.exactDepth(u,-v)*HALL_PITCH+low,
+                p.exactX(u,v),p.exactDepth(u,v)*HALL_PITCH+high,
+                p.exactX(-u,v),p.exactDepth(-u,v)*HALL_PITCH+high);
+        flash.dispose();
     }
 
     private static void pantryStack(Graphics2D g,Projection p,int tick) {
         var flue=hallPart(g,p,FLUE_U,FLUE_V);
-        solidBox(flue,p,6,5,FLUE_CAP,FLUE_FOOT+3,0x895b48);
+        var facing=p;
+        for(int i=0;i<4;i++,facing=facing.next()) {
+            if(facing.cos<.001) continue;
+            boolean across=i%2==0;
+            int width=across?FLUE_HALF_U:FLUE_HALF_V;
+            int offset=across?FLUE_HALF_V:FLUE_HALF_U;
+            var wall=facing.face(flue,offset);
+            // Cut the brick end on the same roof plane as the tile courses.
+            // Front/rear have a level foot; on the long sides it follows the pitch.
+            var facade=HallRooms.Facade.at(i);
+            double leftV=FLUE_V+facade.dv*offset+facade.du*width;
+            double rightV=FLUE_V+facade.dv*offset-facade.du*width;
+            var joint=new java.awt.geom.Path2D.Double();
+            joint.moveTo(-width,FLUE_CAP);
+            joint.lineTo(width,FLUE_CAP);
+            joint.lineTo(width,pantryRoofHeight(rightV)+.20);
+            joint.lineTo(-width,pantryRoofHeight(leftV)+.20);
+            joint.closePath();
+            wall.clip(joint);
+            blocks(wall,-width,FLUE_CAP,2*width,FLUE_BASE-FLUE_CAP+1,7,
+                    shade(0x895b48,across?4:-14));
+            wall.dispose();
+        }
         cottageFlueHead(flue,p,FLUE_CAP,tick);
         flue.dispose();
     }
@@ -2963,7 +2981,7 @@ final class TownHall {
                         step.dispose();
                     }));
             layers.add(yardLayer(p,FLUE_U,FLUE_V,6,5,YardDepth.union(
-                    YardDepth.box(p,FLUE_U,FLUE_V,6,5,FLUE_CAP,FLUE_FOOT+3),
+                    YardDepth.box(p,FLUE_U,FLUE_V,FLUE_HALF_U,FLUE_HALF_V,FLUE_CAP,FLUE_BASE),
                     YardDepth.box(p,FLUE_U,FLUE_V,11,10,FLUE_CAP-COTTAGE_FLUE_LIP,FLUE_CAP+2)),
                     part -> pantryStack(part,p,tick)));
             layers.add(yardLayer(p,FLUE_U,FLUE_V,1,1,null,part -> pantrySmoke(part,p,tick)));

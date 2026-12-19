@@ -247,17 +247,124 @@ final class T1YardRuin {
         g.setPaint(previousPaint);
     }
 
+    private static void floor(Graphics2D g,TownHall.Projection p,HallRooms.Room r,int color,int wood) {
+        double a=r.minU()+2,b=r.maxU()-2,c=r.minV()+2,d=r.maxV()-2;
+        paint(g,p,color,at(a,c,.28),at(b,c,.28),at(b,d,.28),at(a,d,.28));
+        for(int i=r.minU()+5;i<r.maxU()-3;i+=6) {
+            double from=c+Math.floorMod(i*11,5),to=d-Math.floorMod(i*13,5);
+            stroke(g,p,wood,1.05,at(i,from,.42),at(i,to,.42));
+            for(int v=(int)c+10+Math.floorMod(i,9);v<d-4;v+=13)
+                stroke(g,p,wood,.75,at(i,v,.47),at(i+4,v,.47));
+        }
+    }
+
+    private static void burnedFloor(Graphics2D g,TownHall.Projection p,int u,int v,int r,int hash) {
+        var outline=new Point[11];
+        for(int j=0;j<outline.length;j++) {
+            double angle=j*2*Math.PI/outline.length;
+            double radius=r*(.72+Math.floorMod(hash+j*13,17)*.016);
+            outline[j]=at(u+Math.cos(angle)*radius,v+Math.sin(angle)*radius,.65);
+        }
+        paint(g,p,0xa3322723,outline);
+        for(int n=0;n<11;n++) {
+            double uu=u+Math.floorMod(hash+n*17,2*r)-r;
+            double vv=v+Math.floorMod(hash+n*19,2*r)-r;
+            if(Math.hypot(uu-u,(vv-v)*1.12)>r*.8) continue;
+            stroke(g,p,0x8975695d,1.05,at(uu,vv,.71),at(uu+3+n%3,vv-1,.71));
+        }
+    }
+
+    // Fractured original cladding: stone footing below, upright remnant
+    // above, with the exposed side thickness visible during the orbit.
+    private static void brokenCladding(Graphics2D g,TownHall.Projection p,ArrayList<Part> parts,
+                                       int u,int v,boolean alongU,int tint,int... heights) {
+        for(int i=0;i<heights.length;i++) {
+            if(heights[i]<1) continue;
+            int a=u+(alongU?5*i:0),b=v+(alongU?0:5*i);
+            int h=heights[i],j=i;
+            int c=shade(tint,Math.floorMod(a*13+b*7,15)-8);
+            add(parts,p,a,b,()->{
+                double hw=alongU?2.45:1.55,hl=alongU?1.55:2.45;
+                box3(g,p,a,b,hw+.37,hl+.37,5,0x827565);
+                double l=h+Math.floorMod(a+b,3),r=h-2-Math.floorMod(a-b,4);
+                var aa=at(a-hw,b-hl,5);var bb=at(a+hw,b-hl,5);
+                var cc=at(a+hw,b+hl,5);var dd=at(a-hw,b+hl,5);
+                var ta=raised(aa,l);var tb=raised(bb,alongU?r:l);
+                var tc=raised(cc,r);var td=raised(dd,alongU?l:r);
+                if(p.cos()<0) paint(g,p,shade(c,8),aa,bb,tb,ta);
+                else paint(g,p,shade(c,-5),dd,cc,tc,td);
+                if(p.sin()>0) paint(g,p,shade(c,-16),aa,dd,td,ta);
+                else paint(g,p,shade(c,-11),bb,cc,tc,tb);
+                paint(g,p,j%3==0?0xc08e60:0x9d7151,ta,tb,tc,td);
+                if(j%2==0) {
+                    var q=alongU?(p.cos()>0?dd:aa):(p.sin()>0?aa:bb);
+                    stroke(g,p,shade(c,-30),1.25,raised(q,5.15),raised(q,h-2));
+                }
+            });
+        }
+    }
+
+    private static void entrance(Graphics2D g,TownHall.Projection p,ArrayList<Part> parts,TeamLivery owner) {
+        var entry=HallRooms.VESTIBULE;
+        int v=entry.maxV();
+        // Keep the doorway empty. The stone stairs still point to the two
+        // broken jambs, so this end of the ruin remains the unmistakable front.
+        for(int i=0;i<3;i++) {
+            int k=i, row=v+3+i*5;
+            for(int u:new int[]{-14,-5,4,13}) {
+                int stoneU=u;
+                add(parts,p,stoneU,row,()->box3(g,p,stoneU,row,4.35,2.4,
+                        6-k*2+(stoneU==-14?.5:0),shade(0x9b8872,(stoneU+k)%7-3)));
+            }
+        }
+        for(int sign:new int[]{-1,1}) {
+            int u=sign*17;
+            add(parts,p,u,v,()->{
+                box3(g,p,u,v,3.8,3.6,6,0x8b7b69);
+                box3(g,p,u,v,2.7,2.35,sign<0?27:16,0x594033);
+                double h=sign<0?27:16;
+                stroke(g,p,SPLIT,1.5,at(u-2,v,h),at(u+2,v,h-2));
+                stroke(g,p,0x976746,1.2,at(u-sign*1.65,v,6),at(u-sign*1.65,v,h-2));
+            });
+        }
+        brokenCladding(g,p,parts,-19,v-6,false,0x664737,21,24,16);
+        // A fragment of the front's diamond plate lies beside, not across, the threshold.
+        add(parts,p,25,v+7,()->{
+            var a=at(26,v-.5,3.8);var b=at(32,v+6,3.2);
+            var c=at(24,v+12,1.2);var d=at(18,v+5,1.8);
+            paint(g,p,0x4c3830,a,b,c,d);
+            paint(g,p,owner.paint(0x4f6b8d),at(26,v+2,3.75),at(29,v+6,3.2),
+                    at(24,v+9,1.9),at(21,v+5,2.3));
+            stroke(g,p,0xb59159,1.2,a,d);
+        });
+    }
+
+    private static void fallScatter(Graphics2D g,TownHall.Projection p,ArrayList<Part> parts,
+                                    HallRooms.Room r,int seed) {
+        for(int i=0;i<18;i++) {
+            int u=r.minU()+5+Math.floorMod(seed+i*11,r.maxU()-r.minU()-10);
+            int v=r.minV()+5+Math.floorMod(seed*17+i*7,r.maxV()-r.minV()-10);
+            double size=1.1+Math.floorMod(seed+i*9,8)*.21;
+            double height=.9+Math.floorMod(seed+i*7,9)*.26;
+            int c=shade(i%4==0?0x8a6c4f:0x807064,Math.floorMod(u*i+v,21)-10);
+            add(parts,p,u,v,()->box3(g,p,u,v,size,size*.74,height,c));
+        }
+    }
+
     static void foundation(Graphics2D g,TownHall.Projection p) {
         var points = new Point[PLAN.length];
         for (int i=0;i<points.length;i++) {
             points[i]=at(PLAN[i][0],PLAN[i][1],.22);
         }
         paint(g,p,0xb4564940,points);
-        var h=HallRooms.HALL;
-        for (int u=h.minU()+5;u<h.maxU()-3;u+=6) {
-            double start=h.minV()+3+Math.floorMod(u,8);
-            stroke(g,p,0x87736555,1.1,at(u,start,.36),at(u,h.maxV()-3,.36));
-        }
+        floor(g,p,HallRooms.HALL,0xbd6b5140,0x91694c36);
+        floor(g,p,HallRooms.COUNCIL,0xbb775940,0x8c584230);
+        floor(g,p,HallRooms.VESTIBULE,0xa481705e,0x775b4c42);
+        floor(g,p,HallRooms.PANTRY,0xa67d684f,0x8a615546);
+        floor(g,p,HallRooms.GRAIN,0x9b695642,0x734e4232);
+        burnedFloor(g,p,-20,-35,14,9);
+        burnedFloor(g,p,60,-13,15,37);
+        burnedFloor(g,p,12,-9,12,17);
     }
 
     static void settled(Graphics2D g,TownHall.Projection p,int frame,TeamLivery owner) {
@@ -279,19 +386,31 @@ final class T1YardRuin {
             }
             roomSill(g,p,HallRooms.VESTIBULE,11,parts);
             roomSill(g,p,HallRooms.PANTRY,16,parts);
+            roomSill(g,p,HallRooms.TOOL_BAY,18,parts);
+            // Give the store only surviving corners, to show a separate outbuilding.
+            var store=HallRooms.GRAIN;
+            sill(g,p,at(store.minU(),store.minV(),0),at(store.maxU(),store.minV(),0),20,parts);
+            sill(g,p,at(store.minU(),store.minV(),0),at(store.minU(),store.maxV(),0),21,parts);
+            entrance(g,p,parts,owner);
             // Standing fragments are on the original sills and rise as staggered
             // masonry courses, leaving genuine breaks to read the ruined L plan.
-            wall(g,p,parts,-33,-52,false,6,6,5,4,2);
+            wall(g,p,parts,-33,-52,false,5,5,4,3,2);
             wall(g,p,parts,-29,-55,true,6,5,4,3);
-            wall(g,p,parts,44,-65,true,2,3,5,5);
+            wall(g,p,parts,44,-65,true,2,2,3,3);
+            brokenCladding(g,p,parts,51,-65,true,0x775640,10,19,23,15,9);
+            brokenCladding(g,p,parts,60,35,true,0xb7875b,14,22,25,17,11);
+            brokenCladding(g,p,parts,-49,43,true,0x6a4834,8,15,17,12,7);
             wall(g,p,parts,71,-62,false,5,5,4,2);
             wall(g,p,parts,31,0,false,2,4,5,4);
             wall(g,p,parts,-11,28,true,1,2,3,2,1);
         }
         if (frame>=10) {
             int tile=owner.paint(0x3e608b);
+            fallScatter(g,p,parts,HallRooms.HALL,13);
+            fallScatter(g,p,parts,HallRooms.COUNCIL,41);
+            fallScatter(g,p,parts,HallRooms.PANTRY,57);
             add(parts,p,-43,-56,() -> tiles(g,p,at(-43,-56,.3),-.35,15,12,shade(tile,-10)));
-            add(parts,p,4,-21,() -> tiles(g,p,at(4,-21,.3),.28,24,17,tile));
+            add(parts,p,4,-21,() -> tiles(g,p,at(4,-21,.3),.28,18,13,tile));
             add(parts,p,61,-46,() -> tiles(g,p,at(61,-46,.3),-.37,13,9,shade(tile,7)));
             add(parts,p,44,21,() -> tiles(g,p,at(44,21,.3),.42,16,8,shade(tile,-12)));
             for (int i=0;i<8;i++) {

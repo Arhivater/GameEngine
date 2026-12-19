@@ -243,10 +243,38 @@ final class HallLifecycleProbe {
         System.out.println("OK — "+i+" native simulation ticks at "+Mission.SECOND+" fps");
     }
 
+    private static void ruinsFilm(Path out) throws Exception {
+        var m=sample();
+        for(int stage=1;stage<=3;stage++) {
+            stage(m,stage);
+            for(int t=0;t<Mission.SECOND;t++) advance(m);
+        }
+        int i=0;
+        for(int t=0;t<16;t++) {
+            write(out.resolve("%03d.png".formatted(i++)),render(m,4.75,m.tick,"Перед обвалом",
+                    "Тот же вход, зал и пристройки",false,false,false));
+            advance(m);
+        }
+        destroy(m);
+        for(int t=0;t<34;t++) {
+            write(out.resolve("%03d.png".formatted(i++)),render(m,4.75+t*.035,m.tick,"Обрушение",
+                    "Следы помещений сохраняются",false,false,false));
+            advance(m);
+        }
+        for(int t=0;t<160;t++) {
+            double view=5.94+16*t/159.;
+            write(out.resolve("%03d.png".formatted(i++)),render(m,view,m.tick,"Руины заставы Т1",
+                    "Ступени, стены и основания",false,true,false));
+            advance(m);
+        }
+        System.out.println("OK — "+i+" native simulation ticks at "+Mission.SECOND+" fps");
+    }
+
     public static void main(String[] args) throws Exception {
         check(HallYard.ENABLED,"Set -Dtesil.experimentalHallYard=true");
         Path out=Path.of(args[0]);
-        if(args.length>1 && (args[1].equals("film") || args[1].equals("damage")))
+        if(args.length>1 && args[1].equals("ruins")) ruinsFilm(out);
+        else if(args.length>1 && (args[1].equals("film") || args[1].equals("damage")))
             film(out,args[1].equals("damage"));
         else qa(out);
     }
