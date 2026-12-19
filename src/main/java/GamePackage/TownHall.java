@@ -844,7 +844,8 @@ final class TownHall {
     // T1's door sits inside an actual timber recess. Every member uses the
     // hall's local u/v axes, including the step and the two roof slopes.
     private static void tierOneEntrance(Graphics2D g, Projection p, int phase, int tick, int damage) {
-        if (p.cos < -.18) return;
+        // The door leaves are on the front plane; the canopy, jambs and step
+        // are solid parts of the building and must survive the side-on view.
         if (p.cos > .001) {
             var back = p.face(g, 47);
             box(back, 0x251d20, -17, 12, 34, 30);
@@ -1727,7 +1728,7 @@ final class TownHall {
             layers.add(new Layer(side.x(0,68),d,3,false,boxFront(side,0,68,73,6),
                     part -> perimeterFace(part,side,face,level,phase,tick,built,fort,damage)));
         }
-        if (level==1 && p.cos>=-.18) {
+        if (level==1) {
             int v=55;
             layers.add(new Layer(p.x(0,v),p.depth(0,v),3,false,boxFront(p,0,v,24,13),
                     part -> tierOneEntrance(part,p,phase,tick,damage)));

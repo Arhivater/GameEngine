@@ -23,6 +23,17 @@ final class TownHallEntranceTest {
         return image.getRGB(0,0,image.getWidth(),image.getHeight(),null,0,image.getWidth());
     }
 
+    private static int sideCanopy(BufferedImage image,boolean right) {
+        int count=0;
+        int from=right?240:120, to=right?290:170;
+        for(int y=215;y<271;y++) for(int x=from;x<to;x++) {
+            int pixel=image.getRGB(x,y);
+            int r=pixel>>16&255, g=pixel>>8&255, b=pixel&255;
+            if ((pixel>>>24)>200 && b>g+18 && g>r+12) count++;
+        }
+        return count;
+    }
+
     private static void preview(Mission mission,Path folder) throws Exception {
         Files.createDirectories(folder);
         for (int tick=0;tick<124;tick++) {
@@ -63,7 +74,13 @@ final class TownHallEntranceTest {
             assert !HumanAnimationTest.border(closed) && !HumanAnimationTest.border(open);
         }
         assert verbatimRear==33;
+        for (double offset:new double[]{.5,.625,.75,.875}) {
+            assert sideCanopy(model(mission,8+offset,-1),false)>6 : "left canopy popped at "+offset;
+            assert sideCanopy(model(mission,16-offset,-1),true)>6 : "right canopy popped at "+offset;
+        }
+        assert sideCanopy(model(mission,12,-1),true)==0 && sideCanopy(model(mission,12,-1),false)==0;
+
         if(args.length>0) preview(mission,Path.of(args[0]));
-        System.out.println("T1: inspected 64 quarter-directions; door opens from the front only and keeps its complete silhouette.");
+        System.out.println("T1: inspected 64 quarter-directions; door opens from the front only; canopy stays visible on both side angles.");
     }
 }
