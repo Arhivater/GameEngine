@@ -770,6 +770,39 @@ final class TownHall {
         line(g,BRASS,2,-x,eave-pitch-depth,x,eave-pitch+depth);
     }
 
+    static void cottageWindows(Graphics2D g, int face, int half, int top, int tick, int damage) {
+        // Leave the central entrance and its overhang clear on the front.
+        // On the side walls the corner posts, not the roof edge, bound the bays.
+        int[] centers=switch (face) {
+            case 0 -> new int[]{-38,38};
+            case 2 -> new int[]{-23,23};
+            default -> new int[]{-25,0,25};
+        };
+        int surround=face==0 ? 8:10, pane=face==0 ? 4:6;
+        int y=top+13;
+        for (int i=0;i<centers.length;i++) {
+            int x=centers[i];
+            var inset=(Graphics2D)g.create();
+            inset.clipRect(-half+7,top,2*half-14,41-top);
+            inset.clipRect(x-surround,y-2,2*surround,29);
+            box(inset,0x44332f,x-surround,y-2,2*surround,28);
+            box(inset,INK,x-pane-2,y,2*pane+4,24);
+            if (damage>i) {
+                poly(inset,0x7796a2,x-pane,y+3,x+pane,y+3,x+pane-1,y+7,x,y+5,x-pane+1,y+10);
+                poly(inset,0xffc674,x-pane,y+20,x-pane,y+14,x-1,y+19,x+1,y+17,x+pane,y+20);
+            } else {
+                box(inset,0xffb748,x-pane,y+3,2*pane,17);
+                box(inset,0xffdb82,x-pane,y+3,2*pane,5);
+                light(inset,0x51ffad36,x,y+13,surround-1+(int)Math.round(Math.sin(wind(tick)+i)));
+                line(inset,BEAM,2,x,y,x,y+21);
+                line(inset,BEAM,2,x-pane,y+10,x+pane,y+10);
+            }
+            box(inset,EDGE,x-surround,y+23,2*surround,2.5);
+            inset.dispose();
+            if (i==1) BuildingDamage.hearth(g,x,y+19,idleFrame(tick)+face*3,damage,.66);
+        }
+    }
+
     private static void wall(Graphics2D g, int face, int half, int top, int level, int tick, int damage, int phase) {
         int base = 41;
         boolean timber = level == 1;
@@ -791,7 +824,8 @@ final class TownHall {
             box(g,BEAM,u,top,5,6);
             box(g,BRASS,u,top,5,2);
         }
-        int windows = face == 0 ? 2 : face == 2 ? 3 : 4;
+        if (timber) cottageWindows(g,face,half,top,tick,damage);
+        int windows = timber ? 0 : face == 0 ? 2 : face == 2 ? 3 : 4;
         for (int i=0; i<windows; i++) {
             int x = (2*i+1-windows)*(face == 0 ? 35 : 13);
             int y = top+13;

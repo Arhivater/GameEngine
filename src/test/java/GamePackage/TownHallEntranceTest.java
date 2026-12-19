@@ -168,6 +168,43 @@ final class TownHallEntranceTest {
         }
     }
 
+    private static void cottageWindowBays(Mission mission) {
+        for (int face=0;face<4;face++) {
+            int half=(face&1)==0 ? 55:46;
+            var inset=new BufferedImage(120,70,BufferedImage.TYPE_INT_ARGB);
+            var g=Art.brush(inset);
+            g.translate(60,30);
+            TownHall.cottageWindows(g,face,half,-24,0,0);
+            g.dispose();
+            var openings=new java.util.ArrayList<Integer>();
+            int start=-1;
+            for (int x=0;x<120;x++) {
+                boolean frame=inset.getRGB(x,17)==0xff44332f;
+                if (frame && start<0) start=x;
+                if (!frame && start>=0) {
+                    openings.add((start+x)/2-60);
+                    start=-1;
+                }
+                if (Math.abs(x-60)>=half-7 || face==0 && Math.abs(x-60)<=27) {
+                    for (int y=0;y<70;y++) assert (inset.getRGB(x,y)>>>24)==0 : "window leaks into door/corner";
+                }
+            }
+            var expected=switch (face) {
+                case 0 -> java.util.List.of(-38,38);
+                case 2 -> java.util.List.of(-23,23);
+                default -> java.util.List.of(-25,0,25);
+            };
+            assert openings.equals(expected) : "invalid window bays on face "+face+": "+openings;
+            var front=model(mission,4+4*face,-1);
+            // Confirm the same bays are lit in the assembled building.
+            int y=(int)Math.floor(240+(face%2==0 ? 46:55)*.46-24+13+5);
+            for (int center:expected) {
+                int rgb=front.getRGB(205+center-3,y);
+                assert (rgb>>16&255)>155 && (rgb>>8&255)>90 : "window hidden on face "+face+" at "+center;
+            }
+        }
+    }
+
     private static void preview(Mission mission,Path folder) throws Exception {
         Files.createDirectories(folder);
         for (int tick=0;tick<124;tick++) {
@@ -214,6 +251,7 @@ final class TownHallEntranceTest {
         }
         assert sideCanopy(model(mission,12,-1),true)==0 && sideCanopy(model(mission,12,-1),false)==0;
 
+        cottageWindowBays(mission);
         fenceCorners(mission);
         fixtureMotion(mission,0,55,-.5,32);
         fixtureMotion(mission,71,71,70.5,59);
