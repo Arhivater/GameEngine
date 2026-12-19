@@ -38,6 +38,9 @@ final class HallRooms {
     static final Room RECEIVING=new Room("Настил разгрузки",48,41,98,91);
     static final Room WATER=new Room("Водосборный угол",49,-98,97,-68);
     static final Room GRAIN=new Room("Крытый запас дров и зерна",-92,-101,-6,-64);
+    static final int GRAIN_SILL=35;
+    static final Room GRAIN_APRON=new Room("Пандус заднего склада",GRAIN.maxU(),GRAIN.v()-13,
+            GRAIN.maxU()+13,GRAIN.v()+13);
     static final Room TIMBER=new Room("Площадка для леса",-98,56,-61,94);
     static final Room TURN=new Room("Разворот телеги",-60,65,58,102);
 

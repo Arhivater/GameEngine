@@ -113,6 +113,9 @@ class HallYardProbe {
         route(map,0xd1a66e,0,92,55,92,55,57,55,29);
         route(map,0xacb9a2,0,81,-43,81,-44,35,-76,35,-76,5);
         route(map,0xc0ad8f,-23,-39,-49,-39);
+        var apron=HallRooms.GRAIN_APRON;
+        Art.box(map,0xa89073,apron.minU(),apron.minV(),apron.maxU()-apron.minU(),apron.maxV()-apron.minV());
+        route(map,0xd1a66e,36,HallRooms.GRAIN.v(),7,HallRooms.GRAIN.v(),HallRooms.GRAIN.maxU(),HallRooms.GRAIN.v());
         var step=HallRooms.TOOL_STEPS;
         Art.box(map,0xa89073,step.minU(),step.minV(),step.maxU()-step.minU(),step.maxV()-step.minV());
         for(int v=step.minV()+4;v<step.maxV();v+=4)
@@ -175,6 +178,11 @@ class HallYardProbe {
             assert HallRooms.COUNCIL.maxV()<HallRooms.HALL.maxV();
             assert HallRooms.COUNCIL.maxU()>HallRooms.HALL.maxU();
             assert HallRooms.COUNCIL.minV()<HallRooms.HALL.minV();
+            var ramp=HallRooms.GRAIN_APRON;
+            assert ramp.minU()==HallRooms.GRAIN.maxU() && ramp.v()==HallRooms.GRAIN.v();
+            assert ramp.minV()>HallRooms.GRAIN.minV() && ramp.maxV()<HallRooms.GRAIN.maxV();
+            assert ramp.maxU()<HallRooms.WATER.minU();
+            assert ramp.maxV()<HallRooms.COUNCIL.minV();
             assert HallRooms.GRAIN.minV()>-HallRooms.PALISADE;
             assert HallRooms.RECEIVING.maxU()<HallRooms.PALISADE;
             assert HallRooms.TURN.maxV()<HallRooms.PALISADE && HallRooms.TURN.minV()>HallRooms.VESTIBULE.maxV();

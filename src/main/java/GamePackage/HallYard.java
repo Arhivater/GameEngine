@@ -74,6 +74,10 @@ final class HallYard {
         poly(g,0x7d6b57,18,79,41,79,41,44,68,44,68,50,53,50,53,89,18,89);
         for (int v=51;v<84;v+=7) box(g,shade(0x9a8670,v%5),43,v,8,5);
         for (int u=25;u<44;u+=9) box(g,0x97836a,u,81,7,6);
+        var ramp=HallRooms.GRAIN_APRON;
+        // Flare the service paving at the loading apron; the barrels stay to the east.
+        for(int i=0;i<2;i++) for(int v=ramp.minV();v<ramp.maxV()-2;v+=6)
+            box(g,shade(0x9b886c,Math.floorMod(v+i,5)),ramp.maxU()+i*7,v,6,5);
         var prep=HallRooms.PREP;
         box(g,0x584b42,prep.minU(),prep.minV(),28,28);
         for (int v=prep.minV()+2;v<prep.maxV()-2;v+=5) box(g,0x968167,prep.minU()+2,v,24,4);
@@ -133,6 +137,22 @@ final class HallYard {
         int u=r.minU()-2;
         face(faces,0x76513b,u,rear,saddleZ(u,rear),u,seam,saddleZ(u,seam),
                 u,seam,saddleZ(u,seam)+4,u,rear,saddleZ(u,rear)+4);
+        return new WorkshopMesh(p,faces);
+    }
+
+    static WorkshopMesh grainRamp(TownHall.Projection p) {
+        var r=HallRooms.GRAIN_APRON;
+        var faces=new ArrayList<Face>();
+        double a=r.minU(),b=r.maxU(),c=r.minV(),d=r.maxV();
+        double top=HallRooms.GRAIN_SILL,lip=39,ground=FLOOR+1, landing=a+3;
+        cuboid(faces,a,landing,c,d,top,ground,0x897761,p);
+        face(faces,0xa18b72,landing,c,top,b,c,lip,b,d,lip,landing,d,top);
+        if(p.cos()>=0)
+            face(faces,0x736350,landing,d,top,b,d,lip,b,d,ground,landing,d,ground);
+        else face(faces,0x736350,landing,c,top,b,c,lip,b,c,ground,landing,c,ground);
+        if(p.sin()<0) face(faces,0x6a5a50,b,c,lip,b,d,lip,b,d,ground,b,c,ground);
+        for(int v=r.minV()+6;v<r.maxV()-2;v+=6)
+            face(faces,0x82715f,landing,v,top-.08,b,v,lip-.08,b,v+.55,lip-.08,landing,v+.55,top-.08);
         return new WorkshopMesh(p,faces);
     }
 

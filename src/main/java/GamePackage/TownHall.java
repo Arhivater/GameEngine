@@ -1180,16 +1180,38 @@ final class TownHall {
             var wall=side.face(body,end ? room.halfU():room.halfV());
             steppedWall(wall,half,6,new int[0],damage,false,owner);
             if (end) steppedGable(wall,half,6,18,owner,false);
-            if (HallRooms.Facade.at(i+1)==HallRooms.Facade.EAST) {
-                box(wall,0x44332e,-15,15,30,23);
-                for (int u=-13;u<14;u+=4) box(wall,shade(0x916343,u/2),u,17,3.8,19);
-                line(wall,0x51382b,2.4,-12,30,12,23);
-                line(wall,0xae7c50,1.3,-13,36,13,36);
-            }
+            if (HallRooms.Facade.at(i+1)==HallRooms.Facade.EAST)
+                grainDoubleDoor(wall,damage);
             wall.dispose();
         }
         gabledRoof(body,orient,room.halfV()+3,room.halfU()+2,6,18,owner.paint(0x395778),2);
         body.dispose();
+    }
+
+    private static void grainDoubleDoor(Graphics2D g,int damage) {
+        int sill=HallRooms.GRAIN_SILL;
+        // Lintel and jambs carry the opening. The darker center is the
+        // meeting edge of two independent hinged leaves, not a diagonal decal.
+        box(g,0x593e30,-15,8,30,sill-6);
+        box(g,0xa37a52,-14,9,28,2);
+        box(g,0x302722,-12,12,24,sill-11);
+        box(g,0xa08a70,-13,sill,26,2);
+        if(damage>=3) return;
+        for(int sign:new int[]{-1,1}) {
+            double left=sign<0?-11.6:.8;
+            box(g,sign<0?0x997149:0x906441,left,13,10.8,sill-13);
+            for(double x=left+2.7;x<left+10;x+=2.7)
+                line(g,0x634737,.8,x,13,x,sill);
+            for(int y:new int[]{16,29}) {
+                double outer=sign*11.3,inner=sign*6;
+                line(g,0x423e40,2,outer,y,inner,y);
+                line(g,0x8c8580,.75,outer,y-.6,inner,y-.6);
+                box(g,0x353034,Math.min(outer,outer-.9),y-1.6,1.8,3.2);
+            }
+            box(g,0x4c3b38,sign*2.35-.8,22,1.6,3);
+            box(g,0xc0a276,sign*2.35-.55,22,1.1,1.2);
+        }
+        box(g,0x56494a,-1.7,23.2,3.4,1.4);
     }
 
     private static void steppedEntry(Graphics2D g, Projection p, int damage, TeamLivery owner) {
@@ -2658,6 +2680,10 @@ final class TownHall {
             var grain=HallRooms.GRAIN;
             layers.add(yardHouse(p,grain,true,grain.halfV()+3,grain.halfU()+2,6,18,
                     part -> rearGrainStore(part,p,damage,livery)));
+            var apron=HallRooms.GRAIN_APRON;
+            var ramp=HallYard.grainRamp(p);
+            layers.add(yardLayer(p,apron.u(),apron.v(),apron.halfU()+1,apron.halfV(),
+                    ramp.surface(),ramp::paint));
             int workV=HallRooms.WORK.v(), workHalf=HallRooms.WORK.halfV();
             layers.add(yardLayer(p,-45,workV,9,workHalf,YardDepth.box(p,-45,workV,9,workHalf,-34,41),
                     part -> workshopRoot(part,p,damage,livery)));
