@@ -1203,14 +1203,36 @@ final class TownHall {
                 wall.clipRect(-width-1,-100,room.v()-HallRooms.COUNCIL.maxV()+width+1,146);
             }
             steppedWall(wall,width,REBUILT_EAVE,HallRooms.windows(room,face),damage,false,owner);
+            if (damage>=3 && !end) yardBrokenSide(wall,width,i==1?10:-12);
             if (end) steppedGable(wall,width,REBUILT_EAVE,REBUILT_PITCH,owner,false);
             wall.dispose();
         }
-        yardCoreRoof(body,p,damage,owner.paint(COTTAGE_TILE));
+        yardCoreRoof(body,p,damage,owner.paint(COTTAGE_TILE),tick);
         body.dispose();
     }
 
-    private static void yardCoreRoof(Graphics2D g,Projection p,int damage,int tile) {
+    private static void yardBrokenSide(Graphics2D g,int half,int x) {
+        // A deep, irregular opening between upright supports. Retain the
+        // lower stone course, with exposed studs in front of the dark interior.
+        poly(g,0x44332e,x-16,-11,x-10,-24,x+4,-23,x+7,-13,x+16,-11,
+                x+13,5,x+7,17,x+5,28,x-11,28,x-15,15);
+        poly(g,0x252127,x-13,-8,x-9,-20,x+3,-19,x+6,-10,x+12,-8,
+                x+9,8,x+4,18,x+2,26,x-9,26,x-11,14);
+        line(g,0x855937,3.8,x-8,27,x-4,-20);
+        line(g,0x9c6a43,2.4,x-8,26,x+7,4);
+        line(g,0xc38953,1.3,x-16,-11,x-10,-24);
+        line(g,0xae754c,1.6,x+13,5,x+7,17);
+    }
+
+    private static java.awt.geom.Path2D.Double roofCut(double... points) {
+        var cut=new java.awt.geom.Path2D.Double();
+        cut.moveTo(points[0],points[1]);
+        for(int i=2;i<points.length;i+=2) cut.lineTo(points[i],points[i+1]);
+        cut.closePath();
+        return cut;
+    }
+
+    private static void yardCoreRoof(Graphics2D g,Projection p,int damage,int tile,int tick) {
         int span=REBUILT_HALF+4;
         if(damage==0) {
             gabledRoof(g,p,span,REBUILT_LENGTH,REBUILT_EAVE,REBUILT_PITCH,tile,5);
@@ -1218,31 +1240,70 @@ final class TownHall {
         }
         var east=p.next();
         var west=east.next().next();
-        // Draw wear with its own slope before the nearer slope can hide it.
-        // Applying both decals over the completed roof would show the rear
-        // cracks through the front face in edge-on views.
+        // Sort the two physical slopes so holes and flames on the back do
+        // not show in front of intact rows on the near side.
         var far=east.cos<west.cos?east:west;
         var near=far==east?west:east;
         for(var slope:new Projection[]{far,near}) {
-            roofSlope(g,slope,span,REBUILT_LENGTH,REBUILT_EAVE,REBUILT_PITCH,tile,5);
-            if(slope.cos*REBUILT_PITCH+span*HALL_PITCH<=0) continue;
+            int x=slope==east?18:-18;
+            var projection=roofProjection(slope,span,REBUILT_EAVE,REBUILT_PITCH);
+            var opening=damage>=3
+                    ? roofCut(x-18,9,x-10,6,x+9,6,x+12,10,x+18,11,x+16,27,x+9,32,x-12,31,x-17,25)
+                    : roofCut(x-10,13,x-4,9,x+5,10,x+11,15,x+8,26,x-6,26,x-10,21);
+            // At the last quarter a second cut runs all the way through
+            // the eave. The open silhouette replaces part of the old roof.
+            int bite=slope==east?-18:18;
+            var notch=damage>=3
+                    ? roofCut(bite-14,35,bite-9,26,bite-4,28,bite,21,bite+7,24,bite+15,28,
+                            bite+16,46,bite-15,46)
+                    : roofCut(bite-8,37,bite-6,32,bite-2,30,bite+4,32,bite+8,35,bite+9,45,bite-8,45);
             var roof=(Graphics2D)g.create();
-            roof.transform(roofProjection(slope,span,REBUILT_EAVE,REBUILT_PITCH));
-            roof.clipRect(-REBUILT_LENGTH,2,2*REBUILT_LENGTH,REBUILT_PITCH-2);
-            int x=slope==east?20:-20, y=19;
-            line(roof,shade(tile,-22),1.2,x-6,y-2,x-2,y);
-            line(roof,shade(tile,23),1.2,x-1,y,x+2,y+2);
             if(damage>=2) {
-                poly(roof,shade(tile,-31),x-11,y-1,x-5,y-7,x+5,y-7,x+8,y-1,x+5,y+5,x-8,y+5);
-                line(roof,shade(tile,29),1.55,x-11,y-1,x-5,y-7);
+                var clip=new java.awt.geom.Area(new java.awt.geom.Rectangle2D.Double(-145,-180,290,245));
+                clip.subtract(new java.awt.geom.Area(projection.createTransformedShape(notch)));
+                roof.clip(clip);
             }
-            if(damage>=3) {
-                poly(roof,0x211c23,x-14,y-5,x-5,y-12,x+9,y-12,x+7,y-7,x+13,y-3,x+12,y+7,x+4,y+11,x-13,y+8);
-                line(roof,0x996c49,2.1,x-10,y-2,x+10,y-5);
-                line(roof,0x845d43,2.2,x-11,y+4,x+11,y+1);
-                line(roof,0xb28460,1.3,x+2,y-9,x+5,y+8);
-            }
+            roofSlope(roof,slope,span,REBUILT_LENGTH,REBUILT_EAVE,REBUILT_PITCH,tile,5);
             roof.dispose();
+            boolean top=slope.cos*REBUILT_PITCH+span*HALL_PITCH>0;
+            if(top) {
+                var mark=(Graphics2D)g.create();
+                mark.transform(projection);
+                mark.clipRect(-REBUILT_LENGTH,2,2*REBUILT_LENGTH,REBUILT_PITCH-2);
+                if(damage==1) {
+                    for(int n:new int[]{-12,0,10}) {
+                        poly(mark,shade(tile,-39),x+n-6,14,x+n-2,11,x+n+6,13,x+n+5,19,
+                                x+n-4,20,x+n-6,17);
+                        line(mark,0x9c7854,1.4,x+n-4,18,x+n+4,19);
+                    }
+                } else {
+                    mark.setColor(color(0x2a2326));
+                    mark.fill(opening);
+                    var under=(Graphics2D)mark.create();
+                    under.clip(opening);
+                    // Recessed snapped rafters, with their tips inside the gap.
+                    for(int n:new int[]{-9,1,11}) {
+                        line(under,0x4e3a32,3.6,x+n,6,x+n+2,20);
+                        line(under,0xad7b50,1.25,x+n,7,x+n+2,18);
+                        if(n!=1) line(under,0x7d5539,2.45,x+n+2,25,x+n+4,30);
+                    }
+                    under.dispose();
+                    mark.setColor(color(0x92704e));
+                    mark.setStroke(new BasicStroke(1.05f));
+                    mark.draw(opening);
+                    if(damage>=3) {
+                        line(mark,0xcd9361,1.9,bite-9,26,bite-4,28);
+                        line(mark,0xa3744c,1.65,bite,21,bite+7,24);
+                    }
+                }
+                mark.dispose();
+            }
+            if(damage>=2 && (top || slope==near)) {
+                var origin=projection.transform(new java.awt.geom.Point2D.Double(x,21),null);
+                // Standard building hearth, only ignited in the last HP quarter.
+                BuildingDamage.hearth(g,(int)Math.round(origin.getX()),(int)Math.round(origin.getY()),
+                        tick/3+(slope==east?1:7),damage,damage>=3?.78:.47);
+            }
         }
         double x=p.sin*REBUILT_LENGTH, depth=p.cos*REBUILT_LENGTH*HALL_PITCH;
         line(g,BRASS,2,-x,REBUILT_EAVE-REBUILT_PITCH-depth,x,REBUILT_EAVE-REBUILT_PITCH+depth);
@@ -1510,6 +1571,18 @@ final class TownHall {
             var wall=side.face(body,end ? room.halfU():room.halfV());
             steppedWall(wall,half,eave,HallRooms.windows(room,face),damage,true,owner);
             if (end) steppedGable(wall,half,eave,pitch,owner,false);
+            if (serviceDoor && damage>=2) {
+                // A section beside the door gives way, but the entry frame
+                // and stone step remain readable until the final collapse.
+                int w=damage==3?15:10;
+                int y=damage==3?-8:1;
+                poly(wall,0x56352c,-15-w*.55,y+4,-13,y,-7,y+6,-10,y+16,
+                        -15,y+24,-15-w*.55,y+20);
+                poly(wall,0x302427,-15-w*.45,y+7,-13,y+3,-9,y+8,-12,y+16,
+                        -15,y+21,-15-w*.45,y+16);
+                line(wall,0xb47f53,1.8,-15-w*.55,y+4,-13,y);
+                if(damage==3) line(wall,0x845d43,2.4,-20,y+19,-14,y+3);
+            }
             if (serviceDoor) {
                 box(wall,0x322622,-8.5,9,17,28);
                 for (int u=-7;u<7;u+=3) box(wall,shade(0x92613c,u),u,11,2.5,24);
@@ -1682,12 +1755,13 @@ final class TownHall {
     }
 
     private static void yardCanopy(Graphics2D g,Projection p,TeamLivery owner,int damage) {
-        if(damage>=3) return;
         var room=HallRooms.WORK;
-        var roof=hallPart(g,p,HallYard.ROOF_INNER,room.v());
-        // Exactly the same courses, joints, edge trim and palette as the main roof.
-        roofSlope(roof,p.next().next().next(),HallYard.ROOF_INNER-room.minU(),room.halfV(),-10,29,
-                owner.paint(COTTAGE_TILE),1);
+        // The front bays lose their roof first; keep the last attached
+        // courses over the rear workbench instead of shrinking the artwork.
+        int lost=damage==3?8:damage==2?4:0;
+        var roof=hallPart(g,p,HallYard.ROOF_INNER,room.v()-lost);
+        roofSlope(roof,p.next().next().next(),HallYard.ROOF_INNER-room.minU(),room.halfV()-lost,-10,29,
+                owner.paint(shade(COTTAGE_TILE,damage>=2?-8:0)),1);
         roof.dispose();
     }
 
@@ -2857,7 +2931,16 @@ final class TownHall {
             var tools=HallRooms.TOOL_BAY;
             double m=toolRoofHeight(1)-toolRoofHeight(0), b=toolRoofHeight(0);
             layers.add(yardLayer(p,tools.u(),tools.v(),tools.halfU(),tools.halfV(),
-                    YardDepth.slopedWall(p,tools,m,b),part -> toolBay(part,p,damage,livery)));
+                    YardDepth.slopedWall(p,tools,m,b),part -> {
+                        toolBay(part,p,damage,livery);
+                        if(damage>=3) {
+                            // Its roof has already failed. This secondary fire
+                            // reads when the main slopes are hidden by the tower.
+                            var source=hallPart(part,p,tools.u(),tools.v()+3);
+                            BuildingDamage.hearth(source,0,-12,tick/3+9,damage,.68);
+                            source.dispose();
+                        }
+                    }));
             var steps=HallRooms.TOOL_STEPS;
             var stairMesh=HallYard.toolSteps(p);
             layers.add(yardLayer(p,steps.u(),steps.v(),steps.halfU(),steps.halfV(),

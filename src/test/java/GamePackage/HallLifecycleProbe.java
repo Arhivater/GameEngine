@@ -13,7 +13,7 @@ import javax.imageio.ImageIO;
 final class HallLifecycleProbe {
     private static final double INTRO_VIEW=2.5;
     private static final int CLOCK=20;
-    private static final String[] STAGES={"Целая застава","Повреждение I","Повреждение II","Повреждение III"};
+    private static final String[] STAGES={"100% · целая застава","75% · сколы и трещины","50% · проломы в крыше","25% · пожар"};
 
     private static Mission sample() {
         var m=HumanTierTest.start(80);
@@ -33,7 +33,13 @@ final class HallLifecycleProbe {
     }
 
     private static void stage(Mission m,int n) {
-        int target=m.keep.maxHealth()*(100-25*n-10)/100;
+        int target=m.keep.maxHealth()*(4-n)/4;
+        // Show the exact threshold used by Regalia/BuildingDamage, not an
+        // arbitrary point in each band. One HP above is the previous band.
+        int old=m.keep.HitPoints;
+        m.keep.HitPoints=target+1;
+        check(Regalia.health(m.keep)==n-1,"Incorrect boundary before damage band "+n);
+        m.keep.HitPoints=old;
         check(m.keep.inflictDamage(m.keep.HitPoints-target),"Health stage killed the hall");
         check(Regalia.health(m.keep)==n && TownHall.collapseFrame(m.keep)==0,"Health stage "+n+" failed");
     }
@@ -68,6 +74,14 @@ final class HallLifecycleProbe {
             g.fillRoundRect(27,24,290,69,12,12);
             Art.title(g,title,172,54,23,Art.PAPER);
             Art.text(g,subtitle,172,77,13,Art.MUTE,true,false);
+            if(title.contains("%") || !m.keep.alive()) {
+                int remaining=m.keep.alive()?4-Regalia.health(m.keep):0;
+                for(int cell=0;cell<4;cell++) {
+                    int x=28+cell*73;
+                    Art.box(g,0x151d22,x,99,69,9);
+                    if(cell<remaining) Art.box(g,remaining<=1?0xd46437:0xbba16d,x+1,100,67,7);
+                }
+            }
         }
         g.dispose();
         return image;
@@ -85,6 +99,15 @@ final class HallLifecycleProbe {
     private static void write(Path path,BufferedImage image) throws Exception {
         Files.createDirectories(path.getParent());
         ImageIO.write(image,"png",path.toFile());
+    }
+
+    private static int hearthPixels(BufferedImage image) {
+        int count=0;
+        for(int y=0;y<image.getHeight();y++) for(int x=0;x<image.getWidth();x++) {
+            int color=image.getRGB(x,y)&0xffffff;
+            if(color==0xff9823 || color==0xffec8b || color==0xe64619) count++;
+        }
+        return count;
     }
 
     private static void smokeAlpha() {
@@ -127,13 +150,18 @@ final class HallLifecycleProbe {
             if(n!=0) stage(m,n);
             for(int t=0;t<Mission.SECOND;t++) advance(m);
             byte[] before=SaveGame.encode(m);
+            int fireViews=0;
             for(int angle=0;angle<16;angle++) {
                 double view=INTRO_VIEW+angle;
                 var img=render(m,view,CLOCK,null,null,false,false,true);
                 hashes[n][angle]=fingerprint(img);
+                int fire=hearthPixels(img);
+                if(n<3) check(fire==0,"A higher HP band already shows fire at "+angle);
+                else if(fire>=8) fireViews++;
                 if(n>0) check(hashes[n][angle]!=hashes[n-1][angle],"No damage change at stage "+n+", angle "+angle);
                 write(out.resolve("damage-"+n).resolve("%02d.png".formatted(angle)),img);
             }
+            if(n==3) check(fireViews>=14,"Fire is unreadable from too many angles: "+fireViews+"/16");
             check(Arrays.equals(before,SaveGame.encode(m)),"Drawing mutated a live save");
         }
         // Freeze idle and the camera while the actual world clock advances.
@@ -176,10 +204,10 @@ final class HallLifecycleProbe {
         System.out.println("OK — mobilization/settle, three damage stages, eight collapse samples per angle and stable ruins after reload, all 16 angles");
     }
 
-    private static void film(Path out) throws Exception {
+    private static void film(Path out, boolean damageOnly) throws Exception {
         var m=sample();
         int i=0;
-        for(int t=-8;t<4*Mission.SECOND+8;t++) {
+        if (!damageOnly) for(int t=-8;t<4*Mission.SECOND+8;t++) {
             if(t==0) check(m.mobilization.call(m.keep),"Real mobilization blocked");
             double view=INTRO_VIEW+t*.030;
             String name=t<0?"Застава Т1":t<4*Mission.SECOND?"Мобилизация":"Колокол стихает";
@@ -187,18 +215,23 @@ final class HallLifecycleProbe {
                     "Звонница · ход игры",true,false,false));
             if(t>=0) advance(m);
         }
+        for(int t=0;t<20;t++) {
+            write(out.resolve("%03d.png".formatted(i++)),render(m,4.75,m.tick,STAGES[0],
+                    "Застава до первого попадания",false,false,false));
+            advance(m);
+        }
         for(int n=1;n<=3;n++) {
             stage(m,n);
-            for(int t=0;t<(n==3?43:23);t++) {
-                double view=2.5+(n-1)*1.12+Math.min(t,23)*.04;
+            for(int t=0;t<(n==3?44:32);t++) {
+                double view=4.75; // Identical framing makes all three silhouettes directly comparable.
                 write(out.resolve("%03d.png".formatted(i++)),render(m,view,m.tick,STAGES[n],
-                        n==3 && t>=23?"Опоры звонницы и дым над кровлей":"Следы удара остаются на постройке",n==3 && t>=23,false,false));
+                        n==3 && t>=23?"Огонь в проломах крыши":"Та же постройка · следующее деление",false,false,false));
                 advance(m);
             }
         }
         destroy(m);
         for(int t=0;t<34;t++) {
-            write(out.resolve("%03d.png".formatted(i++)),render(m,4.7+t*.048,m.tick,"Обрушение",
+            write(out.resolve("%03d.png".formatted(i++)),render(m,4.75+t*.048,m.tick,"0% · обрушение",
                     "Продолжение той же последовательности",false,false,false));
             advance(m);
         }
@@ -213,7 +246,8 @@ final class HallLifecycleProbe {
     public static void main(String[] args) throws Exception {
         check(HallYard.ENABLED,"Set -Dtesil.experimentalHallYard=true");
         Path out=Path.of(args[0]);
-        if(args.length>1 && args[1].equals("film")) film(out);
+        if(args.length>1 && (args[1].equals("film") || args[1].equals("damage")))
+            film(out,args[1].equals("damage"));
         else qa(out);
     }
 }
