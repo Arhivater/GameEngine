@@ -151,6 +151,23 @@ final class TownHallEntranceTest {
         }
     }
 
+    private static void fenceCorners(Mission mission) {
+        for (int angle=0;angle<64;angle++) {
+            double heading=angle/4.;
+            double radians=Math.PI/2-heading*Math.PI/8;
+            double facing=Math.IEEEremainder(radians,Math.PI/2);
+            double c=Math.cos(facing), s=Math.sin(facing);
+            var image=model(mission,heading,-1);
+            // Follow the near run to both corners. Sample the solid part of
+            // the pickets, below the points but above the old horizontal rails.
+            for (int sign:new int[]{-1,1}) for (double u:new double[]{64.5,65.5,66.5,68,70}) {
+                int x=(int)Math.floor(205+sign*u*c+75*s);
+                int y=(int)Math.floor(240+(75*c-sign*u*s)*.46+25);
+                assert (image.getRGB(x,y)>>>24)>200 : "hole between corner and fence at "+heading+" / "+sign+" / "+u;
+            }
+        }
+    }
+
     private static void preview(Mission mission,Path folder) throws Exception {
         Files.createDirectories(folder);
         for (int tick=0;tick<124;tick++) {
@@ -197,6 +214,9 @@ final class TownHallEntranceTest {
         }
         assert sideCanopy(model(mission,12,-1),true)==0 && sideCanopy(model(mission,12,-1),false)==0;
 
+        fenceCorners(mission);
+        fixtureMotion(mission,0,55,-.5,32);
+        fixtureMotion(mission,71,71,70.5,59);
         fixtureMotion(mission,-18,-29,-17.5,-117);
         fixtureMotion(mission,30,12,29.5,-91);
         staircaseRoofJoint(mission);
