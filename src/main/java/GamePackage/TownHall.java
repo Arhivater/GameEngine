@@ -1125,16 +1125,13 @@ final class TownHall {
             boolean end=i%2==0;
             int width=end ? REBUILT_HALF : room.halfV();
             var wall=side.face(body,end ? room.halfV() : REBUILT_HALF);
-            if (i==1) {
-                // The council bay is part of the hall: no wall across its opening.
+            var face=HallRooms.Facade.at(i);
+            if (face==HallRooms.Facade.EAST) {
+                // On EAST, face x runs toward decreasing world v. The back
+                // of this wall is the shared opening into the council alcove.
                 wall.clipRect(-width-1,-100,room.v()-HallRooms.COUNCIL.maxV()+width+1,146);
             }
-            int[] lights=switch(i) {
-                case 0 -> new int[0]; // the vestibule occupies the center of this narrow face
-                case 2 -> new int[]{-15,15};
-                default -> new int[]{-22,0,22};
-            };
-            steppedWall(wall,width,REBUILT_EAVE,lights,damage,false,owner);
+            steppedWall(wall,width,REBUILT_EAVE,HallRooms.windows(room,face),damage,false,owner);
             if (end) steppedGable(wall,width,REBUILT_EAVE,REBUILT_PITCH,owner,false);
             wall.dispose();
         }
@@ -1156,14 +1153,13 @@ final class TownHall {
             boolean end=i%2==0;
             int width=end ? room.halfV():room.halfU();
             var materials=side.face(body,end ? room.halfU():room.halfV());
-            if (i==2) {
-                // On the inner face leave the opening of the council alcove.
-                // Only the small end returning past the hall's rear wall is exterior.
+            var face=HallRooms.Facade.at(i+1);
+            if (face==HallRooms.Facade.WEST) {
+                // Only the section north of the main hall is an exterior wall.
                 materials.clipRect(-width,-100,HallRooms.HALL.minV()-room.minV(),146);
             }
-            steppedWall(materials,width,eave,i==2 ? new int[0] : end ? new int[]{-7,7}:new int[]{0},
-                    damage,true,owner);
-            if (end) steppedGable(materials,width,eave,pitch,owner,i==0);
+            steppedWall(materials,width,eave,HallRooms.windows(room,face),damage,true,owner);
+            if (end) steppedGable(materials,width,eave,pitch,owner,face==HallRooms.Facade.EAST);
             materials.dispose();
         }
         gabledRoof(body,orient,room.halfV()+3,room.halfU()+3,eave,pitch,
@@ -1181,9 +1177,9 @@ final class TownHall {
             boolean end=i%2==0;
             int half=end ? room.halfV():room.halfU();
             var wall=side.face(body,end ? room.halfU():room.halfV());
-            steppedWall(wall,half,6,i==0 ? new int[]{0}:new int[0],damage,false,owner);
+            steppedWall(wall,half,6,new int[0],damage,false,owner);
             if (end) steppedGable(wall,half,6,18,owner,false);
-            if (i==3) {
+            if (HallRooms.Facade.at(i+1)==HallRooms.Facade.EAST) {
                 box(wall,0x44332e,-15,15,30,23);
                 for (int u=-13;u<14;u+=4) box(wall,shade(0x916343,u/2),u,17,3.8,19);
                 line(wall,0x51382b,2.4,-12,30,12,23);
@@ -1238,12 +1234,12 @@ final class TownHall {
         var side=orient;
         int eave=-12, pitch=26, span=room.halfV()+2;
         for (int i=0; i<4; i++, side=side.next()) {
-            if (i==2 || side.cos<=.001) continue;
-            boolean end=i==0, serviceDoor=i==3;
+            var face=HallRooms.Facade.at(i+1);
+            if (face==HallRooms.Facade.WEST || side.cos<=.001) continue;
+            boolean end=face==HallRooms.Facade.EAST, serviceDoor=face==HallRooms.Facade.FRONT;
             int half=end ? room.halfV():room.halfU();
             var wall=side.face(body,end ? room.halfU():room.halfV());
-            steppedWall(wall,half,eave,serviceDoor ? new int[0] : end ? new int[]{-13,13}:new int[]{0},
-                    damage,true,owner);
+            steppedWall(wall,half,eave,HallRooms.windows(room,face),damage,true,owner);
             if (end) steppedGable(wall,half,eave,pitch,owner,false);
             if (serviceDoor) {
                 box(wall,0x322622,-8.5,9,17,28);
@@ -1267,6 +1263,22 @@ final class TownHall {
         int fu=room.u()+1, fv=room.v()-6;
         double roomRoof=eave-pitch+pitch*6./span;
         var flue=hallPart(g,p,fu,fv);
+        double[] flashing=new double[8];
+        int[] du={-8,8,8,-8}, dv={-7,-7,7,7};
+        for(int i=0;i<4;i++) {
+            flashing[2*i]=p.exactX(du[i],dv[i]);
+            double height=eave-pitch+pitch*Math.abs(fv+dv[i]-room.v())/(double)span;
+            flashing[2*i+1]=p.exactDepth(du[i],dv[i])*HALL_PITCH+height-.5;
+        }
+        // Split at the ridge (the apron crosses it by one unit).
+        if (damage<3) {
+            double ridgeV=room.v()-fv;
+            double ax=p.exactX(-8,ridgeV), bx=p.exactX(8,ridgeV);
+            double ay=p.exactDepth(-8,ridgeV)*HALL_PITCH+eave-pitch-.5;
+            double by=p.exactDepth(8,ridgeV)*HALL_PITCH+eave-pitch-.5;
+            poly(flue,0x67636a,flashing[0],flashing[1],flashing[2],flashing[3],bx,by,ax,ay);
+            poly(flue,0x777079,ax,ay,bx,by,flashing[4],flashing[5],flashing[6],flashing[7]);
+        }
         int cap=(int)roomRoof-46;
         solidBox(flue,p,6,5,cap,(int)roomRoof+5,0x895b48);
         cottageFlueHead(flue,p,cap,tick);
@@ -1309,8 +1321,12 @@ final class TownHall {
             }
             box(boards,0x4a362c,-3,-70,6,12);
             if (damage<3) box(boards,0xaf8055,-1.7,-68,3.4,8);
-            box(boards,0x4a362c,-3,-40,6,12);
-            if (damage<3) box(boards,0xc99458,-1.7,-38,3.4,8);
+            // The low slit would open straight onto the hall or the lean-to.
+            var facade=HallRooms.Facade.at(face);
+            if (facade==HallRooms.Facade.WEST || facade==HallRooms.Facade.REAR) {
+                box(boards,0x4a362c,-3,-40,6,12);
+                if (damage<3) box(boards,0xc99458,-1.7,-38,3.4,8);
+            }
             boards.dispose();
         }
         bellFrame(tower,p,17,deck-4,age,true);
@@ -1329,13 +1345,13 @@ final class TownHall {
         var body=hallPart(g,p,-45,room.v());
         var orient=p.next().next().next();
         var front=orient.face(body,9);
-        if (orient.cos>0) steppedWall(front,room.halfV(),-15,new int[0],damage,false,owner);
+        if (orient.cos>0) steppedWall(front,room.halfV(),-33,new int[0],damage,false,owner);
         front.dispose();
         for (int sign : new int[]{-1,1}) {
             var side=sign>0 ? p : p.next().next();
             if (side.cos<=0) continue;
             var wall=side.face(body,room.halfV());
-            steppedWall(wall,9,-18,new int[0],damage,false,owner);
+            steppedWall(wall,9,-34,new int[0],damage,false,owner);
             wall.dispose();
         }
         body.dispose();
@@ -2487,6 +2503,10 @@ final class TownHall {
                     p.exactDepth(HallYard.WATER_U, HallYard.WATER_V), 3, false,
                     boxFront(p, HallYard.WATER_U, HallYard.WATER_V, HallYard.WATER_W, HallYard.WATER_L),
                     part -> HallYard.waterStation(part, p, damage)));
+            var prep=HallRooms.PREP;
+            layers.add(new Layer(p.x(prep.u(),prep.v()),p.exactDepth(prep.u(),prep.v()),3,false,
+                    boxFront(p,prep.u(),prep.v(),prep.halfU(),prep.halfV()),
+                    part -> HallYard.timberPrep(part,p,damage)));
             var timber=HallRooms.TIMBER;
             layers.add(new Layer(p.x(timber.u(),timber.v()),p.exactDepth(timber.u(),timber.v()),3,false,
                     boxFront(p,timber.u(),timber.v(),timber.halfU(),timber.halfV()),

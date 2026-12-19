@@ -58,23 +58,43 @@ final class HallYard {
                     line(g,0x71604e,.75,u,v,u,v+5);
             }
         }
-        // Uncovered service lane between the rear store, the council bay and the cistern.
-        poly(g,0x786952,-89,-61,2,-61,19,-75,42,-75,42,-61,17,-49,-88,-49);
+        // A continuous service surface links the rear shop lane and cistern
+        // to the east-facing grain door. No objects in the turning throat.
+        poly(g,0x786952,-97,-62,-8,-62,-8,-94,44,-94,49,-83,44,-74,15,-74,7,-54,-97,-54);
+        for (int u=-96;u<-10;u+=10) {
+            box(g,shade(0x95816a,u%7),u,-61,8,2);
+        }
+        for (int v=-92;v<-69;v+=7) {
+            for (int u=-4+Math.floorMod(v,3);u<44;u+=10)
+                box(g,shade(0x99846c,(v+u)%5),u,v,8,5);
+        }
+        // A fork off the entry lane reaches the pantry step and loading deck.
+        poly(g,0x7d6b57,18,79,41,79,41,44,68,44,68,50,53,50,53,89,18,89);
+        for (int v=51;v<84;v+=7) box(g,shade(0x9a8670,v%5),43,v,8,5);
+        for (int u=25;u<44;u+=9) box(g,0x97836a,u,81,7,6);
+        var prep=HallRooms.PREP;
+        box(g,0x584b42,prep.minU(),prep.minV(),28,28);
+        for (int v=prep.minV()+2;v<prep.maxV()-2;v+=5) box(g,0x968167,prep.minU()+2,v,24,4);
+        // The narrow east wall strip is a drain, not an inaccessible second yard.
+        for(int v=-65;v<87;v+=7) {
+            box(g,0x584d43,96,v,5,6);
+            box(g,0x93806c,99,v,2,6);
+        }
         g.dispose();
     }
 
     static void workshop(Graphics2D g, TownHall.Projection p, TeamLivery owner, int damage) {
         var faces = new ArrayList<Face>();
-        // Solid rear panel replaces the opened fence segment; the public face is the work bay.
-        if (damage < 3) {
-            for (int v = -18; v < 17; v += 8) {
-                cuboid(faces, -74, -70, v, Math.min(v + 8, 17), 5, 39,
-                        shade(TIMBER, v % 3 * 5), p);
-            }
-        }
         for (int v : damage < 3 ? new int[]{-15,12,39} : new int[]{-15}) {
             cuboid(faces, -95, -86, v - 4, v + 4, 33, FLOOR, STONE, p);
-            cuboid(faces, -92, -88, v - 2, v + 2, damage < 3 ? -5 : 24, 34, TIMBER, p);
+            cuboid(faces, -92, -88, v - 2, v + 2, damage < 3 ? -12 : 24, 34, TIMBER, p);
+        }
+        if (damage<3) {
+            // Bearing beam touches each post and the underside of the lean-to.
+            cuboid(faces,-93,-87,-19,43,-13,-8,TIMBER,p);
+            for (int u=-87;u<-55;u+=5)
+                cuboid(faces,u,Math.min(u+5,-55),-19,-16,roofHeight(u)+4,38,
+                        shade(TIMBER,(u%4)*2),p);
         }
         // Raised bench and laid-out lumber, rather than a second residential facade.
         if (damage < 3) {
@@ -128,6 +148,20 @@ final class HallYard {
             }
             cuboid(faces,-94,-66,66,71,20,23,0x684d37,p);
             cuboid(faces,-94,-66,84,89,20,23,0x684d37,p);
+        }
+        draw(g,p,faces);
+    }
+
+    static void timberPrep(Graphics2D g,TownHall.Projection p,int damage) {
+        var faces=new ArrayList<Face>();
+        // Two low trestles carry uncut timber between the shop and rear store.
+        for (int v : new int[]{-51,-32}) {
+            for(int u : new int[]{-94,-77}) cuboid(faces,u,u+3,v,v+4,30,FLOOR,TIMBER,p);
+            cuboid(faces,-96,-71,v,v+4,27,31,TRIM,p);
+        }
+        if (damage<3) for(int i=0;i<3;i++) {
+            double u=-94+7*i;
+            cuboid(faces,u,u+5,-53+i,-28-i,23+i%2,27,shade(TRIM,-5-i*4),p);
         }
         draw(g,p,faces);
     }

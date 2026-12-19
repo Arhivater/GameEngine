@@ -9,6 +9,21 @@ final class HallRooms {
         int halfV() { return (maxV-minV)/2; }
     }
 
+    // Projection.next() walks FRONT -> EAST -> REAR -> WEST, never the reverse.
+    enum Facade {
+        FRONT(0,1), EAST(1,0), REAR(0,-1), WEST(-1,0);
+        final int du, dv;
+        Facade(int du,int dv) { this.du=du; this.dv=dv; }
+        static Facade at(int index) { return values()[index % 4]; }
+    }
+
+    static int[] windows(Room room, Facade wall) {
+        if (room==HALL && wall==Facade.REAR) return new int[]{-16};
+        if (room==COUNCIL && (wall==Facade.REAR || wall==Facade.EAST)) return new int[]{0};
+        if (room==PANTRY && wall==Facade.EAST) return new int[]{0};
+        return new int[0];
+    }
+
     static final int PALISADE=104, GATE_HALF=34;
     static final Room HALL=new Room("Длинная часть общего зала",-35,-56,31,28);
     static final Room COUNCIL=new Room("Открытая ниша совета",25,-66,72,-31);
@@ -21,6 +36,8 @@ final class HallRooms {
     static final Room GRAIN=new Room("Крытый запас дров и зерна",-92,-101,-6,-64);
     static final Room TIMBER=new Room("Площадка для леса",-98,56,-61,94);
     static final Room TURN=new Room("Разворот телеги",-60,65,58,102);
+
+    static final Room PREP=new Room("Площадка подготовки леса",-98,-55,-70,-27);
 
     private HallRooms() {}
 }

@@ -49,6 +49,36 @@ class HallYardProbe {
         return new java.awt.geom.Rectangle2D.Double(r.minU(),r.minV(),r.maxU()-r.minU(),r.maxV()-r.minV());
     }
 
+    private static void auditWindows() {
+        var rooms=new HallRooms.Room[]{HallRooms.HALL,HallRooms.COUNCIL,HallRooms.PANTRY,
+                HallRooms.STAIRS,HallRooms.GRAIN,HallRooms.WORK,HallRooms.VESTIBULE};
+        int total=0;
+        var basis=new TownHall.Projection(1,0);
+        for (var face : HallRooms.Facade.values()) {
+            assert basis.sin()==face.du && basis.cos()==face.dv : face;
+            basis=basis.next();
+        }
+        for (var room:rooms) for (var face:HallRooms.Facade.values()) {
+            int half=face.du!=0 ? room.halfV():room.halfU();
+            int normal=face.du!=0 ? room.halfU():room.halfV();
+            for (int center:HallRooms.windows(room,face)) {
+                total++;
+                // Include sill and shutters when checking the exterior strip.
+                assert Math.abs(center)+10 < half : room.name()+" "+face;
+                for (int x=center-10;x<=center+10;x++)
+                    for (int clearance=0;clearance<=4;clearance++) {
+                        int u=room.u()+face.du*(normal+clearance)+face.dv*x;
+                        int v=room.v()+face.dv*(normal+clearance)-face.du*x;
+                        for(var other:rooms)
+                            assert room==other || u<other.minU() || u>other.maxU()
+                                    || v<other.minV() || v>other.maxV()
+                                    : room.name()+" "+face+" overlaps "+other.name();
+                    }
+            }
+        }
+        assert total==4 : "Four architecturally exposed glazed openings";
+    }
+
     private static BufferedImage plan() {
         var image=new BufferedImage(960,640,BufferedImage.TYPE_INT_RGB);
         var g=Art.brush(image);
@@ -65,8 +95,8 @@ class HallYardProbe {
         Art.frame(map,0x987b60,-rim,-rim,2*rim,2*rim);
         Art.line(map,0x525545,1.6,-HallRooms.GATE_HALF,rim,HallRooms.GATE_HALF,rim);
         var rooms=new HallRooms.Room[]{HallRooms.HALL,HallRooms.VESTIBULE,HallRooms.PANTRY,HallRooms.STAIRS,
-                HallRooms.WORK,HallRooms.RECEIVING,HallRooms.WATER,HallRooms.GRAIN,HallRooms.TIMBER,HallRooms.TURN};
-        int[] fills={0x916353,0x9b775e,0x715b4b,0x635653,0x496b63,0x646e6b,0x4d666d,0x655b49,0x80734f,0x726857};
+                HallRooms.WORK,HallRooms.RECEIVING,HallRooms.WATER,HallRooms.GRAIN,HallRooms.TIMBER,HallRooms.TURN,HallRooms.PREP};
+        int[] fills={0x916353,0x9b775e,0x715b4b,0x635653,0x496b63,0x646e6b,0x4d666d,0x655b49,0x80734f,0x726857,0x85774d};
         var hall=new java.awt.geom.Area(planRect(HallRooms.HALL));
         hall.add(new java.awt.geom.Area(planRect(HallRooms.COUNCIL)));
         map.setColor(Art.color(fills[0]));
@@ -94,9 +124,9 @@ class HallYardProbe {
         map.dispose();
         String[] meaning={"Общий зал с нишей совета","Сени и главная дверь","Кладовая с боковой дверью",
                 "Лестничная башня","Рабочий навес","Разгрузка","Водосборный угол",
-                "Крытый задний склад","Помост для леса","Разворот телеги"};
+                "Крытый задний склад","Помост для леса","Разворот телеги","Подготовка леса"};
         for(int i=0;i<meaning.length;i++) {
-            int y=140+i*39;
+            int y=126+i*39;
             Art.oval(g,fills[i],565,y-6,13,13);
             Art.text(g,Integer.toString(i+1),565,y,14,Art.PAPER,true,false);
             Art.text(g,meaning[i],590,y,16,Art.PAPER,false,false);
@@ -122,6 +152,7 @@ class HallYardProbe {
         int x = m.keep.exitX(), y = m.keep.exitY();
         assert m.keep.width() == 6 && m.keep.height() == 6 && m.GameMap.free(x, y);
         if (HallYard.ENABLED) {
+            auditWindows();
             assert HallRooms.VESTIBULE.minV()==HallRooms.HALL.maxV();
             assert HallRooms.VESTIBULE.u()==0 && HallRooms.VESTIBULE.maxV()==46;
             assert HallRooms.PANTRY.minU()<=HallRooms.HALL.maxU();
