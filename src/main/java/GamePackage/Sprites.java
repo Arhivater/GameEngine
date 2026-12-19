@@ -11,7 +11,7 @@ import static GamePackage.GameEntity.Motion.*;
 class Sprites {
     static final int FOOT_X=68, FOOT_Y=84;
     private record Pose(GamePrototype type, int dir, GameEntity.Motion motion, int frame, int look, int finish,
-                        int grade, int gesture, int stage, boolean burdened, int face, boolean selfHeal, boolean repair) {}
+                        int grade, int gesture, int stage, boolean burdened, int face, boolean selfHeal, boolean repair, boolean diagonal) {}
     private final java.util.LinkedHashMap<Pose,BufferedImage> cache=new java.util.LinkedHashMap<>(256,.75f,true) {
         protected boolean removeEldestEntry(java.util.Map.Entry<Pose,BufferedImage> e) { return size()>720; }
     };
@@ -19,7 +19,7 @@ class Sprites {
 
     BufferedImage sprite(GamePrototype type, int direction, GameEntity.Motion motion, int frame)
     {
-        return cache.computeIfAbsent(new Pose(type,direction,motion,motion==WALK && !type.air ? frame*(Animation.WALK_SAMPLES/Animation.POSES):frame,0,0,0,0,0,false,-1,false,false),Sprites::draw);
+        return cache.computeIfAbsent(new Pose(type,direction,motion,motion==WALK && !type.air ? frame*(Animation.WALK_SAMPLES/Animation.POSES):frame,0,0,0,0,0,false,-1,false,false,Gait.diagonal(direction)),Sprites::draw);
     }
 
     static int look(GameEntity e)
@@ -66,7 +66,8 @@ class Sprites {
             if(e.torch) look+=40;
         }
         boolean burdened=motion==WALK && e.transport!=0;
-        return cache.computeIfAbsent(new Pose(e.origin,direction,motion,frame,look,finish,grade,gesture,stage,burdened,facePreset(e),e.patient==e, motion==WORK && Repair.repairing(e)),Sprites::draw);
+        boolean diagonal = Gait.moving(e) && Gait.diagonal(e.movedir * 2);
+        return cache.computeIfAbsent(new Pose(e.origin,direction,motion,frame,look,finish,grade,gesture,stage,burdened,facePreset(e),e.patient==e, motion==WORK && Repair.repairing(e),diagonal),Sprites::draw);
     }
 
     private static boolean healing(Pose p) {
@@ -105,7 +106,7 @@ class Sprites {
     // change depth order independently of the face and the back equipment.
     private static BufferedImage draw(Pose p)
     {
-        BufferedImage image=new BufferedImage(FOOT_X,54,BufferedImage.TYPE_INT_ARGB);
+        BufferedImage image=new BufferedImage(FOOT_X,p.type == Rider ? 64 : 54,BufferedImage.TYPE_INT_ARGB);
         Graphics2D g=PixelArt.pixels(image);
         g.translate(FOOT_X,FOOT_Y);
         g.scale(1.13,1);
@@ -158,7 +159,20 @@ class Sprites {
             widthScale*=.96;
             heightScale*=.96;
         }
-        if(t.gesture==GamePrototype.Gesture.RIDER) mount(g,p,fx,fy,gait,cycle,walking);
+        double distance = Gait.distance(p.diagonal ? 2 : 0);
+        RideArt mount = null;
+        Graphics2D foreground = null;
+        if (t.gesture == GamePrototype.Gesture.RIDER) {
+            double bounce = walking ? -1.6 * Math.cos(cycle * 2) : 0;
+            g.scale(1 / 1.13, 1);
+            mount = new RideArt(fx, fy, bounce, Game.PITCH);
+            mount.draw(g, gait, cycle, distance, p.grade, walking);
+            foreground = (Graphics2D) g.create();
+            widthScale *= .90;
+            heightScale *= .94;
+            g.scale(1.13, 1);
+            g.translate(0, -16 - bounce);
+        }
         g.scale(widthScale/1.13,heightScale);
         double gesture=p.gesture==0 ? 0:IdleAct.envelope(p.stage);
         boolean resting=p.motion==IDLE;
@@ -167,7 +181,9 @@ class Sprites {
         double lift=walking ? -Math.cos(cycle*2)*(p.burdened ? 1.1:2.2):0;
         double sway=walking ? Math.sin(cycle-.35)*2.1:gesture*Math.sin(p.stage*Math.PI/6)*1.2;
         double lean=walking ? (p.burdened ? 4.5:2)*fx:gesture*fx;
-        double distance=Gait.distance(p.dir);
+        if (t.gesture == GamePrototype.Gesture.RIDER) {
+            lift = 0;
+        }
         int farLeg=fx<0 ? -1:1;
         for(int side:new int[]{farLeg,-farLeg})
         {
@@ -307,6 +323,10 @@ class Sprites {
         if(human) h.rotate(Math.sin(cycle-.3)*.035+(p.look/20%2==0 ? -.16:0));
         head(h,t,fx,fy,human && p.motion==IDLE && p.frame==6 ? .68:0,p.look,p.face);
         h.dispose();
+        if (mount != null) {
+            mount.foreground(foreground, cycle);
+            foreground.dispose();
+        }
         arm(g,p,-far,fx,fy,stride,swing,cast);
         if(cast>0 && !healing(p))
         {
@@ -382,33 +402,6 @@ class Sprites {
                 x-3,y-Math.min(heel,3));
         poly(g,far ? 0x5d6576:0x9b8270,x-2,y-3-heel,x+tx+2,y+ty-3,
                 x+tx+2,y+ty-1,x-2,y-1-Math.min(heel,3));
-    }
-
-    private static void mount(Graphics2D g,Pose p,double fx,double fy,double gait,double cycle,boolean walking) {
-        double d=Gait.distance(p.dir), clearance=Gait.clearance(GamePrototype.Gesture.RIDER,false);
-        for(int side:new int[]{-1,1}) for(int end:new int[]{-1,1}) {
-            double lead=end*15;
-            Gait.Foot tap=walking ? Gait.foot(gait+(side==end ? 0:.5),d,clearance):new Gait.Foot(0,0,true);
-            double x=fx*lead+side*fy*8, y=fy*lead*Game.PITCH-side*fx*3;
-            double a=x+fx*tap.along()/1.13,b=y+Game.PITCH*(fy-p.grade/d)*tap.along()-tap.lift();
-            double k=(a+x)/2-fx*end*4,j=(b+y-13)/2;
-            line(g,INK,6,x,y-15,k,j);
-            line(g,0x7a5135,3,x,y-15,k,j);
-            line(g,INK,5,k,j,a,b-1);
-            line(g,side<0 ? 0xa97747:0x714b34,2.4,k,j,a,b-1);
-            line(g,0x362b2d,3,a-2,b,a+2,b);
-        }
-        double nod=p.motion==IDLE ? Math.sin(cycle-.7)*2.1:0;
-        double swish=p.motion==IDLE ? Math.cos(cycle+.35)*3.1:0;
-        double headX=fx*21+fy*swish*.4,headY=-20+8*fy+nod;
-        line(g,INK,5,-fx*14,-18,-fx*23+fy*swish,-14+swish);
-        line(g,0x674035,2.4,-fx*14,-18,-fx*23+fy*swish,-14+swish);
-        oval(g,INK,0,-15,21,13);
-        oval(g,0x754028,0,-16,19,10);
-        oval(g,INK,headX,headY,9,10);
-        oval(g,0xa5603d,headX,headY,7,8);
-        for(int side:new int[]{-1,1})
-            line(g,GOLD,2,headX-fx+side*4,headY+1,headX+fx*3+side*6,headY-3);
     }
 
     private static boolean opaque(BufferedImage image, int x, int y)

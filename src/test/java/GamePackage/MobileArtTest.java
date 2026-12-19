@@ -14,7 +14,8 @@ final class MobileArtTest {
         var type = e.origin;
         int n = motion == WALK && !type.air ? Animation.WALK_SAMPLES : Animation.POSES;
         Sprites art = new Sprites();
-        var sheet = new BufferedImage(n * 136, 16 * 108, BufferedImage.TYPE_INT_RGB);
+        int height = type == Rider ? 128 : 108;
+        var sheet = new BufferedImage(n * 136, 16 * height, BufferedImage.TYPE_INT_RGB);
         var g = Art.brush(sheet);
         int repeated = 0;
         int border = 0;
@@ -26,7 +27,7 @@ final class MobileArtTest {
             var poses = new HashSet<Integer>();
             e.shownFacing = e.facing = 0;
             e.start(motion, n);
-            e.movedir = 0;
+            e.movedir = Integer.getInteger("art.move", 0);
             e.quietSince = -1;
             m.cameraTurn = d;
             for (int i = 0; i < n; i++) {
@@ -43,8 +44,8 @@ final class MobileArtTest {
                     repeated++;
                 }
                 angles.get(i).add(hash);
-                Art.box(g, (d + i) % 2 == 0 ? 0x32424a : 0x403739, i * 136, d * 108, 136, 108);
-                g.drawImage(image, i * 136, d * 108, null);
+                Art.box(g, (d + i) % 2 == 0 ? 0x32424a : 0x403739, i * 136, d * height, 136, height);
+                g.drawImage(image, i * 136, d * height, null);
             }
         }
         g.dispose();
