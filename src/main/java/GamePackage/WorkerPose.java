@@ -1,0 +1,291 @@
+package GamePackage;
+
+import static java.lang.Math.*;
+
+/** The worker's own space: across to his left, forward and up; no camera or game state. */
+final class WorkerPose {
+    enum Action {IDLE, STRETCH, WIPE, WALK, CARRY, CART, CHOP, MINE, UNLOAD,
+        BUILD, REPAIR, RESTORE, DIG, SEARCH, SHORE, LAMP, TORCH, LOAD, INSTALL,
+        HURT, HEAL, ATTACK, HOLD, DEATH}
+    enum Prop {NONE, AXE, PICK, HAMMER, SHOVEL, WOOD, GOLD, CRYSTAL, LANTERN, TORCH, CART, SPEAR}
+
+    static final double WORLD_PIXELS=1.43;
+    static final double THIGH=13.7, SHIN=13.1, UPPER=9.6, FORE=9.1;
+    static final Point UP=new Point(0,0,1), FORWARD=new Point(0,1,0), ACROSS=new Point(1,0,0);
+    record Point(double side, double forward, double up) {
+        Point add(Point p) { return new Point(side+p.side,forward+p.forward,up+p.up); }
+        Point sub(Point p) { return new Point(side-p.side,forward-p.forward,up-p.up); }
+        Point scale(double k) { return new Point(k*side,k*forward,k*up); }
+        Point to(Point p,double t) { return add(p.sub(this).scale(t)); }
+        double dot(Point p) { return side*p.side+forward*p.forward+up*p.up; }
+        double length() { return sqrt(dot(this)); }
+        Point unit() {
+            double length=length();
+            return length<1e-8 ? FORWARD:scale(1/length);
+        }
+        Point cross(Point p) {
+            return new Point(forward*p.up-up*p.forward,up*p.side-side*p.up,side*p.forward-forward*p.side);
+        }
+    }
+    record Leg(Point hip, Point knee, Point ankle, Point toe, boolean planted) {}
+    record Arm(Point shoulder, Point elbow, Point hand) {}
+    private record Reach(Point joint, Point end) {}
+    private record Goal(double bend, double yaw, double drop, double shift, double gaze,
+                        Point primary, Point assist, Point grip, boolean twoHands) {}
+
+    final Action action;
+    final double phase, headTurn, pelvicYaw;
+    final boolean loaded;
+    final Point waist, chest, head, across, forward, spine, gripAxis;
+    final Arm left, right;
+    final Leg leftLeg, rightLeg;
+
+    WorkerPose(Action action, double phase, double stride, boolean loaded) {
+        this(action,phase,stride,loaded,0,0);
+    }
+
+    WorkerPose(Action action,double phase,double stride,boolean loaded,int damage) {
+        this(action,phase,stride,loaded,damage,0);
+    }
+
+    WorkerPose(Action action,double phase,double stride,boolean loaded,int damage,double grade) {
+        this.action=action;
+        this.phase=Math.clamp(phase,0,1);
+        this.loaded=loaded;
+        double t=this.phase, s=sin(2*PI*t), c=cos(2*PI*t);
+        boolean moving=travels(action) && stride>0;
+        double length=Math.clamp(stride>0 ? stride:60,40,85)/WORLD_PIXELS;
+        Gait.Foot lf=Gait.foot(t,length,loaded ? 4.5:6.7);
+        Gait.Foot rf=Gait.foot(t+.5,length,loaded ? 4.5:6.7);
+        double distance=moving ? max(abs(lf.along()),abs(rf.along())):0;
+        double kneeRoom=moving ? sqrt(max(1,25.9*25.9-pow(distance+1.6,2)))+2.4:27;
+        double down=moving ? (loaded ? 1.25:0)+.7*(1-cos(4*PI*t)) : 0;
+        var goal=goal(action,t,s,c);
+        double height=(moving ? 26.35:27.76)+(.32*s)-down-goal.drop-Math.clamp(damage,0,3)*.51;
+        if (moving) {
+            height=min(height,kneeRoom);
+        }
+        waist=new Point(moving ? .58*s:.55*s,goal.shift,height);
+        double bend=goal.bend+(action==Action.DEATH ? 0:Math.clamp(damage,0,3)*.035), yaw=goal.yaw;
+        spine=new Point(moving ? -.038*s:.03*c,sin(bend),cos(bend)).unit();
+        Point untwisted=spine.cross(ACROSS).unit();
+        Point level=untwisted.cross(spine).unit();
+        across=level.scale(cos(yaw)).add(untwisted.scale(sin(yaw)));
+        forward=untwisted.scale(cos(yaw)).sub(level.scale(sin(yaw)));
+        pelvicYaw=moving ? -.18*s : yaw*.32-.035*c;
+        chest=waist.add(spine.scale(14.55));
+        head=chest.add(spine.scale(8.7)).add(forward.scale(1.05));
+        headTurn=goal.gaze;
+        leftLeg=leg(1,lf,moving,t,action,grade,length);
+        rightLeg=leg(-1,rf,moving,t+.5,action,grade,length);
+        Point axis=goal.grip.unit();
+        if (goal.twoHands) {
+            Point h=mount(goal.primary.side,goal.primary.forward,goal.primary.up);
+            Point separation=axis.scale(5.2);
+            if (action==Action.CARRY || action==Action.CART || action==Action.UNLOAD ||
+                    action==Action.INSTALL || action==Action.LOAD || action==Action.LAMP) {
+                separation=mount(goal.assist.side,goal.assist.forward,goal.assist.up).sub(h);
+            }
+            // Project the whole grip into the intersection of both reachable
+            // volumes. Never shorten one arm or let a hand leave the shaft.
+            Point rShoulder=mount(-7.9,.05,-.65);
+            Point lShoulder=mount(7.9,.05,-.65).sub(separation);
+            for (int i=0;i<8;i++) {
+                h=limit(limit(h,rShoulder,UPPER+FORE-.04),lShoulder,UPPER+FORE-.04);
+            }
+            right=arm(-1,h);
+            left=arm(1,h.add(separation));
+            gripAxis=axis;
+        } else {
+            Point r=mount(goal.primary.side,goal.primary.forward,goal.primary.up);
+            Point l=mount(goal.assist.side,goal.assist.forward,goal.assist.up);
+            if(action==Action.DEATH) {
+                double settle=smooth((t-.37)/.61);
+                r=r.to(new Point(-13.0,chest.forward+9.75,2.7),settle);
+                l=l.to(new Point(12.8,chest.forward+7.78,2.45),settle);
+                r=new Point(r.side,r.forward,max(2.15,r.up));
+                l=new Point(l.side,l.forward,max(2.15,l.up));
+            }
+            right=arm(-1,r);
+            left=arm(1,l);
+            gripAxis=axis;
+        }
+    }
+
+    private WorkerPose(WorkerPose live, WorkerPose target, double blend) {
+        action=Action.DEATH;
+        phase=target.phase;
+        loaded=live.loaded;
+        waist=live.waist.to(target.waist,blend);
+        spine=live.spine.to(target.spine,blend).unit();
+        Point rough=live.across.to(target.across,blend).unit();
+        forward=spine.cross(rough).unit();
+        across=forward.cross(spine).unit();
+        chest=waist.add(spine.scale(14.55));
+        head=chest.add(spine.scale(8.7)).add(forward.scale(1.05));
+        headTurn=lerp(live.headTurn,target.headTurn,blend);
+        pelvicYaw=lerp(live.pelvicYaw,target.pelvicYaw,blend);
+        leftLeg=blendLeg(live.leftLeg,target.leftLeg,blend);
+        rightLeg=blendLeg(live.rightLeg,target.rightLeg,blend);
+        left=arm(1,live.left.hand.to(target.left.hand,blend));
+        right=arm(-1,live.right.hand.to(target.right.hand,blend));
+        gripAxis=live.gripAxis.to(target.gripAxis,blend).unit();
+    }
+
+    static WorkerPose fall(WorkerPose live, double phase) {
+        if (phase<=0) return live;
+        var down=new WorkerPose(Action.DEATH,phase,0,live.loaded);
+        if (phase>=.78) return down;
+        return new WorkerPose(live,down,smooth(phase/.78));
+    }
+
+    static boolean travels(Action a) {
+        return a==Action.WALK || a==Action.CARRY || a==Action.CART;
+    }
+
+    private static double lerp(double a,double b,double t) { return a+(b-a)*t; }
+    private static double smooth(double t) {
+        t=Math.clamp(t,0,1);
+        return t*t*(3-2*t);
+    }
+
+    Point mount(double x,double y,double z) {
+        return chest.add(across.scale(x)).add(forward.scale(y)).add(spine.scale(z));
+    }
+    private Point hip(int sign) {
+        return waist.add(new Point(sign*3.65*cos(pelvicYaw),sign*3.65*sin(pelvicYaw),0));
+    }
+    private static Reach hinge(Point start,Point end,Point pole,double a,double b) {
+        Point delta=end.sub(start), axis=delta.unit();
+        double raw=delta.length();
+        double len=Math.clamp(raw,abs(a-b)+.02,a+b-.02);
+        Point norm=pole.sub(axis.scale(axis.dot(pole)));
+        if (norm.length()<.001) {
+            norm=ACROSS.sub(axis.scale(axis.side));
+        }
+        double along=(a*a-b*b+len*len)/(2*len);
+        Point joint=start.add(axis.scale(along)).add(norm.unit().scale(sqrt(max(0,a*a-along*along))));
+        return new Reach(joint,len==raw ? end:start.add(axis.scale(len)));
+    }
+
+    private static Point limit(Point target,Point center,double length) {
+        Point d=target.sub(center);
+        return d.length()>length ? center.add(d.unit().scale(length)):target;
+    }
+
+    private Arm arm(int side, Point target) {
+        Point sh=mount(side*7.9,.05,-.65);
+        Point pole=new Point(side*.78,-.9,-.47);
+        if (action==Action.DEATH) pole=new Point(side*.85,.17,.42);
+        var reach=hinge(sh,target,pole,UPPER,FORE);
+        return new Arm(sh,reach.joint,reach.end);
+    }
+    private Leg blendLeg(Leg a,Leg b,double blend) {
+        Point hip=a.hip.to(b.hip,blend);
+        Point end=a.ankle.to(b.ankle,blend);
+        Point pole=a.knee.sub(a.hip).to(b.knee.sub(b.hip),blend);
+        Reach reach=hinge(hip,end,pole,THIGH,SHIN);
+        return new Leg(hip,reach.joint,reach.end,reach.end.add(a.toe.sub(a.ankle).to(b.toe.sub(b.ankle),blend)),false);
+    }
+
+    private Leg leg(int sign,Gait.Foot foot,boolean moving,double cycle,Action action,double grade,double stride) {
+        double f=sign==1 ? -1.65:2.5;
+        double x=sign*5.2, y=f, z=2.55, toes=-.98;
+        boolean planted=true;
+        Point pole=new Point(sign*.20,1,-.10);
+        if (moving) {
+            y=foot.along();
+            z+=foot.lift()+grade*foot.along()/(stride*1.24);
+            planted=foot.planted();
+            if (!planted) toes+=Gait.ankleRoll(cycle)*.35;
+        } else if (action==Action.DEATH) {
+            double t=smooth((phase-.16)/.84);
+            x+=sign*2.7*t;
+            y=lerp(f,sign==1 ? -23:-19,t);
+            z=lerp(z,2.4,t);
+            pole=new Point(sign*.17,1,lerp(-.10,1.05,t));
+            toes=lerp(toes,-.85,t);
+        }
+        Point h=hip(sign);
+        var reach=hinge(h,new Point(x,y,z),pole,THIGH,SHIN);
+        Point end=reach.end;
+        return new Leg(h,reach.joint,end,end.add(new Point(sign*.7,5.25,toes)),planted);
+    }
+
+    private static Goal goal(Action action,double p,double s,double c) {
+        Point idleR=new Point(-9.45,3.8+.45*s,-16.1+.36*c);
+        Point idleL=new Point(9.25,2.9-.48*s,-16.6-.42*c);
+        double oscillate=(1-cos(2*PI*p))*.5;
+        double gather=smooth(p/.37)*(1-smooth((p-.61)/.39));
+        double swing;
+        if(p<.31) swing=smooth(p/.31);
+        else if(p<.5) swing=lerp(1,.08,smooth((p-.31)/.19));
+        else if(p<.67) swing=lerp(.08,.27,smooth((p-.50)/.17));
+        else swing=.27*(1-smooth((p-.67)/.33));
+        double impact=sin(PI*smooth(p));
+        return switch(action) {
+            case IDLE -> new Goal(.045+.02*c,.075+.036*s,0,0,.08*s,idleR,idleL,
+                new Point(-.10,.35,.93),false);
+            case STRETCH -> new Goal(-.09*oscillate,.15*s,-.6*oscillate,-.3,-.17*s,
+                idleR.to(new Point(-13,-1,8),oscillate),idleL.to(new Point(13,-1,7),oscillate),UP,false);
+            case WIPE -> new Goal(.11+.13*oscillate,-.06-.18*oscillate,.7*oscillate,.7,.25*s,
+                idleR.to(new Point(-1.4,6.8,7.3),oscillate),idleL,UP,false);
+            case HOLD -> new Goal(.11,.08+.04*s,.6+.24*c,0,-.11*s,
+                new Point(-8,8.5,-11),new Point(7,8,-12),new Point(.08,.47,.88),false);
+            case WALK -> new Goal(.115+.023*c,.2*s,0,0,-.045*s,
+                new Point(-9,2.0+8*c,-15.6+2.6*s),new Point(9,2.0-8*c,-15.6-2.6*s),
+                new Point(-.14,.28+.44*c,.88),false);
+            case CARRY -> new Goal(.23+.04*c,.11*s,.8,.65,-.08*s,
+                new Point(-4.65,11.2,-11.25+.35*s),new Point(4.65,11.1,-11.7-.35*s),FORWARD,true);
+            case CART -> new Goal(.33+.02*c,.035*s,1.1,.35,-.08*s,
+                new Point(-5.65,-9.0,-13.7+.24*s),new Point(5.65,-9.0,-13.7+.24*s),FORWARD,true);
+            case CHOP -> new Goal(.075+.37*impact,-.50+.97*gather,1.6*impact,1.2*impact,.12+.17*s,
+                new Point(-6.9+6.6*impact,7.9+7.5*impact,-11.6+16.9*swing-3*impact),idleL,
+                new Point(.66*(1-impact),.15+.83*impact,.95-1.10*impact),true);
+            case MINE -> new Goal(.21+.48*impact,.23*s,1.6*impact,1.5*impact,.05,
+                new Point(-6+4*impact,7+7*impact,-10+17*swing-5*impact),idleL,
+                new Point(-.26,.28+.69*impact,1-1.76*impact),true);
+            case BUILD, REPAIR, RESTORE -> {
+                double heavy=action==Action.RESTORE ? 1.21:1;
+                double tap=action==Action.REPAIR ? .72:action==Action.RESTORE ? 1.19:1;
+                yield new Goal(.16+.27*impact*heavy,.15+.16*s,.9*impact,impact,.06+.045*c,
+                    new Point(-6.3+2*impact,8.5+6*impact,-9.5+11*tap*swing-4*impact),
+                    new Point(5.8,8+4.4*impact,-13+3.1*impact),
+                    new Point(-.18,.18+.78*impact,.91-1.05*impact),false);
+            }
+            case DIG, SEARCH, SHORE -> {
+                double heavy=action==Action.DIG ? 1.1:action==Action.SEARCH ? .76:.92;
+                double turn=action==Action.SHORE ? -.27 : .10;
+                yield new Goal(.18+(action==Action.SEARCH ? .34:.57)*impact,turn+.23*s,2.1*impact,
+                    1.4*impact,action==Action.SEARCH ? .31*s:.08,
+                    new Point(-5+.7*s,7.9+7.2*impact,-10+8*heavy*swing-5.8*impact),idleL,
+                    new Point(-.18,.32+.43*impact,.95-1.79*impact),true);
+            }
+            case UNLOAD -> new Goal(.27+.6*gather,.20*s,3*gather,1.0*gather,.09*s,
+                new Point(-4.65,10+6*gather,-10.5-6*gather),
+                new Point(4.65,10+6*gather,-10.5-6*gather),FORWARD,true);
+            case LOAD -> new Goal(.24+.63*oscillate,.14*s,4.7*oscillate,1.3*oscillate,.12*s,
+                new Point(-4.4,9+6*oscillate,-9.6-6.1*oscillate),
+                new Point(4.4,9+6*oscillate,-9.6-6.1*oscillate),FORWARD,true);
+            case LAMP, INSTALL -> new Goal(.26+.51*gather,-.12*s,4*gather,1.35*gather,-.05*s,
+                new Point(-4.4,10+4*gather,-9.5-6*gather),
+                new Point(4.25,10+4*gather,-9.5-6*gather),FORWARD,true);
+            case TORCH -> new Goal(.06+.16*oscillate,-.31+.13*s,1.2*oscillate,.55,.18*s,
+                new Point(-8+2*s,10+2*gather,-8+11*oscillate),idleL,
+                new Point(-.11,.25,.96),false);
+            case HURT -> new Goal(-.28*gather+.07,-.44*gather,2.1*gather,-2.8*gather,.36*gather,
+                idleR.to(new Point(-11,-1,-9),gather),idleL.to(new Point(7,11,-7),gather),UP,false);
+            case HEAL -> new Goal(.19+.15*oscillate,.26*s,.9*oscillate,.3,.2*s,
+                idleR.to(new Point(4.2,7,-8),oscillate),idleL.to(new Point(-4.7,7,-10),oscillate),UP,false);
+            case ATTACK -> new Goal(.07+.49*impact,-.36+.63*gather,1.25*impact,1.5*impact,.06,
+                new Point(-6.3,1+15*impact,-9.5+5*swing),new Point(6,10,-10),
+                new Point(.12,.28+.88*impact,.92-.68*impact),true);
+            case DEATH -> {
+                double drop=smooth((p-.20)/.63), land=smooth((p-.54)/.45);
+                yield new Goal(.06+1.42*land,.04+.18*land,20.0*drop,3.4*land,.05+.25*land,
+                    new Point(-8.9,1.2-11*land,-14+15*land),new Point(9.9,4-15*land,-14.5+15.2*land),
+                    new Point(-.19,.25+.58*land,.94-.89*land),false);
+            }
+        };
+    }
+}
