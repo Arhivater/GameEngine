@@ -21,6 +21,13 @@ class Mission {
     int vaultY() { return layout==null ? 30:layout.ruins; }
     Mission restart()
     {
+        Mission next=recreate();
+        next.playerLivery=playerLivery;
+        return next;
+    }
+
+    private Mission recreate()
+    {
         if(terrain()!=null && (layout==null || !layout.terraced || terrain()!=TerrainLayout.terraces()))
         {
             if(layout==null) return trial ? Trials.start(faction,rival,terrain()):new Mission(true,terrain());
@@ -44,6 +51,7 @@ class Mission {
     int hallSize = Keep.width;
     int faction,rival=2;
     boolean trial;
+    TeamLivery playerLivery=TeamLivery.BLUE;
     String name(GamePrototype t) { return Trials.name(t,faction); }
     final Battle battle=new Battle(this);
     Map map() { return world.layer==0 ? GameMap:world.cave; }

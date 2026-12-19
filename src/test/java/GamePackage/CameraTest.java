@@ -140,7 +140,9 @@ public final class CameraTest {
     }
 
     private static void legacy(Mission m) throws Exception {
-        byte[] bytes = SaveGame.encode(m);
+        byte[] current = SaveGame.encode(m);
+        // v14 did not have the four-byte livery suffix added in v16.
+        byte[] bytes=java.util.Arrays.copyOf(current,current.length-Integer.BYTES);
         try (var in=new java.io.DataInputStream(new java.io.ByteArrayInputStream(bytes))) {
             in.skipNBytes(9L*Integer.BYTES);
             in.readUTF();

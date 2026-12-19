@@ -9,8 +9,8 @@ import java.util.zip.CRC32;
 import static GamePackage.GamePrototype.*;
 
 class SaveGame {
-    static final int MAGIC=0x54455349, VERSION=15;
-    final Path directory,slot,legacy,previous,v3,v5,v6,v7,v8,v9,v10,v11,v12,v13,v14;
+    static final int MAGIC=0x54455349, VERSION=16;
+    final Path directory,slot,legacy,previous,v3,v5,v6,v7,v8,v9,v10,v11,v12,v13,v14,v15;
 
     SaveGame(Path directory)
     {
@@ -27,7 +27,8 @@ class SaveGame {
         v12=directory.resolve("crossing-v12.sav");
         v13=directory.resolve("crossing-v13.sav");
         v14=directory.resolve("crossing-v14.sav");
-        slot=directory.resolve("crossing-v15.sav");
+        v15=directory.resolve("crossing-v15.sav");
+        slot=directory.resolve("crossing-v16.sav");
         legacy=directory.resolve("mission.sav");
     }
 
@@ -50,7 +51,7 @@ class SaveGame {
 
     boolean legacyOnly()
     {
-        return !Files.exists(slot) && !Files.exists(v14) && !Files.exists(v13) && !Files.exists(v12) && !Files.exists(v11) && !Files.exists(v10) && !Files.exists(v9) && !Files.exists(v8) && !Files.exists(v7) && !Files.exists(v6) && !Files.exists(v5) && !Files.exists(previous) && !Files.exists(v3) && (Files.exists(legacy) || Files.exists(directory.resolve("crossing-v2.sav")));
+        return !Files.exists(slot) && !Files.exists(v15) && !Files.exists(v14) && !Files.exists(v13) && !Files.exists(v12) && !Files.exists(v11) && !Files.exists(v10) && !Files.exists(v9) && !Files.exists(v8) && !Files.exists(v7) && !Files.exists(v6) && !Files.exists(v5) && !Files.exists(previous) && !Files.exists(v3) && (Files.exists(legacy) || Files.exists(directory.resolve("crossing-v2.sav")));
     }
 
     boolean fullScreen()
@@ -186,6 +187,7 @@ class SaveGame {
             }
             for (GameEntity e : all)
                 if (e.origin == Worker || e.origin == Militia) out.writeBoolean(e.autoRepair);
+            out.writeInt(m.playerLivery.saveId);
             out.writeLong(checksum(data.toByteArray(),data.size()));
         }
         return data.toByteArray();
@@ -219,7 +221,7 @@ class SaveGame {
 
     Mission load() throws IOException
     {
-        Path source=Files.exists(slot) ? slot:Files.exists(v14) ? v14:Files.exists(v13) ? v13:Files.exists(v12) ? v12:Files.exists(v11) ? v11:Files.exists(v10) ? v10:Files.exists(v9) ? v9:Files.exists(v8) ? v8:Files.exists(v7) ? v7:Files.exists(v6) ? v6:Files.exists(v5) ? v5:Files.exists(previous) ? previous:v3;
+        Path source=Files.exists(slot) ? slot:Files.exists(v15) ? v15:Files.exists(v14) ? v14:Files.exists(v13) ? v13:Files.exists(v12) ? v12:Files.exists(v11) ? v11:Files.exists(v10) ? v10:Files.exists(v9) ? v9:Files.exists(v8) ? v8:Files.exists(v7) ? v7:Files.exists(v6) ? v6:Files.exists(v5) ? v5:Files.exists(previous) ? previous:v3;
         if(Files.size(source)>2000000) throw new IOException();
         byte[] bytes=Files.readAllBytes(source);
         return decode(bytes,source.equals(v10));
@@ -477,6 +479,7 @@ class SaveGame {
                 for (GameEntity e : all)
                     if (e.origin == Worker || e.origin == Militia) e.autoRepair = in.readBoolean();
             }
+            if(version>=16) m.playerLivery=TeamLivery.fromSave(in.readInt());
             if(in.available()!=8 || in.readLong()!=checksum(bytes,bytes.length-8)) throw new IOException();
             f.survey();
             return m;

@@ -8,7 +8,7 @@ import static GamePackage.PixelArt.*;
 
 /** The bell hangs on the same corner of the longhouse at every fortification level. */
 final class TownHall {
-    private static final int TILE_BLUE = 0x305488, PLASTER = 0xdfae77;
+    private static final int TILE_BLUE = 0x305488, COTTAGE_TILE = 0x3e608b, PLASTER = 0xdfae77;
     // Leave room for the visible diagonal faces before the 1.48× map scale.
     static final int ART_HALF_WIDTH = 186;
 
@@ -1031,7 +1031,7 @@ final class TownHall {
             f.dispose();
         }
         if (level==1 && rear.cos>=0) cottageBannerBrackets(g,rear);
-        int color = level == 1 ? 0x96462d : TILE_BLUE;
+        int color = level == 1 ? livery.paint(COTTAGE_TILE) : TILE_BLUE;
         // The stone hall's gable and roof share the exact same pitch.
         if (level==2) gabledRoof(g,p,width,length+3,top,pitch,color,3);
         else gabledRoof(g,p,width+5,length+5,top,pitch,color,5);

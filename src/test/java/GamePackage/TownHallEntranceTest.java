@@ -30,7 +30,7 @@ final class TownHallEntranceTest {
     private static int sideCanopy(BufferedImage image,boolean right) {
         int count=0;
         int from=right?240:120, to=right?290:170;
-        for(int y=215;y<271;y++) for(int x=from;x<to;x++) {
+        for(int y=239;y<272;y++) for(int x=from;x<to;x++) {
             int pixel=image.getRGB(x,y);
             int r=pixel>>16&255, g=pixel>>8&255, b=pixel&255;
             if ((pixel>>>24)>200 && b>g+18 && g>r+12) count++;
@@ -222,7 +222,7 @@ final class TownHallEntranceTest {
             for (int wind=0;wind<Animation.POSES;wind++) {
                 var image=model(mission,angle,-1,wind*3);
                 int painted=0;
-                for (int x=49;x<=62;x++) for (int y=201;y<=242;y++) {
+                for (int x=53;x<=62;x++) for (int y=201;y<=242;y++) {
                     int c=image.getRGB(205+side*x,y);
                     int r=c>>16&255,g=c>>8&255,b=c&255;
                     if ((c>>>24)>170 && b>g+15 && g>r+12) painted++;
@@ -270,7 +270,7 @@ final class TownHallEntranceTest {
             for (int x=from[i];x<to[i];x++) for (int y=160;y<172;y++) {
                 int rgb=image.getRGB(x,y);
                 assert rgb!=0xffcb9961 : "rear bracket painted over tiles at "+heading;
-                if ((rgb>>>24)>200 && (rgb>>16&255)>(rgb>>8&255)+24) shingle++;
+                if ((rgb>>>24)>200 && Math.max(rgb>>16&255,rgb&255)>(rgb>>8&255)+24) shingle++;
             }
             assert shingle>50 : "tested section of roof missing at "+heading;
         }
@@ -331,6 +331,22 @@ final class TownHallEntranceTest {
                 red.getRGB(182,281,46,25,null,0,46)) : "door timber or steps were recoloured";
     }
 
+    private static void mainRoofLivery(BufferedImage blue,BufferedImage red,BufferedImage neutral) {
+        int tiles=0,turnedRed=0,turnedGrey=0;
+        for (int y=148;y<208;y++) for (int x=140;x<270;x++) {
+            int before=blue.getRGB(x,y), after=red.getRGB(x,y), grey=neutral.getRGB(x,y);
+            int b=before&255,g=before>>8&255,r=before>>16&255;
+            if ((before>>>24)>200 && b>r+28 && b>g+18) {
+                tiles++;
+                if ((after>>16&255)>(after&255)+20) turnedRed++;
+                if (Math.abs((grey>>16&255)-(grey&255))<=2) turnedGrey++;
+            }
+        }
+        assert tiles>1200 && turnedRed>=tiles*.9 && turnedGrey>=tiles*.9 : "main roof did not follow owner";
+        assert Arrays.equals(blue.getRGB(172,106,28,21,null,0,28),
+                red.getRGB(172,106,28,21,null,0,28)) : "the bell canopy should keep its material";
+    }
+
     private static void liveryFollowsOwner(Mission mission) {
         var hall=mission.keep;
         var owner=hall.owner;
@@ -354,11 +370,11 @@ final class TownHallEntranceTest {
                     !=swatches(redRear,0x233d61,193,215,217,270)
                     || !Arrays.equals(blueRear.getRGB(193,215,24,55,null,0,24),redRear.getRGB(193,215,24,55,null,0,24));
             assert !Arrays.equals(blueRear.getRGB(217,60,48,68,null,0,48),redRear.getRGB(217,60,48,68,null,0,48));
-            // The main roof remains a building material, not heraldry.
-            assert Arrays.equals(blueRear.getRGB(160,150,15,28,null,0,15),
-                    redRear.getRGB(160,150,15,28,null,0,15));
+
             hall.owner=mission.nature;
-            entryRoofLivery(blueFront,redFront,model(mission,4,-1));
+            var neutralFront=model(mission,4,-1);
+            entryRoofLivery(blueFront,redFront,neutralFront);
+            mainRoofLivery(blueRear,redRear,model(mission,12,-1));
             var neutral=model(mission,12,-1);
             assert swatches(neutral,TeamLivery.NEUTRAL.paint(0x3f6474),153,242,257,280)>10;
             hall.owner=owner;
@@ -367,6 +383,41 @@ final class TownHallEntranceTest {
         } finally {
             hall.owner=owner;
             hall.capturedTier=tier;
+        }
+    }
+
+    private static void liverySetupAndSave() throws Exception {
+        var mission=new Mission();
+        for (var option:TeamLivery.CHOICES) {
+            mission.playerLivery=option;
+            var loaded=SaveGame.decode(SaveGame.encode(mission));
+            assert loaded.playerLivery==option : "player colour was lost in the save";
+            assert TeamLivery.forOwner(loaded,loaded.TheHuman)==option;
+            assert TeamLivery.forOwner(loaded,loaded.enemy)!=option : "opponent shares player colour";
+            assert TeamLivery.forOwner(loaded,loaded.nature)==TeamLivery.NEUTRAL;
+        }
+        mission.playerLivery=TeamLivery.VIOLET;
+        assert mission.restart().playerLivery==TeamLivery.VIOLET;
+        byte[] current=SaveGame.encode(mission);
+        byte[] v15=Arrays.copyOf(current,current.length-Integer.BYTES);
+        var legacy=java.nio.ByteBuffer.wrap(v15);
+        legacy.putInt(4,15);
+        var crc=new java.util.zip.CRC32();
+        crc.update(v15,0,v15.length-Long.BYTES);
+        legacy.putLong(v15.length-Long.BYTES,crc.getValue());
+        Path dir=Files.createTempDirectory("tesil-livery-test");
+        try {
+            var saves=new SaveGame(dir);
+            Files.write(saves.v15,v15);
+            assert saves.load().playerLivery==TeamLivery.BLUE;
+            saves.save(mission);
+            assert saves.load().playerLivery==TeamLivery.VIOLET;
+            assert Arrays.equals(v15,Files.readAllBytes(saves.v15)) : "older slot was overwritten";
+        } finally {
+            try (var files=Files.list(dir)) {
+                for (Path entry:files.toList()) Files.delete(entry);
+            }
+            Files.delete(dir);
         }
     }
 
@@ -417,6 +468,7 @@ final class TownHallEntranceTest {
         assert sideCanopy(model(mission,12,-1),true)==0 && sideCanopy(model(mission,12,-1),false)==0;
 
         liveryFollowsOwner(mission);
+        liverySetupAndSave();
         openChimneyMouth(mission);
         bannerBracketOcclusion(mission);
         rearBannerRelief(mission);

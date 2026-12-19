@@ -226,6 +226,23 @@ class InputProbe {
         System.out.println("OK • ruins portrait, reconstruction and Humans vs Humans");
     }
 
+    private static void teamColourMenu(Game g) {
+        g.menu();
+        button(g,310,355);
+        assert g.screen==Game.Screen.BRIEFING;
+        button(g,605,627); // Fourth swatch: purple.
+        button(g,915,619);
+        assert g.screen==Game.Screen.PLAY && g.mission.playerLivery==TeamLivery.VIOLET;
+        g.menu();
+        button(g,935,641);
+        assert g.screen==Game.Screen.TRIAL;
+        button(g,875,648); // Second swatch: red.
+        button(g,320,635); // Humans vs Humans.
+        assert g.mission.trial && g.mission.playerLivery==TeamLivery.RED;
+        assert TeamLivery.forOwner(g.mission,g.mission.enemy)==TeamLivery.BLUE;
+        System.out.println("OK • pre-start player colour in campaign and skirmish");
+    }
+
  public static void main(String[] args)throws Exception{
  EventQueue.invokeAndWait(()->{
  Game g=new Game();g.timer.stop();
@@ -256,7 +273,7 @@ class InputProbe {
  new KeyEditor(g);
  assert ok[0] && g.screen==Game.Screen.PAUSE && !g.buildingMenu && m.active().order==order;
  System.out.println("OK aerial sprite, shadow, occupancy, surface lamp, auto-search context click, key search isolation");
- lighting(g);match(g);elevation(g);automaticTerrain(g);mobilization(g);rituals(g);KingdomTest.projection(g);healing(g);upgrade(g);
+ lighting(g);match(g);elevation(g);automaticTerrain(g);mobilization(g);rituals(g);KingdomTest.projection(g);healing(g);upgrade(g);teamColourMenu(g);
  } finally {g.dispose();}
  });
  }

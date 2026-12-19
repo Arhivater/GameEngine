@@ -26,6 +26,25 @@ class View extends JPanel {
     final Hud hud=new Hud(this);
     int menuTick;
     int matchSize=128,matchSeed=1627;
+    TeamLivery selectedLivery=TeamLivery.BLUE;
+
+    private void startConfigured(Mission next) {
+        next.playerLivery=selectedLivery;
+        game.startMission(next);
+    }
+
+    private void teamColorSelector(Graphics2D g,int x,int y) {
+        label(g,"Ваш цвет: "+selectedLivery.label,x,y,15,GOLD);
+        int i=0;
+        for (var option:TeamLivery.CHOICES) {
+            var r=new Rectangle(x+i++*43,y+8,37,27);
+            buttons.add(new Button(r,()->{selectedLivery=option; repaint();}));
+            boolean current=selectedLivery==option;
+            bevel(g,r.x,r.y,r.width,r.height,current ? GOLD:r.contains(mouse) ? BRASS:0x826245);
+            box(g,option.swatch(),r.x+4,r.y+4,r.width-8,r.height-8);
+            if (current) diamond(g,PAPER,r.x+r.width/2.,r.y+r.height/2.,4);
+        }
+    }
 
     private void enterCode()
     {
@@ -61,7 +80,7 @@ class View extends JPanel {
                     : matchSize == 80 ? Trials.start(player, rival)
                     : matchSize < 0 ? Skirmish.terraces(player, rival, matchSize == -113)
                     : Skirmish.start(matchSize, matchSeed, player, rival);
-            game.startMission(next);
+            startConfigured(next);
         } catch (IllegalArgumentException ex) {
             game.notice = ex.getMessage();
         }
@@ -120,6 +139,7 @@ class View extends JPanel {
                 640,597,16,game.notice.isEmpty() ? MUTE:RED,true,false);
         button(g,"Люди против Людей",190,616,286,45,false,()->startTrial(0,0));
         button(g,"Назад",499,616,282,45,false,game::menu);
+        teamColorSelector(g,808,627);
     }
     Point drag,mouse=new Point(-1,-1);
     boolean shift,ctrl,scrolling;
@@ -447,7 +467,8 @@ class View extends JPanel {
         label(g,"Соберите золото и дерево. Наймите бойцов на заставе.",300,534,17,PAPER);
         label(g,"Разрушьте лагерь на северо-востоке. У обходных мостов есть запасы.",300,564,17,PAPER);
         button(g,"Назад",200,595,234,50,false,game::menu);
-        button(g,"Начать миссию",774,595,306,50,true,()->game.startMission(new Mission()));
+        teamColorSelector(g,460,606);
+        button(g,"Начать миссию",774,595,306,50,true,()->startConfigured(new Mission()));
     }
 
     static int x(GameEntity e) { return (int)Math.round(e.centerX()*30+TILE*e.moveOffsetX()); }
