@@ -529,10 +529,15 @@ class View extends JPanel {
             Graphics2D standing=(Graphics2D)actor.create();
             standing.translate(x,y);
             standing.scale(1,1/PITCH);
-            standing.drawImage(sprites.sprite(e,game.finishing,camera),-Sprites.FOOT_X,-Sprites.FOOT_Y,null);
+            boolean goldGuard = ApprovedGuard.applies(e);
+            if (goldGuard) {
+                standing.drawImage(approvedGuard.sprite(e,camera), -ApprovedGuard.ANCHOR_X, -ApprovedGuard.ANCHOR_Y, null);
+            } else {
+                standing.drawImage(sprites.sprite(e,game.finishing,camera),-Sprites.FOOT_X,-Sprites.FOOT_Y,null);
+            }
             standing.dispose();
             if(selected || e.HitPoints<e.maxHealth() || e.owner==m.enemy)
-                bar(actor,x-21,y-(int)(72/PITCH),42,e);
+                bar(actor,x-21,y-(int)((goldGuard?78:72)/PITCH),42,e);
             if(e.torch)
             {
                 Graphics2D lightWorld=(Graphics2D)map.create();
@@ -584,6 +589,8 @@ class View extends JPanel {
             }
         }
     }
+
+    private final ApprovedGuard approvedGuard = new ApprovedGuard();
 
     private void battlefield(Graphics2D g, Mission m)
     {

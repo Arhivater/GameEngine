@@ -28,7 +28,8 @@ final class Aftermath {
             dx = (int) Math.round(1000 * Math.cos(facing * Math.PI / 8));
             dy = (int) Math.round(1000 * Math.sin(facing * Math.PI / 8));
         }
-        add(new Trace(e.x,e.y,e.location.depth,m.tick,e.id,e.origin,dx,dy,false));
+        var trace = new Trace(e.x,e.y,e.location.depth,m.tick,e.id,e.origin,dx,dy,false);
+        add(GuardAftermath.mark(trace,m,e));
     }
 
     void finish(Mission m,GameEntity attacker,GameEntity victim)
@@ -102,6 +103,10 @@ final class Aftermath {
                     int rise = m.map().elevation != null && m.map().elevation.levelGround(t.x,t.y)
                             ? 8 * m.map().altitude[t.x][t.y] : 0;
                     f.translate(0, (3 - rise)*Game.PITCH);
+                    if (GuardAftermath.draw(f,t,age,mode,camera,m)) {
+                        f.dispose();
+                        continue;
+                    }
                     if (t.type == Trebuchet) {
                         int pose = Math.floorMod(t.born / 5 + t.seed * 713 + 331, Animation.POSES);
                         TrebuchetArt.wreck(f, facing, age, pose);

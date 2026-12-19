@@ -804,13 +804,6 @@ final class TownHall {
                 line(g,BEAM,3,x-12,sill,x+12,sill);
             }
         }
-        if (face == 0 && timber) {
-            var doorway=(Graphics2D)g.create();
-            doorway.translate(0,base);
-            doorway.scale(.64,.62);
-            entrance(doorway,0,0,doorOpening(phase),tick);
-            doorway.dispose();
-        }
         if (face%2 == 0) {
             if (face == 0 && !timber) gable(g,0,top,half);
             else {
@@ -846,6 +839,47 @@ final class TownHall {
         // The stone hall's gable and roof share the exact same pitch.
         if (level==2) gabledRoof(g,p,width,length+3,top,pitch,color,3);
         else gabledRoof(g,p,width+5,length+5,top,pitch,color,5);
+    }
+
+    // T1's door sits inside an actual timber recess. Every member uses the
+    // hall's local u/v axes, including the step and the two roof slopes.
+    private static void tierOneEntrance(Graphics2D g, Projection p, int phase, int tick, int damage) {
+        if (p.cos < -.18) return;
+        if (p.cos > .001) {
+            var back = p.face(g, 47);
+            box(back, INK, -16, 13, 32, 29);
+            int open = Math.min(12, doorOpening(phase));
+            for (int side : new int[]{-1, 1}) {
+                for (int j=open; j<15; j+=4) {
+                    box(back, shade(0x875438,j), side*j-2, 15, 4, 25);
+                }
+                line(back, 0x9c7d52, 2, side*open, 31, side*14, 31);
+            }
+            back.dispose();
+        }
+        var step = (Graphics2D)g.create();
+        step.translate(p.x(0,59), p.depth(0,59)*HALL_PITCH);
+        solidBox(step,p,18,4,38,43,0x897566);
+        step.dispose();
+        for (int side : p.sin>=0 ? new int[]{1,-1} : new int[]{-1,1}) {
+            int u=side*18;
+            var jamb = (Graphics2D)g.create();
+            jamb.translate(p.x(u,53), p.depth(u,53)*HALL_PITCH);
+            solidBox(jamb,p,4,7,10,41,0x8e5739);
+            jamb.dispose();
+        }
+        var porch = (Graphics2D)g.create();
+        porch.translate(p.x(0,55), p.depth(0,55)*HALL_PITCH);
+        solidBox(porch,p,23,8,7,12,0x72452c);
+        if (damage<3) gabledRoof(porch,p,24,9,7,13,TILE_BLUE,3);
+        porch.dispose();
+        if (p.cos > .001) {
+            var trim = p.face(g,64);
+            diamond(trim,0x39263a,0,3,7);
+            diamond(trim,BRASS,0,3,4);
+            for (int u : new int[]{-23,23}) torch(trim,u,30,tick,.66);
+            trim.dispose();
+        }
     }
 
     private static int breach(int face) {
@@ -1671,6 +1705,11 @@ final class TownHall {
             int d=side.depth(0,68);
             layers.add(new Layer(side.x(0,68),d,3,false,boxFront(side,0,68,73,6),
                     part -> perimeterFace(part,side,face,level,phase,tick,built,fort,damage)));
+        }
+        if (level==1 && p.cos>=-.18) {
+            int v=55;
+            layers.add(new Layer(p.x(0,v),p.depth(0,v),3,false,boxFront(p,0,v,24,10),
+                    part -> tierOneEntrance(part,p,phase,tick,damage)));
         }
         if (level==2) {
             int canopyCenter=(T2_CANOPY_BACK+T2_CANOPY_FRONT)/2;

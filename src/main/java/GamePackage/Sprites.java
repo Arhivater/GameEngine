@@ -248,9 +248,10 @@ class Sprites {
             g.translate(!healing(p) && !shooting && p.look/20%2==0 ? -fx*4:0,0);
             if(fy>=0 && !workBody && t!=Priest) cape(g,p,fx,fy,capeSway,coat);
         }
-        if(!human && fy>=0 && !workBody)
+        if(t==Scout) IvaModel.back(g, fx, fy, stride);
+        if(t!=Scout && !human && fy>=0 && !workBody)
             poly(g,INK,-7,-34,8,-33,12-fx*10,-8+stride*2,-fx*12,-12,-12-fx*9,-7-stride*2);
-        if(!human && fy>=0 && !workBody)
+        if(t!=Scout && !human && fy>=0 && !workBody)
             poly(g,coat,-6,-33,7,-32,10-fx*10,-10+stride*2,-fx*11,-14,-10-fx*9,-9-stride*2);
         BowArt kit = t.bow() ? new BowArt(fx, fy, p.shot, t == Crossbow, coat) : null;
         if (kit != null && !shooting) {
@@ -267,6 +268,7 @@ class Sprites {
             arm(g,p,far,fx,fy,stride,swing,cast);
         }
         if(t==Priest) priestGown(g,fx,fy,stride,resting ? -Math.sin(cycle-.25):0);
+        else if(t==Scout) IvaModel.torso(g,fx,fy,stride);
         else {
             poly(g,INK,-11,-32,0,-36,11,-32,8,-24,11,-12,0,-9,-11,-12,-8,-24);
             poly(g,coat,-9,-31,0,-34,9,-31,7,-22,9,-14,0,-11,-9,-14,-7,-22);
@@ -960,22 +962,15 @@ class Sprites {
             line(g,0x533023,1.7,-8,-7,7,-7);
             line(g,0xffd373,.65,-11,-6,-4,-5);
         }
+        else if(scout) {
+            IvaModel.hood(g,fx,fy,a);
+        }
         else if(hood)
         {
             poly(g,INK,-11,11,-11,-4,-7,-11,1,-14,9,-9,11,0,10,12,a+6,-2,a,-4,a-6,-2);
             poly(g,cloth(t,look),-10,9,-10,-4,-6,-10,1,-13,8,-8,10,0,9,10,a+6,-3,a,-5,a-6,-3);
             poly(g,0x9b13232c,1,-13,8,-8,10,0,9,10,a+6,-3,a,-5);
-            line(g,scout ? 0xbce578:0x81d0c3,1,-9,0,a,-5);
-            if(scout)
-            {
-                for(int s:new int[]{-1,1})
-                {
-                    poly(g,0x79932c,s*6,-6,s*14,-15,s*11,-6,s*8,-3);
-                    line(g,0xf1e691,.7,s*6,-5,s*12,-12);
-                    poly(g,0x396037,s*6,-7,s*8,-15,s*4,-10,s*5,-5);
-                }
-                diamond(g,0xffd686,a,-5,2);
-            }
+            line(g,0x81d0c3,1,-9,0,a,-5);
         }
         else {
             poly(g,0x302629,-8,-3,-6,-10,-3,-9,0,-15,4,-12,8,-5);
