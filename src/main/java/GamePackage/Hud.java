@@ -308,7 +308,7 @@ class Hud {
             grad(g,hot ? 0x98502a:enabled ? 0x48322a:0x2a2022,0x160f19,x,y,CELL,CELL);
             if(slot.hire!=null && slot.command==null)
             {
-                g.drawImage(view.sprites.portrait(slot.hire,0),x+3,y+3,CELL-6,CELL-6,null);
+                g.drawImage(view.sprites.recruitPortrait(slot.hire,m,view.game.sideColors),x+3,y+3,CELL-6,CELL-6,null);
                 if(!enabled) box(g,0x94161018,x+3,y+3,CELL-6,CELL-6);
             }
             else if(slot.tech!=null) {
@@ -504,7 +504,7 @@ class Hud {
             label(g,view.game.controls.key("base")+"   Застава и найм",32,1001,21,PAPER);
             return;
         }
-        if(e.mobile()) g.drawImage(view.sprites.portrait(e,m.tick),22,853,158,158,null);
+        if(e.mobile()) g.drawImage(view.sprites.portrait(e,m.tick,view.game.sideColors),22,853,158,158,null);
         else {
             int x=e.centerX()*30,y=e.centerY()*30;
             Graphics2D icon=(Graphics2D)g.create(22,853,158,158);
@@ -619,7 +619,7 @@ class Hud {
             for(GamePrototype type:m.queue)
             {
                 int x=CARDS+92*i++;
-                g.drawImage(view.sprites.portrait(type,0),x,897,72,72,null);
+                g.drawImage(view.sprites.recruitPortrait(type,m,view.game.sideColors),x,897,72,72,null);
                 int index=i-1;
                 view.buttons.add(new View.Button(new Rectangle(x,897,72,72),()->m.sites.cancel(index)));
                 bevel(g,x,897,72,72,i==1 ? GOLD:BRASS);
@@ -705,7 +705,7 @@ class Hud {
             GameEntity unit=cards.get(page*CARDS_PER_PAGE+i);
             Rectangle area=cardCell(i);
             int x=area.x,y=area.y;
-            g.drawImage(view.sprites.portrait(unit,0),x,y,55,52,null);
+            g.drawImage(view.sprites.portrait(unit,0,view.game.sideColors),x,y,55,52,null);
             view.bar(g,x,y+52,55,unit);
             if(unit.location.depth==1) { box(g,INK,x,y,20,20);label(g,"↓",x+3,y+16,16,GOLD); }
             bevel(g,x-1,y-1,57,60,unit==e ? GOLD:unit.origin==e.origin ? 0x6da6bd:

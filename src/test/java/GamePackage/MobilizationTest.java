@@ -101,7 +101,12 @@ class MobilizationTest {
         assert m.mobilization.call(m.keep);
         waitFor(m, w, Militia);
         BufferedImage armed = sprites.portrait(w, 60);
-        assert portrait.getRGB(76, 55) != armed.getRGB(76, 55) : "helmet not shown";
+        // A projected helmet can end before any individual sample pixel.
+        int helmetPixels = 0;
+        for (int y = 16; y < 62; y++)
+            for (int x = 48; x < 114; x++)
+                if (portrait.getRGB(x,y)!=armed.getRGB(x,y)) helmetPixels++;
+        assert helmetPixels>120 : "helmet not shown";
         for (int y = 78; y < 93; y++)
             for (int x = 70; x < 98; x++)
                 assert portrait.getRGB(x, y) == armed.getRGB(x, y) : "portrait features changed";

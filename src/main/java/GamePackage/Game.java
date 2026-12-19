@@ -500,11 +500,12 @@ public class Game extends JFrame {
                 if(!e.mobile() || !mission.world.visible(e)) continue;
                 Point feet=camera.local(camera.unitX(e),camera.unitY(e));
                 int height=19-camera.unitRise(e)-(e.origin.air ? 54:0);
-                int u=cursor.x-feet.x+Sprites.FOOT_X, offset=cursor.y-feet.y-height;
-                int v=(int)Math.round(offset*PITCH)+Sprites.FOOT_Y;
-                java.awt.image.BufferedImage image=view.sprites.sprite(e,finishing,camera);
+                int anchor=Sprites.anchorX(e);
+                int u=cursor.x-feet.x+anchor, offset=cursor.y-feet.y-height;
+                int v=(int)Math.round(offset*PITCH)+Sprites.anchorY(e);
+                java.awt.image.BufferedImage image=view.sprites.sprite(e,finishing,camera,sideColors);
                 if(u<0 || v<0 || u>=image.getWidth() || v>=image.getHeight()) continue;
-                if((image.getRGB(u,v)>>>24)<100 && (e.origin.air || Math.abs(u-Sprites.FOOT_X)>14 ||
+                if((image.getRGB(u,v)>>>24)<100 && (e.origin.air || Math.abs(u-anchor)>14 ||
                         offset<-45/PITCH || offset>0)) continue;
                 if(best==null || camera.foot(e)>=camera.foot(best)) best=e;
             }

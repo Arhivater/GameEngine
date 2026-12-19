@@ -559,7 +559,9 @@ class View extends JPanel {
             Graphics2D standing=(Graphics2D)actor.create();
             standing.translate(x,y);
             standing.scale(1,1/PITCH);
-            standing.drawImage(sprites.sprite(e,game.finishing,camera),-Sprites.FOOT_X,-Sprites.FOOT_Y,null);
+            boolean workerModel=WorkerVisual.supports(e);
+            standing.drawImage(sprites.sprite(e,game.finishing,camera,game.sideColors),
+                    -Sprites.anchorX(e),-Sprites.anchorY(e),null);
             standing.dispose();
             if(selected || e.HitPoints<e.maxHealth() || e.owner==m.enemy)
                 bar(actor,x-21,y-(int)(72/PITCH),42,e);
@@ -574,6 +576,7 @@ class View extends JPanel {
                     diamond(lamp,GOLD,x+19,y-38,9);
                     diamond(lamp,PAPER,x+19,y-38,5);
                 }
+                else if (workerModel) light(lamp,0x70ff9e50,x,y-28,62);
                 else torch(lamp,x+17,y-31,m.tick,.8);
                 lamp.dispose();
                 lightWorld.dispose();
@@ -581,8 +584,8 @@ class View extends JPanel {
             if(e.slowUntil>m.tick || e.rootUntil>m.tick)
                 for(int d=-2;d<=2;d++) line(actor,e.rootUntil>m.tick ? GREEN:0x97cef3,3,x+d*10,y+3,x+d*7+6,y-19);
             if(e.protectedUntil>m.tick) light(actor,0x95ffe194,x,y-29,34);
-            if(e.transport==1 && Kingdom.human(e)) Kingdom.cart(actor,e,x,y,camera.unitFacing(e),camera.walkProgress(e));
-            else if(e.transport!=0)
+            if(!workerModel && e.transport==1 && Kingdom.human(e)) Kingdom.cart(actor,e,x,y,camera.unitFacing(e),camera.walkProgress(e));
+            else if(!workerModel && e.transport!=0)
             {
                 box(actor,0x43241a,x-38,y-17,25,14);
                 box(actor,BRASS,x-37,y-15,23,5);
@@ -604,7 +607,17 @@ class View extends JPanel {
                 if(e==m.logistics.carrier && e.workTime==0) Workshop.crystal(actor,x-27,y-28);
             }
             if(e.workTime>0 && e.order!=null) tag(actor,x,y-81,e.order.command().name,GOLD);
-            if(e.cargo()!=null) diamond(actor,e.cargo() instanceof GoldPicker ? GOLD:0xc2ec84,x+18,y-38,6);
+            if(!workerModel && e.cargo()!=null) diamond(actor,e.cargo() instanceof GoldPicker ? GOLD:0xc2ec84,x+18,y-38,6);
+            if (workerModel) {
+                int heal=WorkerVisual.healingFrame(e,m,camera.tickFraction());
+                if (heal>=0) {
+                    int pulse=(int)(105*Math.sin(Math.PI*(heal+.5)/Animation.POSES));
+                    light(actor,(pulse<<24)|0x8feabd,x,y-23,42);
+                } else if (e.hurtUntil>m.tick) {
+                    int fade=Math.clamp((e.hurtUntil-m.tick)*8,1,64);
+                    light(actor,(fade<<24)|0xe27d55,x,y-22,28);
+                }
+            }
             actor.dispose();
         }
         foregroundShots.forEach((unit, shot) -> ArrowArt.draw(map,camera,unit,shot));
@@ -634,7 +647,7 @@ class View extends JPanel {
         if(m.world.layer==0) ground.firelight(map,m);
         Kingdom.ground(map,m);
         if (m.ruins!=null && m.world.visible(m.ruins)) depth.ruins(map,m,camera,game.sideColors);
-        m.aftermath.draw(map,m,game.finishing);
+        m.aftermath.draw(map,m,game.finishing,game.sideColors,camera);
         Workshop.draw(map,m);
         StatusPanel.warning(map,m);
         map.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_OFF);

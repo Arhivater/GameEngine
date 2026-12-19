@@ -24,9 +24,15 @@ final class Aftermath {
         int dx = 0;
         int dy = 0;
         if (e.mobile()) {
-            int facing = Gait.moving(e) ? GameEntity.direction(Map.dx[e.movedir], Map.dy[e.movedir]) : e.shownFacing;
-            dx = (int) Math.round(1000 * Math.cos(facing * Math.PI / 8));
-            dy = (int) Math.round(1000 * Math.sin(facing * Math.PI / 8));
+            if (WorkerRemains.applies(e.origin)) {
+                var snapshot = WorkerRemains.capture(m,e);
+                dx = snapshot.dx();
+                dy = snapshot.dy();
+            } else {
+                int facing = Gait.moving(e) ? GameEntity.direction(Map.dx[e.movedir], Map.dy[e.movedir]) : e.shownFacing;
+                dx = (int) Math.round(1000 * Math.cos(facing * Math.PI / 8));
+                dy = (int) Math.round(1000 * Math.sin(facing * Math.PI / 8));
+            }
         }
         add(new Trace(e.x,e.y,e.location.depth,m.tick,e.id,e.origin,dx,dy,false));
     }
@@ -69,14 +75,23 @@ final class Aftermath {
                 }
             };
 
+    private final WorkerRemains workers = new WorkerRemains();
+
     void draw(Graphics2D g,Mission m,int mode)
     {
-        Camera camera=new Camera(m);
+        draw(g,m,mode,SideColors.PLAYERS,new Camera(m));
+    }
+
+    void draw(Graphics2D g, Mission m, int mode, SideColors colors, Camera camera) {
         for(var t:items)
         {
             if(t.layer!=m.world.layer || !m.map().visible(0,t.x,t.y)) continue;
             int age=m.tick-t.born;
             if(t.strike && (mode==2 || mode==1 && age>=6)) continue;
+            if (WorkerRemains.isSnapshot(t)) {
+                workers.draw(g,m,t,age,mode,colors,camera);
+                continue;
+            }
             int x=t.x*60+30,y=t.y*60+46;
             Graphics2D f=camera.upright(g,x,y-16);
             if(t.type.ticksToMove==0)

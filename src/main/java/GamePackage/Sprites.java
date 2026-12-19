@@ -16,9 +16,36 @@ class Sprites {
         protected boolean removeEldestEntry(java.util.Map.Entry<Pose,BufferedImage> e) { return size()>720; }
     };
     private final HashMap<Integer,BufferedImage[]> faces=new HashMap<>();
+    private final java.util.LinkedHashMap<WorkerVisual.Frame,BufferedImage> workers=new java.util.LinkedHashMap<>(128,.75f,true) {
+        protected boolean removeEldestEntry(java.util.Map.Entry<WorkerVisual.Frame,BufferedImage> entry) {
+            return size()>180;
+        }
+    };
+    private record WorkerPortrait(int identity, int damage, boolean militia, TeamLivery paint, int frame) {
+        BufferedImage render() {
+            return WorkerArt.portrait(identity,damage,militia,paint,frame);
+        }
+    }
+    private final java.util.LinkedHashMap<WorkerPortrait,BufferedImage> workerFaces=new java.util.LinkedHashMap<>(32,.75f,true) {
+        protected boolean removeEldestEntry(java.util.Map.Entry<WorkerPortrait,BufferedImage> entry) {
+            return size()>60;
+        }
+    };
+
+    static int anchorX(GameEntity actor) {
+        return WorkerVisual.supports(actor) ? WorkerArt.ANCHOR_X:FOOT_X;
+    }
+
+    static int anchorY(GameEntity actor) {
+        return WorkerVisual.supports(actor) ? WorkerArt.ANCHOR_Y:FOOT_Y;
+    }
 
     BufferedImage sprite(GamePrototype type, int direction, GameEntity.Motion motion, int frame)
     {
+        if (WorkerVisual.supports(type)) {
+            var key=WorkerVisual.preview(type,direction,motion,frame);
+            return workers.computeIfAbsent(key,WorkerVisual.Frame::render);
+        }
         return cache.computeIfAbsent(new Pose(type,direction,motion,motion==WALK && !type.air ? frame*(Animation.WALK_SAMPLES/Animation.POSES):frame,0,0,0,0,0,false,-1,false,false,Gait.diagonal(direction),frame * 3),Sprites::draw);
     }
 
@@ -37,6 +64,14 @@ class Sprites {
     }
 
     BufferedImage sprite(GameEntity e,int mode,Camera camera) {
+        return sprite(e,mode,camera,SideColors.PLAYERS);
+    }
+
+    BufferedImage sprite(GameEntity e,int mode,Camera camera,SideColors colors) {
+        if (WorkerVisual.supports(e)) {
+            var key=WorkerVisual.sample(e,camera,colors);
+            return workers.computeIfAbsent(key,WorkerVisual.Frame::render);
+        }
         int look=look(e),frame=0,finish=0,grade=0,gesture=0,stage=0;
         int direction=camera==null ? e.shownFacing:camera.unitFacing(e);
         int now=e.location.world==null ? 0:e.location.world.m.tick;
@@ -1061,7 +1096,25 @@ class Sprites {
 
     BufferedImage portrait(GameEntity e,int tick)
     {
+        return portrait(e,tick,SideColors.PLAYERS);
+    }
+
+    BufferedImage portrait(GameEntity e, int tick, SideColors colors) {
+        if (WorkerVisual.supports(e)) {
+            var key=new WorkerPortrait(WorkerVisual.identity(e.id),WorkerVisual.damage(e),e.origin==Militia,
+                    WorkerVisual.paint(e,colors),Math.floorMod(tick,84));
+            return workerFaces.computeIfAbsent(key,WorkerPortrait::render);
+        }
         return e.origin != Trebuchet && Kingdom.human(e) ? Regalia.face(e,tick):portrait(e.origin,tick,look(e));
+    }
+
+    BufferedImage recruitPortrait(GamePrototype type, Mission m, SideColors colors) {
+        // The Worker type is shared by the factions; only the human recruit uses the new rig.
+        if (WorkerVisual.supports(type) && m.faction==0) {
+            var key=new WorkerPortrait(0,0,type==Militia,colors.inWorld(m,m.TheHuman),0);
+            return workerFaces.computeIfAbsent(key,WorkerPortrait::render);
+        }
+        return portrait(type,0);
     }
 
     private BufferedImage portrait(GamePrototype type,int tick,int look)
