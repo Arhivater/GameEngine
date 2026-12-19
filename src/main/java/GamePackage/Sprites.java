@@ -127,24 +127,8 @@ class Sprites {
             return outline(image);
         }
         double cast=p.motion==HEAL ? Math.sin(phase*Math.PI/2):0;
-        if(t.air)
-        {
-            boolean hover=p.motion==IDLE;
-            double glide=hover ? 0:fx*4,bob=Math.sin(cycle-.8)*(hover ? 3.4:1.6);
-            g.translate(glide,bob);
-            double forwardLean=hover ? 0:fy*4;
-            for(int side:new int[]{-1,1})
-            {
-                double flap=cycle+side*fx*.17;
-                double tip=side*((hover ? 29:35)+Math.cos(flap)*5);
-                double v=-30+forwardLean+Math.sin(flap)*(hover ? 12:15);
-                poly(g,INK,0,-36,tip,v-10,tip*.7,v+5,side*4,-14);
-                poly(g,0x855446,0,-33,tip*.9,v-6,tip*.65,v+3,side*4,-18);
-                line(g,GOLD,2,side*4,-32,tip*.9,v-5);
-            }
-            oval(g,INK,0,-25,10,15);
-            oval(g,0xd66a35,fx*5,-28+fy*6,7,9);
-            diamond(g,GOLD,fx*11,-28+fy*12,4);
+        if (t.air) {
+            FlyerArt.draw(g, fx, fy, cycle, p.motion == IDLE);
             g.dispose();
             return PixelArt.finish(image,2);
         }
