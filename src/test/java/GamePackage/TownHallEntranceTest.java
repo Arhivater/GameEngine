@@ -174,7 +174,7 @@ final class TownHallEntranceTest {
             var inset=new BufferedImage(120,70,BufferedImage.TYPE_INT_ARGB);
             var g=Art.brush(inset);
             g.translate(60,30);
-            TownHall.cottageWindows(g,face,half,-24,0,0);
+            TownHall.cottageWindows(g,face,half,-24,0,0,TeamLivery.BLUE);
             g.dispose();
             var openings=new java.util.ArrayList<Integer>();
             int start=-1;
@@ -303,6 +303,54 @@ final class TownHallEntranceTest {
         }
     }
 
+    private static int swatches(BufferedImage image,int rgb,int x0,int y0,int x1,int y1) {
+        int count=0;
+        for (int y=y0;y<y1;y++) for (int x=x0;x<x1;x++)
+            if (image.getRGB(x,y)==(0xff000000|rgb)) count++;
+        return count;
+    }
+
+    private static void liveryFollowsOwner(Mission mission) {
+        var hall=mission.keep;
+        var owner=hall.owner;
+        int tier=hall.capturedTier;
+        hall.capturedTier=1;
+        try {
+            var blueFront=model(mission,4,-1);
+            var blueRear=model(mission,12,-1);
+            hall.owner=mission.enemy;
+            var redFront=model(mission,4,-1);
+            var redRear=model(mission,12,-1);
+            // Change the owner on the same instance and draw the same tick
+            // and direction, so a stale per-building cache would fail.
+            assert swatches(blueRear,0x3f6474,153,242,257,280)>10;
+            assert swatches(redRear,TeamLivery.RED.paint(0x3f6474),153,242,257,280)>10;
+            assert swatches(redRear,0x3f6474,153,242,257,280)==0;
+            assert swatches(blueFront,Art.BLUE,197,210,213,234)>10
+                    || swatches(blueFront,Kingdom.AZURE,197,210,213,234)>10;
+            assert swatches(redFront,TeamLivery.RED.paint(Kingdom.AZURE),197,210,213,234)>10;
+            assert swatches(blueRear,0x233d61,193,215,217,270)
+                    !=swatches(redRear,0x233d61,193,215,217,270)
+                    || !Arrays.equals(blueRear.getRGB(193,215,24,55,null,0,24),redRear.getRGB(193,215,24,55,null,0,24));
+            assert !Arrays.equals(blueRear.getRGB(217,60,48,68,null,0,48),redRear.getRGB(217,60,48,68,null,0,48));
+            // The blue canopy, bare wood, tiles and steps use material
+            // colours, not the owner's palette.
+            assert Arrays.equals(blueFront.getRGB(182,238,46,68,null,0,46),
+                    redFront.getRGB(182,238,46,68,null,0,46));
+            assert Arrays.equals(blueRear.getRGB(160,150,15,28,null,0,15),
+                    redRear.getRGB(160,150,15,28,null,0,15));
+            hall.owner=mission.nature;
+            var neutral=model(mission,12,-1);
+            assert swatches(neutral,TeamLivery.NEUTRAL.paint(0x3f6474),153,242,257,280)>10;
+            hall.owner=owner;
+            assert Arrays.equals(pixels(model(mission,4,-1)),pixels(blueFront));
+            assert Arrays.equals(pixels(model(mission,12,-1)),pixels(blueRear));
+        } finally {
+            hall.owner=owner;
+            hall.capturedTier=tier;
+        }
+    }
+
     private static void preview(Mission mission,Path folder) throws Exception {
         Files.createDirectories(folder);
         for (int tick=0;tick<124;tick++) {
@@ -349,6 +397,7 @@ final class TownHallEntranceTest {
         }
         assert sideCanopy(model(mission,12,-1),true)==0 && sideCanopy(model(mission,12,-1),false)==0;
 
+        liveryFollowsOwner(mission);
         openChimneyMouth(mission);
         bannerBracketOcclusion(mission);
         rearBannerRelief(mission);

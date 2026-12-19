@@ -466,7 +466,7 @@ final class TownHall {
         else {
             towerRoof(tower,p,30,y-42,47,level==1 ? 0x844734:0x284675,level==3);
             line(tower,GOLD,3,0,y-87,0,y-112);
-            pennant(tower,p.next().next(),0,y-111,tick);
+            pennant(tower,p.next().next(),0,y-111,tick,TeamLivery.BLUE);
             diamond(tower,0xffda73,0,y-116,5);
         }
         tower.dispose();
@@ -520,7 +520,7 @@ final class TownHall {
         return 2*Math.PI*idleFrame(tick)/Animation.POSES;
     }
 
-    private static void pennant(Graphics2D g, Projection p, double x, double y, int tick) {
+    private static void pennant(Graphics2D g, Projection p, double x, double y, int tick, TeamLivery livery) {
         double t=wind(tick);
         for (int i=0; i<34; i++) {
             double fold=t-i*.26;
@@ -528,10 +528,10 @@ final class TownHall {
             double u=x+p.exactX(i,v);
             double top=y+p.exactDepth(i,v)*HALL_PITCH+Math.sin(fold)*2.5;
             int notch=Math.max(0,i-26);
-            int color=shade(AZURE,(int)(32*Math.cos(fold)));
+            int color=shade(livery.paint(AZURE),(int)(32*Math.cos(fold)));
             line(g,color,1.5,u,top,u,top+10-notch);
             line(g,color,1.5,u,top+10+notch,u,top+20);
-            line(g,0x689ccd,1,u,top,u,top+1);
+            line(g,livery.paint(0x689ccd),1,u,top,u,top+1);
         }
         int u=12,v=(int)Math.round(Math.sin(t-u*.26)*u*.25);
         double at=x+p.exactX(u,v);
@@ -811,7 +811,7 @@ final class TownHall {
         }
     }
 
-    private static void cottageBannerCloth(Graphics2D g,Projection rear,int tick) {
+    private static void cottageBannerCloth(Graphics2D g,Projection rear,int tick,TeamLivery livery) {
         // The rod and cloth hang beyond the overhang and keep their own depth.
         var a=hangerPoint(rear,-14,COTTAGE_BANNER_ROD,COTTAGE_BANNER_TOP-2);
         var b=hangerPoint(rear,14,COTTAGE_BANNER_ROD,COTTAGE_BANNER_TOP-2);
@@ -842,11 +842,11 @@ final class TownHall {
             var middle=rearCloth(rear,(left+right)*.5,.5,phase);
             int tint=(int)(18*Math.sin((left+right)*.26)*Math.cos(phase*.4+.25));
             if (rear.cos<0) tint-=13;
-            pleats.add(new ClothPleat(outline,middle.depth,shade(0x28528c,tint)));
+            pleats.add(new ClothPleat(outline,middle.depth,shade(livery.paint(0x28528c),tint)));
             shell.add(new java.awt.geom.Area(outline));
         }
         pleats.sort(java.util.Comparator.comparingDouble(ClothPleat::depth));
-        g.setColor(color(0x233d61));
+        g.setColor(color(livery.paint(0x233d61)));
         g.fill(shell);
         for (var pleat:pleats) {
             g.setColor(color(pleat.color));
@@ -855,14 +855,14 @@ final class TownHall {
         var stitching=(Graphics2D)g.create();
         stitching.clip(shell);
         if (Math.abs(rear.cos)>.23) {
-            clothEmblem(stitching,rear,6,.16,0x243b59,phase);
+            clothEmblem(stitching,rear,6,.16,livery.paint(0x243b59),phase);
             clothEmblem(stitching,rear,4.6,.12,GOLD,phase);
             clothEmblem(stitching,rear,2.1,.059,0xffdda1,phase);
         }
         for (int u:new int[]{-10,10}) for (int j=0;j<rows;j++) {
             var q=rearCloth(rear,u,j/(double)rows,phase);
             var r=rearCloth(rear,u,(j+1.)/rows,phase);
-            line(stitching,0x8994a1,.7,q.x,q.y,r.x,r.y);
+            line(stitching,livery.paint(0x8994a1),.7,q.x,q.y,r.x,r.y);
         }
         for (int i=0;i<strips;i++) {
             var q=rearCloth(rear,-11+22.*i/strips,.94,phase);
@@ -874,32 +874,32 @@ final class TownHall {
         for (int u:new int[]{-9,-4,0,4,9}) {
             var q=hangerPoint(rear,u,COTTAGE_BANNER_ROD,COTTAGE_BANNER_TOP-2);
             var r=rearCloth(rear,u,.075,phase);
-            line(g,0x1e3657,2.3,q.x,q.y,r.x,r.y);
-            line(g,0x6c829e,.75,q.x,q.y,r.x,r.y);
+            line(g,livery.paint(0x1e3657),2.3,q.x,q.y,r.x,r.y);
+            line(g,livery.paint(0x6c829e),.75,q.x,q.y,r.x,r.y);
         }
     }
 
-    private static void cottageShutter(Graphics2D g, int hinge, int y, int side, int width, boolean narrow) {
+    private static void cottageShutter(Graphics2D g, int hinge, int y, int side, int width, boolean narrow, TeamLivery livery) {
         var leaf=(Graphics2D)g.create();
         leaf.translate(hinge,y);
         leaf.scale(side,1);
         // Faded blue plank wood, with a bevel, iron strap hinges and
         // a small carved lozenge echoing the hall's gable ornament.
         poly(leaf,0x262525,0,-.8,width-1,-.8,width,1,width,21,width-1,22.5,0,22.5);
-        poly(leaf,0x3f6474,.65,0,width-1,0,width-.65,1.8,width-.65,20.8,width-1,21.6,.65,21.6);
-        line(leaf,0x739290,.55,width-1.08,2,width-1.08,20.5);
-        if (!narrow) line(leaf,0x2d4d59,.65,width*.47,1.2,width*.47,21);
+        poly(leaf,livery.paint(0x3f6474),.65,0,width-1,0,width-.65,1.8,width-.65,20.8,width-1,21.6,.65,21.6);
+        line(leaf,livery.paint(0x739290),.55,width-1.08,2,width-1.08,20.5);
+        if (!narrow) line(leaf,livery.paint(0x2d4d59),.65,width*.47,1.2,width*.47,21);
         for (int band:new int[]{4,17}) {
             box(leaf,0x26282a,-1,band-1,width-1,1.65);
             box(leaf,0x9b947e,width-2,band-.5,.75,.75);
         }
         double center=width*.54;
-        poly(leaf,0x233d48,center,7.6,width-.9,10.8,center,14.2,1.2,10.8);
+        poly(leaf,livery.paint(0x233d48),center,7.6,width-.9,10.8,center,14.2,1.2,10.8);
         poly(leaf,0xceb17e,center,8.9,width-1.65,10.8,center,12.9,1.9,10.8);
         leaf.dispose();
     }
 
-    static void cottageWindows(Graphics2D g, int face, int half, int top, int tick, int damage) {
+    static void cottageWindows(Graphics2D g, int face, int half, int top, int tick, int damage, TeamLivery livery) {
         // Leave the central entrance and its overhang clear on the front.
         // On the side walls the corner posts, not the roof edge, bound the bays.
         int[] centers=switch (face) {
@@ -934,13 +934,13 @@ final class TownHall {
             fittings.clipRect(x-reach,y-2,2*reach,27);
             int hinge=pane+(face==0 ? 2:1);
             for (int side:new int[]{-1,1})
-                cottageShutter(fittings,x+side*hinge,y,side,reach-hinge,face==0);
+                cottageShutter(fittings,x+side*hinge,y,side,reach-hinge,face==0,livery);
             fittings.dispose();
             if (i==1) BuildingDamage.hearth(g,x,y+19,idleFrame(tick)+face*3,damage,.66);
         }
     }
 
-    private static void wall(Graphics2D g, int face, int half, int top, int level, int tick, int damage, int phase) {
+    private static void wall(Graphics2D g, int face, int half, int top, int level, int tick, int damage, int phase, TeamLivery livery) {
         int base = 41;
         boolean timber = level == 1;
         if (timber) {
@@ -961,7 +961,7 @@ final class TownHall {
             box(g,BEAM,u,top,5,6);
             box(g,BRASS,u,top,5,2);
         }
-        if (timber) cottageWindows(g,face,half,top,tick,damage);
+        if (timber) cottageWindows(g,face,half,top,tick,damage,livery);
         int windows = timber ? 0 : face == 0 ? 2 : face == 2 ? 3 : 4;
         for (int i=0; i<windows; i++) {
             int x = (2*i+1-windows)*(face == 0 ? 35 : 13);
@@ -1000,7 +1000,7 @@ final class TownHall {
                 if (face == 0) {
                     diamond(g,INK,0,top-16,13);
                     diamond(g,BRASS,0,top-16,10);
-                    diamond(g,AZURE,0,top-16,7);
+                    diamond(g,livery.paint(AZURE),0,top-16,7);
                     diamond(g,PAPER,0,top-16,3);
                 }
                 if (face==2 && !timber) banner(g,0,top-19,45,tick);
@@ -1014,7 +1014,7 @@ final class TownHall {
         }
     }
 
-    private static void hall(Graphics2D g, Projection p, int level, int tick, int damage, int phase) {
+    private static void hall(Graphics2D g, Projection p, int level, int tick, int damage, int phase, TeamLivery livery) {
         int width = level == 1 ? 55 : T2_HALL_HALF;
         int length = level == 1 ? 46 : 57;
         int top = level == 1 ? -24 : -75;
@@ -1022,12 +1022,12 @@ final class TownHall {
         var rear=p.next().next();
         if (level==1 && rear.cos<0) {
             cottageBannerBrackets(g,rear);
-            cottageBannerCloth(g,rear,tick);
+            cottageBannerCloth(g,rear,tick,livery);
         }
         for (int face=0; face<4; face++, p=p.next()) {
             if (p.cos < .001) continue;
             var f = p.face(g,face%2 == 0 ? length : width);
-            wall(f,face,face%2 == 0 ? width : length,top,level,tick,damage,phase);
+            wall(f,face,face%2 == 0 ? width : length,top,level,tick,damage,phase,livery);
             f.dispose();
         }
         if (level==1 && rear.cos>=0) cottageBannerBrackets(g,rear);
@@ -1035,7 +1035,7 @@ final class TownHall {
         // The stone hall's gable and roof share the exact same pitch.
         if (level==2) gabledRoof(g,p,width,length+3,top,pitch,color,3);
         else gabledRoof(g,p,width+5,length+5,top,pitch,color,5);
-        if (level==1 && rear.cos>=0) cottageBannerCloth(g,rear,tick);
+        if (level==1 && rear.cos>=0) cottageBannerCloth(g,rear,tick,livery);
     }
 
     // T1's door sits inside an actual timber recess. Every member uses the
@@ -1621,7 +1621,7 @@ final class TownHall {
         }
     }
 
-    private static void cottage(Graphics2D g, Projection p, int age, int tick, int damage) {
+    private static void cottage(Graphics2D g, Projection p, int age, int tick, int damage, TeamLivery livery) {
         // The two fixtures occupy opposite roof corners. At their overlap the
         // nearer fixture must exchange places with the farther one on the return orbit.
         boolean flueInFront = p.exactDepth(COTTAGE_FLUE_U,COTTAGE_FLUE_V)>p.exactDepth(COTTAGE_BELL_U,COTTAGE_BELL_V);
@@ -1643,7 +1643,7 @@ final class TownHall {
             // 20 units tall: it extended through the roof even at rest.
             double flagTop=apex-39;
             line(tower,BEAM,2.4,0,apex-.6,0,flagTop-2);
-            pennant(tower,p.next().next(),0,flagTop,tick);
+            pennant(tower,p.next().next(),0,flagTop,tick,livery);
         }
         tower.dispose();
         if (flueInFront) cottageChimney(g,p,tick);
@@ -2029,12 +2029,14 @@ final class TownHall {
         var p = Projection.at(heading);
         int tick = idleFrame(clock)*3;
         int damage = ruin<0 && !e.alive() ? 0 : Regalia.health(e);
-        var tech = e.location.world.m.technology;
+        var mission=e.location.world.m;
+        var tech=mission.technology;
         int tier = e.hallTier();
         double progress = upgradeProgress(e);
         double built = tier >= 2 ? 1 : Math.clamp((progress-.12)*1.6,0,1);
         double fort = tier == 3 ? 1 : tier == 2 ? progress : 0;
         int level = hallLevel(tier,progress);
+        TeamLivery livery=level==1 ? TeamLivery.forOwner(mission,e.owner):TeamLivery.BLUE;
         int age = ruin < 0 ? ringing(e) : -1;
         if (e.width()<GamePrototype.Keep.width) foundation(g,p,e.plinth);
         else if (ruin<0) oval(g,0x33171119,0,42,106,38);
@@ -2054,8 +2056,8 @@ final class TownHall {
                     part -> donjon(part,p,fort,damage,tick)));
         } else {
             layers.add(new Layer(0,0,3,boxFront(p,0,0,level==1 ? 55:61,level==1 ? 46:57),part -> {
-                hall(part,p,level,tick,damage,phase);
-                if (level==1) cottage(part,p,age,tick,damage);
+                hall(part,p,level,tick,damage,phase,livery);
+                if (level==1) cottage(part,p,age,tick,damage,livery);
                 if (fort>0) donjon(part,p,fort,damage,tick);
             }));
         }
