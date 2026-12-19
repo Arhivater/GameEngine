@@ -30,7 +30,7 @@ class HallYardProbe {
             g.setColor(new Color(0x2b353d));
             g.fillRoundRect(27, 24, 242, 98, 12, 12);
             Art.title(g, "Застава Т1", 148, 57, 25, Art.PAPER);
-            Art.text(g, HallYard.ENABLED ? "Вариант 2 · планировка" : "Действующая модель",
+            Art.text(g, HallYard.ENABLED ? "Вариант 2 · Г-образный зал" : "Действующая модель",
                     148, 83, 15, Art.MUTE, true, false);
             Art.text(g, gameScale ? "Уменьшенный вид" : "Оборот в рендерере игры",
                     148, 105, 13, Art.MUTE, true, false);
@@ -45,30 +45,43 @@ class HallYardProbe {
         Art.oval(g,color,path[path.length-2],path[path.length-1],2.2,2.2);
     }
 
+    private static java.awt.geom.Rectangle2D planRect(HallRooms.Room r) {
+        return new java.awt.geom.Rectangle2D.Double(r.minU(),r.minV(),r.maxU()-r.minU(),r.maxV()-r.minV());
+    }
+
     private static BufferedImage plan() {
         var image=new BufferedImage(960,640,BufferedImage.TYPE_INT_RGB);
         var g=Art.brush(image);
         Art.grad(g,0x243039,0x192129,0,0,960,640);
-        Art.title(g,"Застава Т1 · план помещений",480,61,31,Art.PAPER);
-        Art.text(g,"Схема архитектуры, не игровая карта",480,90,16,Art.MUTE,true,false);
+        Art.title(g,"Застава Т1 · Г-образный зал и двор",480,61,29,Art.PAPER);
+        Art.text(g,"Схема архитектуры, не игровая карта",480,89,16,Art.MUTE,true,false);
         var map=(Graphics2D)g.create();
-        map.translate(274,322);
+        map.translate(274,323);
         map.scale(1.76,1.76);
-        Art.box(map,0x3c4748,-117,-117,234,234);
+        Art.box(map,0x39464a,-117,-117,234,234);
         Art.frame(map,0x687974,-117,-117,234,234);
-        Art.box(map,0x4e5243,-70,-70,140,140);
-        Art.frame(map,0x8b6a51,-71,-71,142,142);
+        int rim=HallRooms.PALISADE;
+        Art.box(map,0x525545,-rim,-rim,2*rim,2*rim);
+        Art.frame(map,0x987b60,-rim,-rim,2*rim,2*rim);
+        Art.line(map,0x525545,1.6,-HallRooms.GATE_HALF,rim,HallRooms.GATE_HALF,rim);
         var rooms=new HallRooms.Room[]{HallRooms.HALL,HallRooms.VESTIBULE,HallRooms.PANTRY,HallRooms.STAIRS,
-                HallRooms.WORK,HallRooms.RECEIVING,HallRooms.WATER};
-        int[] fills={0x8d6351,0x9b775e,0x715b4b,0x635653,0x4e6d65,0x596668,0x4d666d};
-        for(int i=0;i<rooms.length;i++) {
+                HallRooms.WORK,HallRooms.RECEIVING,HallRooms.WATER,HallRooms.GRAIN,HallRooms.TIMBER,HallRooms.TURN};
+        int[] fills={0x916353,0x9b775e,0x715b4b,0x635653,0x496b63,0x646e6b,0x4d666d,0x655b49,0x80734f,0x726857};
+        var hall=new java.awt.geom.Area(planRect(HallRooms.HALL));
+        hall.add(new java.awt.geom.Area(planRect(HallRooms.COUNCIL)));
+        map.setColor(Art.color(fills[0]));
+        map.fill(hall);
+        map.setColor(Art.color(0xcfac87));
+        map.setStroke(new java.awt.BasicStroke(1));
+        map.draw(hall);
+        for(int i=1;i<rooms.length;i++) {
             var r=rooms[i];
             Art.box(map,fills[i],r.minU(),r.minV(),r.maxU()-r.minU(),r.maxV()-r.minV());
             Art.frame(map,0xcfac87,r.minU(),r.minV(),r.maxU()-r.minU(),r.maxV()-r.minV());
         }
-        route(map,0xffcf81,0,112,0,67,0,37,0,-12);
-        route(map,0xd1a66e,0,58,54,58,54,36,54,19);
-        route(map,0xacb9a2,0,66,-49,66,-49,1,-77,1);
+        route(map,0xffcf81,0,112,0,67,0,38,-3,-47,53,-47);
+        route(map,0xd1a66e,0,92,55,92,55,57,55,29);
+        route(map,0xacb9a2,0,81,-43,81,-44,35,-76,35,-76,5);
         route(map,0xc0ad8f,-23,-39,-49,-39);
         for(int i=0;i<rooms.length;i++) {
             var r=rooms[i];
@@ -76,15 +89,17 @@ class HallYardProbe {
             Art.oval(map,0x2b3136,x,v,5,5);
             Art.text(map,Integer.toString(i+1),x,v+3,8,Art.PAPER,true,false);
         }
+        Art.oval(map,0x2b3136,61,-56,5,5);
+        Art.text(map,"1",61,-53,8,Art.PAPER,true,false);
         map.dispose();
-        String[] meaning={"Общий зал", "Сени и главная дверь", "Кладовая с боковой дверью",
-                "Лестничная башня от земли", "Рабочий навес с верстаком",
-                "Площадка разгрузки", "Водосборный угол"};
+        String[] meaning={"Общий зал с нишей совета","Сени и главная дверь","Кладовая с боковой дверью",
+                "Лестничная башня","Рабочий навес","Разгрузка","Водосборный угол",
+                "Крытый задний склад","Помост для леса","Разворот телеги"};
         for(int i=0;i<meaning.length;i++) {
-            int y=167+i*43;
+            int y=140+i*39;
             Art.oval(g,fills[i],565,y-6,13,13);
             Art.text(g,Integer.toString(i+1),565,y,14,Art.PAPER,true,false);
-            Art.text(g,meaning[i],590,y,18,Art.PAPER,false,false);
+            Art.text(g,meaning[i],590,y,16,Art.PAPER,false,false);
         }
         Art.text(g,"Площадка 6×6 • проход к главной двери открыт",480,587,17,Art.MUTE,true,false);
         g.dispose();
@@ -113,6 +128,13 @@ class HallYardProbe {
             assert HallRooms.STAIRS.maxU()>HallRooms.HALL.minU();
             assert HallRooms.PANTRY.maxV()<HallRooms.RECEIVING.minV();
             assert HallRooms.RECEIVING.minU()>30 && HallRooms.WORK.maxU()<-30;
+            assert HallRooms.COUNCIL.minU()<HallRooms.HALL.maxU();
+            assert HallRooms.COUNCIL.maxV()<HallRooms.HALL.maxV();
+            assert HallRooms.COUNCIL.maxU()>HallRooms.HALL.maxU();
+            assert HallRooms.COUNCIL.minV()<HallRooms.HALL.minV();
+            assert HallRooms.GRAIN.minV()>-HallRooms.PALISADE;
+            assert HallRooms.RECEIVING.maxU()<HallRooms.PALISADE;
+            assert HallRooms.TURN.maxV()<HallRooms.PALISADE && HallRooms.TURN.minV()>HallRooms.VESTIBULE.maxV();
         }
         byte[] before = SaveGame.encode(m);
         Files.createDirectories(out);

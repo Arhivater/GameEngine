@@ -11,7 +11,8 @@ final class HallYard {
     static final boolean ENABLED = Boolean.getBoolean("tesil.experimentalHallYard");
     static final int U=HallRooms.WORK.u(), V=HallRooms.WORK.v();
     static final int HALF_U=HallRooms.WORK.halfU(), HALF_V=HallRooms.WORK.halfV();
-    static final int STOCK_U=72, STOCK_V=56, STOCK_W=11, STOCK_L=9;
+    static final int STOCK_U=HallRooms.RECEIVING.u(), STOCK_V=HallRooms.RECEIVING.v();
+    static final int STOCK_W=HallRooms.RECEIVING.halfU(), STOCK_L=HallRooms.RECEIVING.halfV();
     static final int WATER_U=HallRooms.WATER.u(), WATER_V=HallRooms.WATER.v();
     static final int WATER_W=HallRooms.WATER.halfU(), WATER_L=HallRooms.WATER.halfV();
     private static final int FLOOR = 40, TIMBER = 0x805034, TRIM = 0xbf8e57, STONE = 0x756963;
@@ -26,47 +27,39 @@ final class HallYard {
         var g = (Graphics2D) ground.create();
         g.clipRect(-edge + 5, -edge + 5, 2 * edge - 10, 2 * edge - 10);
         g.scale(scale, scale);
-        // Graded verge instead of an empty carpet of tiles outside the stockade.
-        for(int sign:new int[]{-1,1}) {
-            var verge=(Graphics2D)g.create();
-            verge.scale(sign,1);
-            poly(verge,0x565645,75,-90,105,-102,108,-72,102,-35,111,-6,106,38,
-                    112,61,103,84,108,96,83,98,78,79,73,55,79,31,77,-11,80,-50);
-            for (int v=-90;v<92;v+=10) {
-                for (int u=84;u<106;u+=8) {
-                    int k=Math.floorMod(u*3+v*11,9);
-                    if (k>3) box(verge,shade(0x5b5e46,k),u+k%3,v+k%2,3+k%4,2+k%3);
-                }
-            }
-            verge.dispose();
-        }
-        poly(g,0x5f5a46,-78,-105,-41,-101,-19,-107,12,-100,33,-106,79,-102,86,-86,
-                47,-81,14,-84,-21,-81,-47,-86,-81,-82);
-        // A lived-in compound: the central lane stays free, side paths meet real rooms.
-        poly(g,0x6a644c,-86,-77,84,-77,92,55,66,79,-80,72);
-        for (int u=-82;u<85;u+=10) for (int v=-72;v<75;v+=11) {
-            if (Math.abs(u)<28 && v>=44) continue;
+        // A thin verge remains outside the expanded enclosure, not a second empty yard.
+        int rim=HallRooms.PALISADE;
+        box(g,0x645b48,-rim,-rim,2*rim,2*rim);
+        for(int u=-101;u<102;u+=10) for(int v=-101;v<102;v+=11) {
             int k=Math.floorMod(u*13+v*7,17);
-            if (k<8) box(g,shade(0x70694d,k-5),u+(k%4),v,3+k%6,2+k%3);
+            if(k<8) box(g,shade(0x70694d,k-5),u+k%4,v,3+k%6,2+k%3);
         }
-        box(g,0x6f6253,-24,42,48,35);
-        for (int v=46;v<=73;v+=8) {
-            for (int u=-21;u<22;u+=12)
+        var yard=HallRooms.TURN;
+        box(g,0x82705b,yard.minU(),yard.minV(),yard.maxU()-yard.minU(),yard.maxV()-yard.minV());
+        // Curving wheel tracks wear only the turning court. The doorway has its own stone path.
+        for(int sign:new int[]{-1,1}) {
+            for(int n=0;n<12;n++) {
+                double a=(n/12.)*Math.PI, b=((n+1)/12.)*Math.PI;
+                line(g,0x6a594a,2.1,sign*35+18*Math.cos(a),99-18*Math.sin(a),
+                        sign*35+18*Math.cos(b),99-18*Math.sin(b));
+            }
+        }
+        box(g,0x6e6154,-25,43,50,62);
+        for(int v=45;v<=102;v+=8)
+            for(int u=-22;u<24;u+=12)
                 box(g,shade(0x9b8a73,(v+u)%8-4),u,v,10,6);
+        for (var room : new HallRooms.Room[]{HallRooms.WORK,HallRooms.RECEIVING,HallRooms.WATER,HallRooms.TIMBER}) {
+            int u0=room.minU(),v0=room.minV(),u1=room.maxU(),v1=room.maxV();
+            box(g,0x584b42,u0,v0,u1-u0,v1-v0);
+            box(g,damage<2?0x8e795f:0x71604f,u0+2,v0+2,u1-u0-4,v1-v0-4);
+            for (int v=v0+5;v<v1-2;v+=7) {
+                line(g,0x655445,.9,u0+2,v,u1-2,v);
+                for (int u=u0+7+Math.floorMod(v,3)*2;u<u1-4;u+=11)
+                    line(g,0x71604e,.75,u,v,u,v+5);
+            }
         }
-        box(g,0x5c5145,-101,-19,49,61);
-        box(g,damage<2 ? 0x8c785f : 0x756451,-98,-17,45,57);
-        for (int v=-16;v<40;v+=7) {
-            line(g,0x5b4b42,.85,-98,v,-53,v);
-            for (int u=-94+Math.floorMod(v,3)*2;u<-57;u+=10)
-                line(g,0x726257,.65,u,v,u,v+7);
-        }
-        box(g,0x574c42,33,34,49,36);
-        box(g,0x88765e,35,36,45,32);
-        for (int u=38;u<79;u+=8) line(g,0x6e5e50,.85,u,36,u,68);
-        box(g,0x625746,35,-72,45,26);
-        box(g,0x8b7c63,37,-70,41,22);
-        for (int u=42;u<78;u+=9) line(g,0x6d5e51,.9,u,-70,u,-48);
+        // Uncovered service lane between the rear store, the council bay and the cistern.
+        poly(g,0x786952,-89,-61,2,-61,19,-75,42,-75,42,-61,17,-49,-88,-49);
         g.dispose();
     }
 
@@ -79,7 +72,7 @@ final class HallYard {
                         shade(TIMBER, v % 3 * 5), p);
             }
         }
-        for (int v : damage < 3 ? new int[]{-14, 14} : new int[]{-14}) {
+        for (int v : damage < 3 ? new int[]{-15,12,39} : new int[]{-15}) {
             cuboid(faces, -95, -86, v - 4, v + 4, 33, FLOOR, STONE, p);
             cuboid(faces, -92, -88, v - 2, v + 2, damage < 3 ? -5 : 24, 34, TIMBER, p);
         }
@@ -96,6 +89,10 @@ final class HallYard {
                     -89, -3, -8, -89, -3, -3);
             face(faces, shade(TRIM, -11), -89, 14, 7, -89, 14, 1,
                     -89, 1, -8, -89, 1, -3);
+            // The doubled workbench and the spaced posts cover the longer work bay.
+            cuboid(faces,-89,-75,17,36,23,28,TRIM,p);
+            for(int v:new int[]{20,33}) cuboid(faces,-85,-80,v-2,v+2,27,FLOOR,TIMBER,p);
+            cuboid(faces,-86,-78,21,30,19,23,0xa68753,p);
             roof(faces, p, owner, damage);
         } else {
             for (int i = 0; i < 3; i++) {
@@ -108,25 +105,40 @@ final class HallYard {
 
     static void stores(Graphics2D g, TownHall.Projection p, int damage) {
         var faces=new ArrayList<Face>();
-        // Side loading board is inside the fence, next to the store-room steps.
-        cuboid(faces,62,81,48,65,37,FLOOR,TIMBER,p);
-        if (damage<3) {
-            for (int i=0;i<2;i++) {
-                int v=49+8*i;
-                cuboid(faces,65,78,v,v+7,27+i*3,37,shade(TRIM,i*-8),p);
-                cuboid(faces,64.8,78.2,v-.2,v+7.2,30+i*3,32+i*3,TIMBER,p);
+        // Outer rack only: the cart can pull off the center lane without hitting the store-room steps.
+        cuboid(faces,77,97,46,87,36,FLOOR,TIMBER,p);
+        if(damage<3) {
+            for(int i=0;i<4;i++) {
+                int v=49+9*i;
+                cuboid(faces,80,94,v,v+7,27+i%2*3,36,shade(TRIM,i*-4),p);
+                cuboid(faces,79.8,94.2,v-.2,v+7.2,30+i%2*3,32+i%2*3,TIMBER,p);
             }
+        }
+        draw(g,p,faces);
+    }
+
+    static void timberPlatform(Graphics2D g,TownHall.Projection p,int damage) {
+        var faces=new ArrayList<Face>();
+        var room=HallRooms.TIMBER;
+        cuboid(faces,room.minU()+2,room.maxU()-2,room.minV()+2,room.maxV()-2,35,FLOOR,TIMBER,p);
+        if(damage<3) {
+            for(int i=0;i<4;i++) {
+                double u=-94+i*7;
+                cuboid(faces,u,u+6,-2+room.minV()+7,room.maxV()-5,22+i%2*2,35,shade(TRIM,i*3-10),p);
+            }
+            cuboid(faces,-94,-66,66,71,20,23,0x684d37,p);
+            cuboid(faces,-94,-66,84,89,20,23,0x684d37,p);
         }
         draw(g,p,faces);
     }
 
     static void waterStation(Graphics2D g, TownHall.Projection p, int damage) {
         var faces=new ArrayList<Face>();
-        cuboid(faces,38,78,-70,-50,37,FLOOR,TIMBER,p);
-        if (damage<3) {
-            barrel(faces,p,50,-59,8,21,37,true);
-            barrel(faces,p,66,-59,6,25,37,false);
-            cuboid(faces,70,77,-64,-54,29,37,0xa1845d,p);
+        cuboid(faces,52,94,-96,-70,36,FLOOR,TIMBER,p);
+        if(damage<3) {
+            barrel(faces,p,62,-83,9,20,36,true);
+            barrel(faces,p,80,-83,7,24,36,false);
+            cuboid(faces,87,92,-87,-76,29,36,0xa1845d,p);
         }
         draw(g,p,faces);
     }
