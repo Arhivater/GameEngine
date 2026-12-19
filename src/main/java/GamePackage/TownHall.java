@@ -1112,12 +1112,6 @@ final class TownHall {
 
     private static void steppedCore(Graphics2D g, Projection p, int tick, int damage, TeamLivery owner) {
         var room=HallRooms.HALL;
-        var rear=p.next().next();
-        var banner=hallPart(g,p,room.u(),room.minV()+46);
-        if (rear.cos<0) {
-            cottageBannerBrackets(banner,rear);
-            cottageBannerCloth(banner,rear,tick,owner);
-        }
         var body=hallPart(g,p,room.u(),room.v());
         var side=p;
         for (int i=0; i<4; i++, side=side.next()) {
@@ -1135,10 +1129,17 @@ final class TownHall {
             if (end) steppedGable(wall,width,REBUILT_EAVE,REBUILT_PITCH,owner,false);
             wall.dispose();
         }
-        if (rear.cos>=0) cottageBannerBrackets(banner,rear);
         gabledRoof(body,p,REBUILT_HALF+4,REBUILT_LENGTH,REBUILT_EAVE,REBUILT_PITCH,owner.paint(COTTAGE_TILE),5);
         body.dispose();
-        if (rear.cos>=0) cottageBannerCloth(banner,rear,tick,owner);
+    }
+
+    private static void yardBanner(Graphics2D g,Projection p,int tick,TeamLivery owner) {
+        var rear=p.next().next();
+        // Keep the flag on its own plane behind the rear wall, not in the roof layer.
+        if (rear.cos<=.001) return;
+        var banner=hallPart(g,p,HallRooms.HALL.u(),HallRooms.HALL.minV()+46);
+        cottageBannerBrackets(banner,rear);
+        cottageBannerCloth(banner,rear,tick,owner);
         banner.dispose();
     }
 
@@ -1226,13 +1227,15 @@ final class TownHall {
         line(g,BRASS,1.1,x-3.2,y+3,x+3.2,y+3);
     }
 
+    private static final int PANTRY_EAVE=-12, PANTRY_PITCH=26;
+
     private static void transverseChamber(Graphics2D g, Projection p, int tick, int damage, TeamLivery owner) {
         var room=HallRooms.PANTRY;
         var body=hallPart(g,p,room.u(),room.v());
         // The ridge turns across the main hall: the store room has its own pitch.
         var orient=p.next();
         var side=orient;
-        int eave=-12, pitch=26, span=room.halfV()+2;
+        int eave=PANTRY_EAVE, pitch=PANTRY_PITCH, span=room.halfV()+2;
         for (int i=0; i<4; i++, side=side.next()) {
             var face=HallRooms.Facade.at(i+1);
             if (face==HallRooms.Facade.WEST || side.cos<=.001) continue;
@@ -1254,15 +1257,19 @@ final class TownHall {
         gabledRoof(body,orient,span,room.halfU()+2,eave,pitch,
                 owner.paint(shade(COTTAGE_TILE,-9)),2);
         body.dispose();
-        var step=hallPart(g,p,room.u(),room.maxV()+3);
-        solidBox(step,p,9,3,33,40,0x907860);
-        step.dispose();
+        pantryFlash(g,p,damage);
+    }
 
-        // Warm store room chimney crosses the transverse pitch; lead flashing is
-        // seated on both courses below the screen-space stack.
-        int fu=room.u()+1, fv=room.v()-6;
-        double roomRoof=eave-pitch+pitch*6./span;
-        var flue=hallPart(g,p,fu,fv);
+    private static final int FLUE_U=HallRooms.PANTRY.u()+1, FLUE_V=HallRooms.PANTRY.v()-6;
+    private static final int FLUE_FOOT=(int)(PANTRY_EAVE-PANTRY_PITCH+
+            PANTRY_PITCH*6./(HallRooms.PANTRY.halfV()+2));
+    private static final int FLUE_CAP=FLUE_FOOT-46;
+
+    private static void pantryFlash(Graphics2D g,Projection p,int damage) {
+        var room=HallRooms.PANTRY;
+        int eave=PANTRY_EAVE, pitch=PANTRY_PITCH, span=room.halfV()+2;
+        int fv=FLUE_V;
+        var flue=hallPart(g,p,FLUE_U,FLUE_V);
         double[] flashing=new double[8];
         int[] du={-8,8,8,-8}, dv={-7,-7,7,7};
         for(int i=0;i<4;i++) {
@@ -1279,9 +1286,19 @@ final class TownHall {
             poly(flue,0x67636a,flashing[0],flashing[1],flashing[2],flashing[3],bx,by,ax,ay);
             poly(flue,0x777079,ax,ay,bx,by,flashing[4],flashing[5],flashing[6],flashing[7]);
         }
-        int cap=(int)roomRoof-46;
-        solidBox(flue,p,6,5,cap,(int)roomRoof+5,0x895b48);
-        cottageFlueHead(flue,p,cap,tick);
+        flue.dispose();
+    }
+
+    private static void pantryStack(Graphics2D g,Projection p,int tick) {
+        var flue=hallPart(g,p,FLUE_U,FLUE_V);
+        solidBox(flue,p,6,5,FLUE_CAP,FLUE_FOOT+3,0x895b48);
+        cottageFlueHead(flue,p,FLUE_CAP,tick);
+        flue.dispose();
+    }
+
+    private static void pantrySmoke(Graphics2D g,Projection p,int tick) {
+        var flue=hallPart(g,p,FLUE_U,FLUE_V);
+        int cap=FLUE_CAP;
         for (int i=0;i<4;i++) {
             double k=Math.floorMod(idleFrame(tick)+i*4,Animation.POSES)/(double)Animation.POSES;
             double radius=1.5+7*k;
@@ -1345,18 +1362,26 @@ final class TownHall {
         var body=hallPart(g,p,-45,room.v());
         var orient=p.next().next().next();
         var front=orient.face(body,9);
-        if (orient.cos>0) steppedWall(front,room.halfV(),-33,new int[0],damage,false,owner);
+        if (orient.cos>0) steppedWall(front,room.halfV(),-28,new int[0],damage,false,owner);
         front.dispose();
         for (int sign : new int[]{-1,1}) {
             var side=sign>0 ? p : p.next().next();
             if (side.cos<=0) continue;
             var wall=side.face(body,room.halfV());
-            steppedWall(wall,9,-34,new int[0],damage,false,owner);
+            steppedWall(wall,9,-28,new int[0],damage,false,owner);
             wall.dispose();
         }
         body.dispose();
-        var roof=hallPart(g,p,-35,room.v());
-        roofSlope(roof,orient,21,room.halfV()+1,-32,7,owner.paint(COTTAGE_TILE),1);
+
+    }
+
+    private static void yardCanopy(Graphics2D g,Projection p,TeamLivery owner,int damage) {
+        if(damage>=3) return;
+        var room=HallRooms.WORK;
+        var roof=hallPart(g,p,HallYard.ROOF_INNER,room.v());
+        // Exactly the same courses, joints, edge trim and palette as the main roof.
+        roofSlope(roof,p.next().next().next(),HallYard.ROOF_INNER-room.minU(),room.halfV(),-10,29,
+                owner.paint(COTTAGE_TILE),1);
         roof.dispose();
     }
 
@@ -2015,7 +2040,12 @@ final class TownHall {
     // wings, their contact shadows and the visible side of each tower.
     private record Layer(int x, double depth, int delay, boolean debris,
                          java.util.function.DoubleUnaryOperator surface,
-                         java.util.function.Consumer<Graphics2D> paint) {
+                         java.util.function.Consumer<Graphics2D> paint,
+                         YardDepth.Surface volume) {
+        Layer(int x,double depth,int delay,boolean debris,java.util.function.DoubleUnaryOperator surface,
+              java.util.function.Consumer<Graphics2D> paint) {
+            this(x,depth,delay,debris,surface,paint,null);
+        }
         Layer(int x, int depth, int delay, java.util.function.DoubleUnaryOperator surface,
               java.util.function.Consumer<Graphics2D> paint) {
             this(x,depth,delay,true,surface,paint);
@@ -2064,6 +2094,16 @@ final class TownHall {
         return x -> boxFront(p.cos,p.sin,u,v,width,length,x);
     }
 
+    private static Layer yardLayer(Projection p,int u,int v,int hu,int hv,YardDepth.Surface volume,
+                                   java.util.function.Consumer<Graphics2D> paint) {
+        return new Layer(p.x(u,v),p.exactDepth(u,v),3,false,boxFront(p,u,v,hu,hv),paint,volume);
+    }
+
+    private static Layer yardHouse(Projection p,HallRooms.Room r,boolean across,int span,int length,
+                                   int eave,int pitch,java.util.function.Consumer<Graphics2D> paint) {
+        return yardLayer(p,r.u(),r.v(),r.halfU(),r.halfV(),YardDepth.house(p,r,across,span,length,eave,pitch),paint);
+    }
+
     static double roundFront(double centerX, double centerDepth, double radius, double x) {
         double d=x-centerX;
         return centerDepth+Math.sqrt(Math.max(0,radius*radius-d*d));
@@ -2093,7 +2133,7 @@ final class TownHall {
             g.setComposite(java.awt.AlphaComposite.SrcOver);
         }
 
-        void draw(Graphics2D out, HallFrame frame, java.util.List<Layer> layers) {
+        void draw(Graphics2D out, HallFrame frame, java.util.List<Layer> layers, boolean yard) {
             var cached=frames.get(frame.hall);
             if (cached!=null && cached.frame.equals(frame)) {
                 out.drawImage(cached.image,-X,-Y,2*X,HEIGHT,null);
@@ -2110,6 +2150,12 @@ final class TownHall {
                 g.translate(X,Y);
                 layers.get(i).paint.accept(g);
                 g.dispose();
+            }
+            if (yard) {
+                yardComposite(result,layers);
+                frames.put(frame.hall,new Cached(frame,result));
+                out.drawImage(result,-X,-Y,2*X,HEIGHT,null);
+                return;
             }
             var target=result.createGraphics();
             clear(target);
@@ -2137,6 +2183,65 @@ final class TownHall {
             target.dispose();
             frames.put(frame.hall,new Cached(frame,result));
             out.drawImage(result,-X,-Y,2*X,HEIGHT,null);
+        }
+
+        private static int[] pixels(java.awt.image.BufferedImage image) {
+            return ((java.awt.image.DataBufferInt)image.getRaster().getDataBuffer()).getData();
+        }
+
+        private void yardComposite(java.awt.image.BufferedImage result,java.util.List<Layer> layers) {
+            int n=layers.size();
+            int[][] src=new int[n][];
+            double[][] fallback=new double[n][W];
+            var volumes=new YardDepth.Surface[n];
+            for(int i=0;i<n;i++) {
+                src[i]=pixels(parts.get(i));
+                var layer=layers.get(i);
+                volumes[i]=layer.volume;
+                for(int col=0;col<W;col++)
+                    fallback[i][col]=layer.surface.applyAsDouble((col+.5)/SCALE-X);
+            }
+            int[] dst=pixels(result), order=new int[n], samples=new int[n];
+            double[] score=new double[n];
+            for(int row=0;row<H;row++) {
+                double y=(row+.5)/SCALE-Y;
+                for(int col=0;col<W;col++) {
+                    int idx=row*W+col,count=0;
+                    double x=(col+.5)/SCALE-X;
+                    for(int i=0;i<n;i++) {
+                        int pixel=src[i][idx];
+                        if(pixel==0) continue;
+                        samples[i]=pixel;
+                        double z=volumes[i]==null ? fallback[i][col]:volumes[i].front(x,y);
+                        // Outlines and air (smoke / light) may extend just beyond their mesh.
+                        score[i]=Double.isFinite(z) ? z:fallback[i][col];
+                        int j=count++;
+                        while(j>0 && score[order[j-1]]>score[i]) {
+                            order[j]=order[j-1];
+                            j--;
+                        }
+                        order[j]=i;
+                    }
+                    int pixel=0;
+                    for(int j=count-1;j>=0;j--) if((samples[order[j]]>>>24)==255) {
+                        pixel=samples[order[j]];
+                        // An opaque front surface blocks all lower layers.
+                        for(int k=j+1;k<count;k++) pixel=over(samples[order[k]],pixel);
+                        break;
+                    }
+                    if(pixel==0) for(int j=0;j<count;j++) pixel=over(samples[order[j]],pixel);
+                    dst[idx]=pixel;
+                }
+            }
+        }
+
+        private static int over(int front,int back) {
+            int t=255-(front>>>24);
+            int a=(front>>>24)+((back>>>24)*t+127)/255;
+            int r=((front>>>16)&255)+(((back>>>16)&255)*t+127)/255;
+            int g=((front>>>8)&255)+(((back>>>8)&255)*t+127)/255;
+            int b=(front&255)+((back&255)*t+127)/255;
+            return a<<24 | r<<16 | g<<8 | b;
         }
 
         private void strip(Graphics2D g, int n, int a, int b) {
@@ -2434,38 +2539,51 @@ final class TownHall {
             }
             layers.add(new Layer(0,0,3,boxFront(p,0,0,DONJON_HALF,DONJON_HALF),
                     part -> donjon(part,p,fort,damage,tick)));
+        } else if (workshop) {
+            var core=HallRooms.HALL;
+            layers.add(yardHouse(p,core,false,REBUILT_HALF+4,REBUILT_LENGTH,REBUILT_EAVE,REBUILT_PITCH,
+                    part -> steppedCore(part,p,tick,damage,livery)));
+            int flagV=core.minV()-7;
+            layers.add(yardLayer(p,core.u(),flagV,16,5,
+                    YardDepth.box(p,core.u(),flagV,16,5,-42,15),part -> yardBanner(part,p,tick,livery)));
+            layers.add(yardHouse(p,HallRooms.VESTIBULE,false,25,11,-23,34,
+                    part -> steppedEntry(part,p,damage,livery)));
+            var pantry=HallRooms.PANTRY;
+            layers.add(yardHouse(p,pantry,true,pantry.halfV()+2,pantry.halfU()+2,PANTRY_EAVE,PANTRY_PITCH,
+                    part -> transverseChamber(part,p,tick,damage,livery)));
+            int stepV=pantry.maxV()+3;
+            layers.add(yardLayer(p,pantry.u(),stepV,9,3,YardDepth.box(p,pantry.u(),stepV,9,3,33,40),
+                    part -> {
+                        var step=hallPart(part,p,pantry.u(),stepV);
+                        solidBox(step,p,9,3,33,40,0x907860);
+                        step.dispose();
+                    }));
+            layers.add(yardLayer(p,FLUE_U,FLUE_V,6,5,YardDepth.union(
+                    YardDepth.box(p,FLUE_U,FLUE_V,6,5,FLUE_CAP,FLUE_FOOT+3),
+                    YardDepth.box(p,FLUE_U,FLUE_V,11,10,FLUE_CAP-COTTAGE_FLUE_LIP,FLUE_CAP+2)),
+                    part -> pantryStack(part,p,tick)));
+            layers.add(yardLayer(p,FLUE_U,FLUE_V,1,1,null,part -> pantrySmoke(part,p,tick)));
+            var stair=HallRooms.STAIRS;
+            layers.add(yardLayer(p,stair.u(),stair.v(),24,24,YardDepth.union(
+                    YardDepth.box(p,stair.u(),stair.v(),stair.halfU()+1,stair.halfV()+1,-83,41),
+                    YardDepth.box(p,stair.u(),stair.v(),18,18,-132,-83),
+                    YardDepth.box(p,stair.u(),stair.v(),24,24,-155,-130)),
+                    part -> groundedBellStair(part,p,age,tick,damage,livery)));
+            var wing=HallRooms.COUNCIL;
+            layers.add(yardHouse(p,wing,true,wing.halfV()+3,wing.halfU()+3,-21,19,
+                    part -> councilBay(part,p,damage,livery)));
+            var grain=HallRooms.GRAIN;
+            layers.add(yardHouse(p,grain,true,grain.halfV()+3,grain.halfU()+2,6,18,
+                    part -> rearGrainStore(part,p,damage,livery)));
+            int workV=HallRooms.WORK.v(), workHalf=HallRooms.WORK.halfV();
+            layers.add(yardLayer(p,-45,workV,9,workHalf,YardDepth.box(p,-45,workV,9,workHalf,-34,41),
+                    part -> workshopRoot(part,p,damage,livery)));
         } else {
-            layers.add(new Layer(0,0,3,boxFront(p,workshop ? HallRooms.HALL.u():0,workshop ? REBUILT_CENTER:0,
-                    workshop ? REBUILT_HALF:level==1 ? 55:61,workshop ? HallRooms.HALL.halfV():level==1 ? 46:57),part -> {
-                if (workshop) steppedCore(part,p,tick,damage,livery);
-                else hall(part,p,level,tick,damage,phase,livery);
-                if (level==1 && !workshop) cottage(part,p,age,tick,damage,livery,false);
+            layers.add(new Layer(0,0,3,boxFront(p,0,0,level==1 ? 55:61,level==1 ? 46:57),part -> {
+                hall(part,p,level,tick,damage,phase,livery);
+                if (level==1) cottage(part,p,age,tick,damage,livery,false);
                 if (fort>0) donjon(part,p,fort,damage,tick);
             }));
-            if (workshop) {
-                layers.add(new Layer(p.x(0,37),p.exactDepth(0,37),3,false,
-                        boxFront(p,0,37,23,9),part -> steppedEntry(part,p,damage,livery)));
-                var pantry=HallRooms.PANTRY;
-                layers.add(new Layer(p.x(pantry.u(),pantry.v()),p.exactDepth(pantry.u(),pantry.v()),3,false,
-                        boxFront(p,pantry.u(),pantry.v(),pantry.halfU(),pantry.halfV()),
-                        part -> transverseChamber(part,p,tick,damage,livery)));
-                var stair=HallRooms.STAIRS;
-                layers.add(new Layer(p.x(stair.u(),stair.v()),p.exactDepth(stair.u(),stair.v()),3,false,
-                        boxFront(p,stair.u(),stair.v(),stair.halfU(),stair.halfV()),
-                        part -> groundedBellStair(part,p,age,tick,damage,livery)));
-                var wing=HallRooms.COUNCIL;
-                layers.add(new Layer(p.x(wing.u(),wing.v()),p.exactDepth(wing.u(),wing.v()),3,false,
-                        boxFront(p,wing.u(),wing.v(),wing.halfU(),wing.halfV()),
-                        part -> councilBay(part,p,damage,livery)));
-                var grain=HallRooms.GRAIN;
-                layers.add(new Layer(p.x(grain.u(),grain.v()),p.exactDepth(grain.u(),grain.v()),3,false,
-                        boxFront(p,grain.u(),grain.v(),grain.halfU(),grain.halfV()),
-                        part -> rearGrainStore(part,p,damage,livery)));
-                int workV=HallRooms.WORK.v();
-                layers.add(new Layer(p.x(-45,workV),p.exactDepth(-45,workV),3,false,
-                        boxFront(p,-45,workV,9,HallRooms.WORK.halfV()),
-                        part -> workshopRoot(part,p,damage,livery)));
-            }
         }
         Projection boundary=p;
         for (int id=0; id<4; id++, boundary=boundary.next()) {
@@ -2492,9 +2610,11 @@ final class TownHall {
             }
         }
         if (workshop) {
-            layers.add(new Layer(p.x(HallYard.U, HallYard.V), p.exactDepth(HallYard.U, HallYard.V), 3, false,
-                    boxFront(p, HallYard.U, HallYard.V, HallYard.HALF_U, HallYard.HALF_V),
-                    part -> HallYard.workshop(part, p, livery, damage)));
+            var work=HallRooms.WORK;
+            var shop=HallYard.workshop(p,damage);
+            layers.add(yardLayer(p,work.u(),work.v(),work.halfU(),work.halfV(),shop.surface(),shop::paint));
+            layers.add(yardLayer(p,-66,work.v(),31,work.halfV(),YardDepth.shed(p),
+                    part -> yardCanopy(part,p,livery,damage)));
             layers.add(new Layer(p.x(HallYard.STOCK_U, HallYard.STOCK_V),
                     p.exactDepth(HallYard.STOCK_U, HallYard.STOCK_V), 3, false,
                     boxFront(p, HallYard.STOCK_U, HallYard.STOCK_V, HallYard.STOCK_W, HallYard.STOCK_L),
@@ -2548,7 +2668,7 @@ final class TownHall {
         }
         layers.sort(java.util.Comparator.comparingDouble(Layer::depth));
         if ((level>=2 || workshop) && ruin<0)
-            occlusion.get().draw(g,new HallFrame(e,heading,tick,phase,level,damage,age,collapseFrame(e),progress),layers);
+            occlusion.get().draw(g,new HallFrame(e,heading,tick,phase,level,damage,age,collapseFrame(e),progress),layers,workshop);
         else for (var layer : layers) layer.draw(g,ruin);
         if (ruin>=7) wreckage(g,p,level,ruin);
         int falling = ruin < 0 ? collapseFrame(e) : ruin;

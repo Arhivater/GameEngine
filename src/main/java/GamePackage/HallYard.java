@@ -17,7 +17,9 @@ final class HallYard {
     static final int WATER_W=HallRooms.WATER.halfU(), WATER_L=HallRooms.WATER.halfV();
     private static final int FLOOR = 40, TIMBER = 0x805034, TRIM = 0xbf8e57, STONE = 0x756963;
     private static final int BACK=HallRooms.WORK.minV(), FRONT=HallRooms.WORK.maxV();
-    private static final int INNER=HallRooms.WORK.maxU(), OUTER=HallRooms.WORK.minU();
+    private static final int OUTER=HallRooms.WORK.minU();
+    static final int ROOF_INNER=HallRooms.HALL.minU();
+    static final double ROOF_SLOPE=-29.0/(ROOF_INNER-OUTER);
     private record Point(double u, double v, double z) {}
     private record Face(int color, Point[] corners) {}
 
@@ -83,15 +85,30 @@ final class HallYard {
         g.dispose();
     }
 
-    static void workshop(Graphics2D g, TownHall.Projection p, TeamLivery owner, int damage) {
+    record WorkshopMesh(TownHall.Projection p,ArrayList<Face> faces) {
+        void paint(Graphics2D g) { draw(g,p,faces); }
+
+        YardDepth.Surface surface() {
+            return YardDepth.union(faces.stream().map(f-> {
+                double[] xyz=new double[f.corners.length*3];
+                for(int i=0;i<f.corners.length;i++) {
+                    var q=f.corners[i];
+                    xyz[3*i]=q.u; xyz[3*i+1]=q.v; xyz[3*i+2]=q.z;
+                }
+                return YardDepth.polygon(p,xyz);
+            }).toArray(YardDepth.Surface[]::new));
+        }
+    }
+
+    static WorkshopMesh workshop(TownHall.Projection p, int damage) {
         var faces = new ArrayList<Face>();
         for (int v : damage < 3 ? new int[]{-15,12,39} : new int[]{-15}) {
             cuboid(faces, -95, -86, v - 4, v + 4, 33, FLOOR, STONE, p);
-            cuboid(faces, -92, -88, v - 2, v + 2, damage < 3 ? -12 : 24, 34, TIMBER, p);
+            cuboid(faces, -92, -88, v - 2, v + 2, damage < 3 ? -10 : 24, 34, TIMBER, p);
         }
         if (damage<3) {
             // Bearing beam touches each post and the underside of the lean-to.
-            cuboid(faces,-93,-87,-19,43,-13,-8,TIMBER,p);
+            cuboid(faces,-93,-87,-19,43,-10,-6,TIMBER,p);
             for (int u=-87;u<-55;u+=5)
                 cuboid(faces,u,Math.min(u+5,-55),-19,-16,roofHeight(u)+4,38,
                         shade(TIMBER,(u%4)*2),p);
@@ -113,14 +130,13 @@ final class HallYard {
             cuboid(faces,-89,-75,17,36,23,28,TRIM,p);
             for(int v:new int[]{20,33}) cuboid(faces,-85,-80,v-2,v+2,27,FLOOR,TIMBER,p);
             cuboid(faces,-86,-78,21,30,19,23,0xa68753,p);
-            roof(faces, p, owner, damage);
         } else {
             for (int i = 0; i < 3; i++) {
                 cuboid(faces, -88 + 3 * i, -85 + 3 * i, -14 + 6 * i, -6 + 6 * i,
                         37 - i, FLOOR, shade(TIMBER, -17), p);
             }
         }
-        draw(g, p, faces);
+        return new WorkshopMesh(p,faces);
     }
 
     static void stores(Graphics2D g, TownHall.Projection p, int damage) {
@@ -209,34 +225,8 @@ final class HallYard {
         }
     }
 
-    private static double roofHeight(double u) {
-        return -10 - (u - OUTER) * .52;
-    }
-
-    private static void roof(ArrayList<Face> faces, TownHall.Projection p, TeamLivery owner, int damage) {
-        for (int v = BACK; v < FRONT; v += 8) {
-            int v1 = Math.min(v + 8, FRONT);
-            if (damage == 2 && v >= -6 && v <= 3) continue;
-            // Each shingle row has a lip. All plank joints share the same sloped plane.
-            for (int u = OUTER; u < INNER; u += 10) {
-                int u1 = Math.min(u + 10, INNER);
-                double z0 = roofHeight(u), z1 = roofHeight(u1);
-                int paint = owner.paint(shade(0x456182, ((v - BACK) / 8 + u / 10) % 3 * 6));
-                face(faces, paint, u, v, z0, u1, v, z1, u1, v1, z1, u, v1, z0);
-                if (p.sin() > 0) {
-                    face(faces, shade(paint, -25), u, v, z0, u, v1, z0,
-                            u, v1, z0 + 1.6, u, v, z0 + 1.6);
-                }
-            }
-        }
-        for (int v : new int[]{BACK, FRONT}) {
-            face(faces, TRIM, OUTER, v, roofHeight(OUTER), INNER, v, roofHeight(INNER),
-                    INNER, v, roofHeight(INNER) + 3, OUTER, v, roofHeight(OUTER) + 3);
-        }
-        if (p.sin() > 0) {
-            face(faces, shade(TRIM, -11), OUTER, BACK, -9, OUTER, FRONT, -9,
-                    OUTER, FRONT, -5, OUTER, BACK, -5);
-        }
+    static double roofHeight(double u) {
+        return -10+(u-OUTER)*ROOF_SLOPE;
     }
 
     private static void cuboid(ArrayList<Face> faces, double a, double b, double c, double d,
