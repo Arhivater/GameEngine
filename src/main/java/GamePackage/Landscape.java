@@ -36,7 +36,7 @@ class Landscape {
         riverX=(riverCell+1)*TILE;
         bridges=m.layout==null ? Crossing.bridges:m.layout.bridges;
         int[][] roads=m.layout==null ? Crossing.roads:m.layout.paths.toArray(int[][]::new);
-        scenery=m.nature.PlayerEntity.stream().filter(e -> e.origin!=Ruins).toList();
+        scenery=m.nature.PlayerEntity.stream().filter(e -> e.origin!=Ruins && !BuildingDamage.structure(e.origin)).toList();
         int w=m.GameMap.width,h=m.GameMap.height;
         // Snapshot the initial surface for the background painters.
         TerrainLayout plan=m.terrain();
@@ -559,10 +559,14 @@ class Landscape {
 
     static void flag(Graphics2D g, int x, int y, int c, int tick)
     {
+        flag(g,x,y,c,tick,true);
+    }
+
+    static void flag(Graphics2D g, int x, int y, int c, int tick, boolean heraldry) {
         double dy=3*Math.sin(tick*.14);
         line(g,0x392c22,3,x,y-4,x,y+42);
         poly(g,c,x,y,x+18,y+3,x+36,y+dy,x+30,y+10+dy,x+37,y+20+dy,x+17,y+23,x,y+20);
-        diamond(g,GOLD,x+13,y+11,5);
+        if (heraldry) diamond(g,GOLD,x+13,y+11,5);
         diamond(g,BRASS,x,y-4,3);
     }
 
@@ -604,11 +608,10 @@ class Landscape {
         if(e.origin==Mine || e.origin==Shaft) mine(g,x,y);
         else if(e.origin==Pine) pine(g,x,y+55,115);
         else if(e.origin==Rock) rock(g,x,y+33,58);
-        else building(g,e);
+        else building(g,e,TeamLivery.forOwner(e.location.world.m,e.owner));
     }
 
-    static void building(Graphics2D g, GameEntity e)
-    {
+    static void building(Graphics2D g, GameEntity e, TeamLivery livery) {
         int x=e.centerX()*30,y=e.centerY()*30;
         oval(g,0x65262a20,x+3,y+37,e.width()*31,48);
         if(e.origin==Keep)
@@ -626,8 +629,8 @@ class Landscape {
             box(g,0x302a29,x-21,y+46,42,4);
             for(int a:new int[]{-56,56})
             {
-                poly(g,0x285881,x+a-12,y+15,x+a+12,y+15,x+a+12,y+47,x+a,y+57,x+a-12,y+47);
-                diamond(g,GOLD,x+a,y+33,7);
+                poly(g,livery.paint(0x285881),x+a-12,y+15,x+a+12,y+15,x+a+12,y+47,x+a,y+57,x+a-12,y+47);
+                if (livery!=TeamLivery.NEUTRAL) diamond(g,GOLD,x+a,y+33,7);
             }
         }
         else {

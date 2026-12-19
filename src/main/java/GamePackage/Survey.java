@@ -31,7 +31,7 @@ class Survey {
         g.clip(path);
     }
 
-    static void ground(Graphics2D g,Mission m)
+    static void ground(Graphics2D g,Mission m,SideColors colors)
     {
         Map map=m.map();
         Rectangle clip=Camera.clip(g,map);
@@ -137,7 +137,8 @@ class Survey {
                         }
                         else if(saved!=0)
                         {
-                            var copy=new GameEntity(t,map,(saved&256)!=0 ? m.enemy:m.TheHuman,
+                            Player owner=(saved&Map.SEEN_NEUTRAL)!=0 ? m.nature:(saved&256)!=0 ? m.enemy:m.TheHuman;
+                            var copy=new GameEntity(t,map,owner,
                                     x-(saved&3)-((saved>>9)&4),y-((saved>>2)&3)-((saved>>10)&4),(saved>>4)&3,true);
                             copy.building=(saved&64)!=0 ? Sites.TIME:0;
                             copy.plinth=(saved&512)!=0;
@@ -145,7 +146,7 @@ class Survey {
                             Graphics2D cell=(Graphics2D)g.create();
                             cell.clipRect(u,v,TILE,TILE);
                             Graphics2D silhouette=camera.upright(cell,copy.centerX()*30,copy.centerY()*30);
-                            Workshop.structure(silhouette,copy,0,camera);
+                            Workshop.structure(silhouette,copy,0,camera,colors);
                             silhouette.dispose();
                             cell.dispose();
                         }

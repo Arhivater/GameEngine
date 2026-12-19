@@ -13,30 +13,35 @@ class Workshop {
 
     static void structure(Graphics2D g,GameEntity e,int tick,Camera camera)
     {
+        structure(g,e,tick,camera,SideColors.PLAYERS);
+    }
+
+    static void structure(Graphics2D g, GameEntity e, int tick, Camera camera, SideColors colors) {
         if (e.origin == Keep && Kingdom.human(e) && e.building == 0) {
-            Kingdom.house(g,e,tick,camera);
+            Kingdom.house(g,e,tick,camera,colors);
             return;
         }
         int width = camera == null ? e.width()*TILE : camera.width(e);
         int height = camera == null ? e.height()*TILE : camera.height(e);
         BuildingDamage.render(g,e,e.centerX()*30,e.centerY()*30,width,height,tick,
-                layer -> paintStructure(layer,e,tick,camera));
+                layer -> paintStructure(layer,e,tick,camera,colors));
     }
 
-    private static void paintStructure(Graphics2D g, GameEntity e, int tick, Camera camera) {
+    private static void paintStructure(Graphics2D g, GameEntity e, int tick, Camera camera, SideColors colors) {
         int cx=e.centerX()*30,cy=e.centerY()*30;
         int w=camera==null ? e.width()*TILE:camera.width(e),h=camera==null ? e.height()*TILE:camera.height(e);
         int x=cx-w/2,y=cy-h/2,angle=camera==null ? e.rotation:camera.orientation(e);
         if(e.origin==Camp || e.origin==Keep && !Kingdom.human(e))
         {
-            Landscape.building(g,e);
-            if(tick>0) Landscape.flag(g,cx,cy-161,e.origin==Keep ? BLUE:RED,tick);
+            TeamLivery livery=colors.inWorld(e.location.world.m,e.owner);
+            Landscape.building(g,e,livery);
+            if(tick>0) Landscape.flag(g,cx,cy-161,livery.paint(0x567fc7),tick,livery!=TeamLivery.NEUTRAL);
             return;
         }
         int phase=(tick/12+e.id)%4;
         if(Kingdom.human(e) && e.origin!=Lamp && e.building==0)
         {
-            Kingdom.house(g,e,tick,camera);
+            Kingdom.house(g,e,tick,camera,colors);
             return;
         }
         oval(g,0x82151222,cx+10,cy+18,w*.56,h*.47);
@@ -337,7 +342,7 @@ class Workshop {
         Graphics2D ghost=camera.upright(g,shape.centerX()*30,shape.centerY()*30);
         ghost.setComposite(AlphaComposite.SrcOver.derive(.56f));
         shape.plinth=plan.slope();
-        structure(ghost,shape,m.tick,camera);
+        structure(ghost,shape,m.tick,camera,game.sideColors);
         ghost.dispose();
         for(int i=plan.x();i<plan.x()+plan.w();i++) for(int j=plan.y();j<plan.y()+plan.h();j++)
         {

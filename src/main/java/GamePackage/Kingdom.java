@@ -199,6 +199,10 @@ final class Kingdom {
 
     static void house(Graphics2D g,GameEntity e,int tick,Camera camera)
     {
+        house(g,e,tick,camera,SideColors.PLAYERS);
+    }
+
+    static void house(Graphics2D g, GameEntity e, int tick, Camera camera, SideColors colors) {
         int cx=e.centerX()*30,cy=e.centerY()*30;
         int w=camera==null ? e.width()*60:camera.width(e),h=camera==null ? e.height()*60:camera.height(e);
         int angle=camera==null ? e.rotation:camera.orientation(e);
@@ -236,8 +240,8 @@ final class Kingdom {
 
             hoist.dispose();
         }
-        else if (t == Keep) TownHall.draw(f,e,camera==null ? angle*Camera.QUARTER:camera.hallHeading(e),p,tick);
-        else hall(f,e,p,tick,w,h,angle);
+        else if (t == Keep) TownHall.draw(f,e,camera==null ? angle*Camera.QUARTER:camera.hallHeading(e),p,tick,colors);
+        else hall(f,e,p,tick,w,h,angle,colors.inWorld(m,e.owner));
         if(t!=Keep && (t!=Shaft || angle!=0))
         {
             int dx=Map.dx[6-2*angle],dy=Map.dy[6-2*angle];
@@ -464,8 +468,7 @@ final class Kingdom {
         } else diamond(g, BRASS, hook, load, 3);
     }
 
-    static void hall(Graphics2D g,GameEntity e,int p,int tick,int w,int h,int angle)
-    {
+    private static void hall(Graphics2D g, GameEntity e, int p, int tick, int w, int h, int angle, TeamLivery livery) {
         var t=e.origin;
         int half=w/2-10,base=h/2-13;
         int height=t==Tower ? 141:t==Shrine ? 113:t==Shop ? 76:82;
@@ -499,7 +502,8 @@ final class Kingdom {
         {
             int x=s*(half-12);
             blocks(g,x-18,top-29,36,height+26,12,0x83716c);
-            box(g,0x243b78,x-11,top+4,22,48);diamond(g,GOLD,x,top+23,7);
+            box(g,livery.paint(0x243b78),x-11,top+4,22,48);
+            if(livery!=TeamLivery.NEUTRAL) diamond(g,GOLD,x,top+23,7);
             roof(g,x,top-23,52,58,color);
             torch(g,x,base-16,tick,.72);
         }
@@ -508,9 +512,9 @@ final class Kingdom {
         {
             int side=angle==3 ? -1:1;
             int edge=side*(half-16);
-            box(g,0x1b2c52,edge-10,top+6,21,34);
-            poly(g,0x325b8f,edge-9,top+8,edge+9,top+8,edge+9,top+42,edge,top+34,edge-9,top+42);
-            diamond(g,GOLD,edge,top+19,6);
+            box(g,livery.paint(0x1b2c52),edge-10,top+6,21,34);
+            poly(g,livery.paint(0x325b8f),edge-9,top+8,edge+9,top+8,edge+9,top+42,edge,top+34,edge-9,top+42);
+            if(livery!=TeamLivery.NEUTRAL) diamond(g,GOLD,edge,top+19,6);
             if(angle==2) {
                 blocks(g,-25,base-41,50,41,11,0x765948);
                 box(g,BEAM,-22,base-29,44,8);
@@ -519,7 +523,7 @@ final class Kingdom {
         if(t==Tower || t==Shrine) {
             int y=top-74;
             line(g,GOLD,3,0,y-43,0,y);
-            Landscape.flag(g,0,y-34,AZURE,tick);
+            Landscape.flag(g,0,y-34,livery.paint(AZURE),tick,livery!=TeamLivery.NEUTRAL);
             diamond(g,GOLD,0,y-41,5);
         }
         if (t == Yard) {
@@ -536,7 +540,7 @@ final class Kingdom {
                 line(g,0xe4c6a0,4,27*s,top+21,-27*s,top-29);
             }
             diamond(g,0xe7a640,0,top,20);
-            diamond(g,AZURE,0,top,15);
+            diamond(g,livery.paint(AZURE),0,top,15);
             if(p>=0) for(int i=0;i<=p;i++) diamond(g,GOLD,-51+i*13,base-10,5);
         }
         if(t==Tower)

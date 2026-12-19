@@ -11,7 +11,8 @@ import static GamePackage.Mission.Command.*;
 import static GamePackage.Landscape.TILE;
 
 class Hud {
-    static final Rectangle mini=new Rectangle(1680,845,218,218);
+    static final Rectangle mini=new Rectangle(1694,875,190,190);
+    static final Rectangle SIDE_COLORS_BUTTON=new Rectangle(1680,837,218,31);
     private final View view;
     private static final int GRID=1354,ROW=846,STEP=74,CELL=66,ROW_STEP=73;
     private static final int CARD_COLUMNS=13,CARDS_PER_PAGE=CARD_COLUMNS*2;
@@ -407,6 +408,7 @@ class Hud {
         group(g,m);
         commandGrid(g,m);
         minimap(g,m);
+        sideColorsButton(g);
         view.button(g,keys.key("layer")+(m.world.layer==0 ? "  Поверхность":"  Подземелье"),1680,TOP+12,218,40,false,view.game::layer);
         Rectangle compass=new Rectangle(1619,TOP+12,47,40);
         view.button(g,(m.cameraTurn==0 ? "С":(m.cameraTurn+1)+"/16"),compass.x,compass.y,compass.width,compass.height,
@@ -433,6 +435,12 @@ class Hud {
         if(!detail.isEmpty()) hint=detail;
         String tooltip=commandHint(view.mouse);
         if(!tooltip.isEmpty()) hint=tooltip;
+        if (SIDE_COLORS_BUTTON.contains(view.mouse))
+        {
+            String key=keys.key("sideColors");
+            hint="Цвета сторон: "+view.game.sideColors.label+"  •  Только ваш экран  •  ЛКМ"+
+                    (key.equals("—") ? "":" / "+key);
+        }
         if(view.mouse.x>=1060 && view.mouse.x<=1250 && view.mouse.y>=0 && view.mouse.y<TOP)
             hint="Далее  •  "+Rules.phaseName[(m.battle.phase()+1)%4]+" через "+m.battle.left()+" с";
         if(compass.contains(view.mouse))
@@ -473,8 +481,8 @@ class Hud {
         bevel(stage,0,0,344,456,BRASS);
         text(stage,(m.keep.alive() ? "Ратуша" : "Руины")+"   •   Т"+m.keep.hallTier()+"   •   "+m.keep.width()+"×"+m.keep.height(),172,30,19,GOLD,true,false);
         stage.translate(172,302);
-        if (m.ruins!=null) TownHall.site(stage,m,heading,TownHall.ruinFrame(m));
-        else TownHall.draw(stage,m.keep,heading,Kingdom.cycle(m.keep,m.tick),m.tick);
+        if (m.ruins!=null) TownHall.site(stage,m,heading,TownHall.ruinFrame(m),view.game.sideColors);
+        else TownHall.draw(stage,m.keep,heading,Kingdom.cycle(m.keep,m.tick),m.tick,view.game.sideColors);
         stage.translate(-172,-302);
         text(stage,"Колесо мыши   •   Ракурс "+(heading+1)+" / "+Animation.DIRECTIONS,
                 172,438,16,PAPER,true,false);
@@ -484,6 +492,7 @@ class Hud {
     private void portrait(Graphics2D g, Mission m)
     {
         GameEntity e=m.active();
+        if (e!=null && e.owner!=m.TheHuman && !m.world.visible(e)) e=null;
         if (inspectedHall != e) {
             inspectedHall = null;
             hallOffset = 0;
@@ -506,19 +515,20 @@ class Hud {
             if (e == m.ruins) {
                 icon.translate(0,20);
                 icon.scale(.47,.47);
-                TownHall.site(icon,m,hallDirection(m),TownHall.ruinFrame(m));
+                TownHall.site(icon,m,hallDirection(m),TownHall.ruinFrame(m),view.game.sideColors);
                 if (PORTRAIT.contains(view.mouse)) inspectHall(g,m);
             } else if (e == m.keep && Kingdom.human(e)) {
-                TownHall.draw(icon,e,hallDirection(m),Kingdom.cycle(e,m.tick),m.tick);
+                TownHall.draw(icon,e,hallDirection(m),Kingdom.cycle(e,m.tick),m.tick,view.game.sideColors);
                 if (PORTRAIT.contains(view.mouse)) inspectHall(g,m);
             } else {
                 icon.translate(-x,-y);
                 if(!BuildingDamage.structure(e.origin)) Landscape.icon(icon,e);
-                else Workshop.structure(icon,e,m.tick);
+                else Workshop.structure(icon,e,m.tick,null,view.game.sideColors);
             }
             icon.dispose();
         }
         bevel(g,20,851,162,162,BRASS);
+        if (!e.mobile() && (e==m.ruins || BuildingDamage.structure(e.origin))) ownership(g,m,e);
         String name=Trials.name(e.origin,m.battle.side(e));
         if (e == m.keep && m.technology.humans(e.owner)) name = "Ратуша • Т"+e.hallTier();
         label(g,name,198,885,name.length()>13 ? 16:name.length()>10 ? 19:23,GOLD);
@@ -724,12 +734,42 @@ class Hud {
         else view.game.center(x,y);
     }
 
+    private void sideColorsButton(Graphics2D g) {
+        var mode = view.game.sideColors;
+        var area = SIDE_COLORS_BUTTON;
+        int trim = area.contains(view.mouse) ? PAPER : BRASS;
+        box(g,0x231823,area.x,area.y,area.width,area.height);
+        bevel(g,area.x,area.y,area.width,area.height,trim);
+        for (int i=0; i<3; i++)
+            box(g,i==mode.ordinal() ? GOLD : 0x806950,area.x+10+6*i,area.y+10,4,11);
+        int size = 15;
+        while (size>11 && g.getFontMetrics(SANS.deriveFont((float)size)).stringWidth(mode.label)>area.width-46)
+            size--;
+        text(g,mode.label,area.x+122,area.y+21,size,PAPER,true,false);
+        view.buttons.add(new View.Button(area,view.game::cycleSideColors));
+    }
+
+    private void ownership(Graphics2D g, Mission m, GameEntity e) {
+        var side = SideColors.side(m,e.owner);
+        var livery = view.game.sideColors.inWorld(m,e.owner);
+        String label = side==SideColors.Side.NEUTRAL ? "Нейтральное" : side.label+" · "+livery.label;
+        box(g,0xeb191018,25,984,152,23);
+        diamond(g,livery.swatch(),38,995,5);
+        text(g,label,109,1000,13,PAPER,true,false);
+    }
+
+    static boolean mapMarker(Mission m, GameEntity e) {
+        if (!m.world.visible(e)) return false;
+        return SideColors.side(m,e.owner)!=SideColors.Side.NEUTRAL ||
+                e==m.ruins || !e.mobile() && BuildingDamage.structure(e.origin);
+    }
+
     private void minimap(Graphics2D g, Mission m)
     {
         Graphics2D gg=(Graphics2D)g.create(mini.x,mini.y,mini.width,mini.height);
         gg.drawImage(view.ground.chart,0,0,mini.width,mini.height,null);
         Survey.chart(gg,m,mini.width,mini.height);
-        double sx=mini.width/(double)m.GameMap.width,sy=mini.height/(double)m.GameMap.height;
+        double sx=mini.width/(double)m.map().width,sy=mini.height/(double)m.map().height;
         for(int i=0;i<m.caches().length;i++)
         {
             if((m.supplies&(1<<i))!=0) continue;
@@ -737,12 +777,19 @@ class Hud {
             if(m.world.layer==0 && m.map().known(0,p[0],p[1])) diamond(gg,GOLD,(p[0]+.5)*sx,(p[1]+.5)*sy,4);
         }
         GameEntity objective=m.stage==3 || !m.hasKeep() ? m.camp:m.keep;
-        for(Player player:new Player[]{m.TheHuman,m.enemy})
+        for(Player player:new Player[]{m.TheHuman,m.enemy,m.nature})
             for(GameEntity e:player.PlayerEntity)
             {
-                if(!m.world.visible(e)) continue;
+                if(!mapMarker(m,e)) continue;
                 double x=e.centerX()*sx/2,y=e.centerY()*sy/2;
-                int c=e.owner==m.enemy ? 0xff6947:0x84e7ff;
+                int c=view.game.sideColors.onMap(m,e.owner);
+                if (SideColors.side(m,e.owner)==SideColors.Side.NEUTRAL)
+                {
+                    oval(gg,INK,x,y,6,6);
+                    oval(gg,c,x,y,4.5,4.5);
+                    oval(gg,INK,x,y,1.9,1.9);
+                    continue;
+                }
                 if(e==objective)
                 {
                     gg.setStroke(new BasicStroke(2));

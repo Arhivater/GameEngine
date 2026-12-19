@@ -23,6 +23,7 @@ class Map {
     final byte[][] floor,altitude;
     final int[][] sight;
     final byte[][] memory,objects;
+    static final int SEEN_NEUTRAL = 1<<14;
     final short[] silhouettes;
 
     int index(int x,int y) { return x+y*width; }
@@ -59,7 +60,7 @@ class Map {
                 1024 | ((x-e.x)&3) | ((y-e.y)&3)<<2 | e.rotation<<4 | (e.building>0 ? 64:0) |
                 ((x-e.x)&4)<<9 | ((y-e.y)&4)<<10 |
                 (e.HitPoints<e.origin.HitPointsMax/2 ? 128:0) | (world!=null && e.owner==world.m.enemy ? 256:0) |
-                (e.plinth ? 512:0));
+                (e.plinth ? 512:0) | (world!=null && e.owner==world.m.nature ? SEEN_NEUTRAL:0));
     }
 
     boolean remembersGate(int side,int x,int y)

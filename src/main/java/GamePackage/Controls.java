@@ -30,6 +30,7 @@ class Controls {
         add("cameraRight","Повернуть вид вправо",1,ALL,-1,ALT|VK_RIGHT);
         add("cameraReset","Вернуть исходный ракурс",1,ALL,-1,ALT|VK_UP);
         add("layer","Сменить слой",1,ALL,-1,'L');
+        add("sideColors","Цвета сторон",1,ALL,-1,ALT|VK_A);
         add("home","К заставе",1,ALL,-1,VK_HOME);
         add("end","Район лагеря",1,ALL,-1,VK_END);
         add("alert","Последняя тревога",1,ALL,-1,VK_BACK_SPACE);

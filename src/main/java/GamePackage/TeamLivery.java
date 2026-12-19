@@ -23,8 +23,12 @@ enum TeamLivery {
 
     static TeamLivery forOwner(Mission mission, Player owner) {
         if (owner==mission.TheHuman) return mission.playerLivery;
-        if (owner==mission.enemy) return mission.playerLivery==RED ? BLUE:RED;
+        if (owner==mission.enemy) return opponentOf(mission.playerLivery);
         return NEUTRAL;
+    }
+
+    static TeamLivery opponentOf(TeamLivery player) {
+        return player==RED ? BLUE:RED;
     }
 
     /** Re-map only opted-in paint and fabric swatches; keep their shading. */

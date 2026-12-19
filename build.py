@@ -46,11 +46,11 @@ def build(tmp):
     tests = tmp / "tests"
     compile_java(tests, "src/test/java", BUILD / "game.jar")
     cp = os.pathsep.join(map(str, (tests, BUILD / "game.jar")))
-    for name in ("MissionTest", "TechnologyTest", "HumanTierTest", "TownHallTest", "TownHallEntranceTest", "RuinsTest", "BuildingDamageTest", "RepairTest", "HumanAnimationTest", "ElevationTest", "TerrainCoreTest", "SurfaceProbe", "MapEditorTest", "GeneratedTerracesTest", "CompactHudTest", "CameraTest", "GaitTest",
+    for name in ("MissionTest", "TechnologyTest", "HumanTierTest", "TownHallTest", "TownHallEntranceTest", "SideColorsTest", "RuinsTest", "BuildingDamageTest", "RepairTest", "HumanAnimationTest", "ElevationTest", "TerrainCoreTest", "SurfaceProbe", "MapEditorTest", "GeneratedTerracesTest", "CompactHudTest", "CameraTest", "GaitTest",
                  "MobilizationTest", "HealingTest", "LeifPortraitTest", "ContactSheet"):
         run("java", "-Xmx512m", "-ea", "-Djava.awt.headless=true", "-cp", cp, "GamePackage." + name)
     if args.ui:
-        for probe in ("MinimapProbe","InputProbe","EditorProbe","MapEditorProbe","CameraInputProbe"):
+        for probe in ("MinimapProbe","SideColorsProbe","InputProbe","EditorProbe","MapEditorProbe","CameraInputProbe"):
             run(os.getenv("DESKTOP_JAVA", "java"), "-ea", "-Dtesil.testProfile=true", "-Duser.home=" + str(tmp / probe),
                 "-cp", cp, "GamePackage." + probe)
         for phase in ("write", "read"):

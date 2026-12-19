@@ -38,7 +38,7 @@ final class Depth {
         return x>=0 && x<hall.getWidth() && y>=0 && y<hall.getHeight() && (hall.getRGB(x,y)>>>24)>160;
     }
 
-    void ruins(Graphics2D map, Mission m, Camera camera) {
+    void ruins(Graphics2D map, Mission m, Camera camera, SideColors colors) {
         var e = m.keep;
         int x = e.centerX()*30, y = e.centerY()*30;
         var g = camera.upright(map,x,y);
@@ -49,12 +49,12 @@ final class Depth {
         TownHall.placeOnCourtyard(g,half);
         int frame = TownHall.ruinFrame(m);
         double heading = camera.hallHeading(e);
-        TownHall.site(g,m,heading,frame);
+        TownHall.site(g,m,heading,frame,colors);
         g.dispose();
     }
 
     // Render upright like a unit. Only the courtyard follows the pitch of the ground.
-    private void settlement(Graphics2D g, Mission m, GameEntity e, List<GameEntity> visible, Camera camera) {
+    private void settlement(Graphics2D g, Mission m, GameEntity e, List<GameEntity> visible, Camera camera, SideColors colors) {
         int x=e.centerX()*30, y=e.centerY()*30;
         var center=camera.local(x,y);
         paintedAngle = camera.hallHeading(e);
@@ -68,7 +68,7 @@ final class Depth {
         if (half > 90) TownHall.courtyard(f,half,paintedAngle,m.tick,Regalia.health(e),e);
         var building = (Graphics2D)f.create();
         TownHall.placeOnCourtyard(building,half);
-        TownHall.draw(building,e,paintedAngle,Kingdom.cycle(e,m.tick),m.tick);
+        TownHall.draw(building,e,paintedAngle,Kingdom.cycle(e,m.tick),m.tick,colors);
         building.dispose();
         int base = camera.foot(e);
         f.setComposite(AlphaComposite.DstOut);
@@ -93,7 +93,11 @@ final class Depth {
         protected boolean removeEldestEntry(java.util.Map.Entry<Integer,BufferedImage> e) {return size()>192;}
     };
 
-    void object(Graphics2D world,Mission m,GameEntity e,List<GameEntity> visible,Camera camera) {
+    void object(Graphics2D world, Mission m, GameEntity e, List<GameEntity> visible, Camera camera) {
+        object(world,m,e,visible,camera,SideColors.PLAYERS);
+    }
+
+    void object(Graphics2D world,Mission m,GameEntity e,List<GameEntity> visible,Camera camera,SideColors colors) {
         int x=e.centerX()*30,y=e.centerY()*30,base=camera.foot(e);
         Point center=camera.local(x,y);
         int treeY=y+camera.height(e)/2-6;
@@ -103,7 +107,7 @@ final class Depth {
         Graphics2D g=camera.upright(floor,x,y);
         floor.dispose();
         if (e.origin == Keep && Kingdom.human(e) && e.building == 0) {
-            settlement(g,m,e,visible,camera);
+            settlement(g,m,e,visible,camera,colors);
             g.dispose();
             return;
         }
@@ -130,7 +134,7 @@ final class Depth {
         }
         if(!overlap) {
             if(tree!=null) g.drawImage(tree,x-68,treeY-180,null);
-            else Workshop.structure(g,e,m.tick,camera);
+            else Workshop.structure(g,e,m.tick,camera,colors);
             g.dispose();
             return;
         }
@@ -140,7 +144,7 @@ final class Depth {
         f.setComposite(AlphaComposite.SrcOver);
         f.translate(300-x,385-y);
         if(tree!=null) f.drawImage(tree,x-68,treeY-180,null);
-        else Workshop.structure(f,e,m.tick,camera);
+        else Workshop.structure(f,e,m.tick,camera,colors);
         for(var unit:visible) {
             if(!unit.mobile() || camera.foot(unit)>=base) continue;
             Point feet=camera.local(camera.unitX(unit),camera.unitY(unit));

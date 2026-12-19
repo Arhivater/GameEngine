@@ -63,6 +63,17 @@ public class Game extends JFrame {
     GamePrototype placing;
     final SaveGame saves=new SaveGame(Path.of(System.getProperty("user.home"),".tesiliset"));
     final Controls controls=new Controls(saves);
+    SideColors sideColors=SideColors.read(saves);
+
+    void cycleSideColors() {
+        sideColors = sideColors.next();
+        try {
+            sideColors.write(saves);
+        } catch (IOException ex) {
+            notice = "Не удалось запомнить режим цветов";
+        }
+        view.repaint();
+    }
     final View view=new View(this);
     final HashSet<Integer> keys=new HashSet<>();
     final Timer timer;
@@ -233,6 +244,11 @@ public class Game extends JFrame {
         }
         if(controls.is("help",stroke) && (screen==PLAY || screen==PAUSE)) showScreen(HELP);
         if(screen!=PLAY) return;
+        if(controls.is("sideColors",stroke))
+        {
+            cycleSideColors();
+            return;
+        }
         if(controls.is("cameraLeft",stroke) || controls.is("cameraRight",stroke) || controls.is("cameraReset",stroke))
         {
             turnCamera(controls.is("cameraLeft",stroke) ? -1:controls.is("cameraRight",stroke) ? 1:0);

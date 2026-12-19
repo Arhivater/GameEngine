@@ -88,7 +88,7 @@ class View extends JPanel {
 
     private void trials(Graphics2D g)
     {
-        panel(g,145,35,990,650);
+        panel(g,145,35,990,665);
         title(g,"Испытания фракций",640,101,39,PAPER);
         ornament(g,640,122,141);
         int[] sizes={80,-112,-113,112,128};
@@ -140,6 +140,9 @@ class View extends JPanel {
         button(g,"Люди против Людей",190,616,286,45,false,()->startTrial(0,0));
         button(g,"Назад",499,616,282,45,false,game::menu);
         teamColorSelector(g,808,627);
+        TeamLivery rival=TeamLivery.opponentOf(selectedLivery);
+        box(g,rival.swatch(),808,670,13,13);
+        label(g,"Цвет соперника: "+rival.label,829,682,14,MUTE);
     }
     Point drag,mouse=new Point(-1,-1);
     boolean shift,ctrl,scrolling;
@@ -309,6 +312,8 @@ class View extends JPanel {
             diamond(g,c,x+w-1,y+h/2,4);
         }
         int size=h>=48 ? 21:h>=40 ? 17:14;
+        Font font=h>=48 ? SERIF:SANS;
+        while(size>11 && g.getFontMetrics(font.deriveFont((float)size)).stringWidth(name)>w-16) size--;
         text(g,name,x+w/2+1,y+h/2+size/3+2,size,0x140b11,true,h>=48);
         text(g,name,x+w/2,y+h/2+size/3,size,important || over ? GOLD:PAPER,true,h>=48);
     }
@@ -394,7 +399,8 @@ class View extends JPanel {
                         {c.key("layer")+" / "+c.key("DIG"),"Обзор слоя / рыть. ПКМ по ступеням отправляет отряд вниз."},
                         {c.key("EQUIP")+" / "+c.key("SHORE"),"Транспорт у базы / крепление хода. Тесирит везите в святилище."},
                         {c.key("TORCH")+" / "+c.key("LAMP"),"Взять свет / поставить. Ночью в темноте люди теряют точность."},
-                        {c.key("HEAL")+" / "+c.key("speed"),"Перевязка / скорость. Камера — стрелки или ЛКМ на мини-карте."}
+                        {c.key("HEAL")+" / "+c.key("speed"),"Перевязка / скорость. Камера — стрелки или ЛКМ на мини-карте."},
+                        {c.key("sideColors"),"Цвета сторон — только ваш экран. Три режима у мини-карты."}
                 };
                 for(int i=0;i<lines.length;i++)
                 {
@@ -414,7 +420,7 @@ class View extends JPanel {
                     scene.translate(640,291);
                     scene.scale(.62,.62);
                     int heading = new Camera(m).orientation(m.keep)*(Animation.DIRECTIONS/4);
-                    TownHall.destruction(scene,m.keep,heading,game.ruinFrame());
+                    TownHall.destruction(scene,m.keep,heading,game.ruinFrame(),game.sideColors);
                     scene.dispose();
                 } else {
                     panel(g,232,140,816,440);
@@ -507,13 +513,16 @@ class View extends JPanel {
             for(var e:m.nature.PlayerEntity)
                 if(e.origin==Pine && map.hitClip(e.x*60-210,e.y*60-210,420,420) && m.world.visible(e))
                     units.add(e);
+        for (var e:m.nature.PlayerEntity)
+            if (e.origin!=Ruins && !e.mobile() && BuildingDamage.structure(e.origin) && m.world.visible(e))
+                units.add(e);
         units.sort(Comparator.comparingInt(camera::foot).thenComparingInt(e->e.id));
         var foregroundShots = new java.util.LinkedHashMap<GameEntity, ArrowArt.Flight>();
         for(GameEntity e:units)
         {
             if(!e.mobile()) {
                 int reach = e == m.keep ? 760 : 300;
-                if(map.hitClip(e.centerX()*30-reach,e.centerY()*30-reach,2*reach,2*reach)) depth.object(map,m,e,units,camera);
+                if(map.hitClip(e.centerX()*30-reach,e.centerY()*30-reach,2*reach,2*reach)) depth.object(map,m,e,units,camera,game.sideColors);
                 continue;
             }
             var shot = ArrowArt.visible(m,camera,e);
@@ -619,12 +628,12 @@ class View extends JPanel {
             if(day<.95) box(map,((int)((1-day)*72)<<24)|0x0b1546,bounds.x,bounds.y,bounds.width,bounds.height);
         }
         if(m.map().elevation!=null) m.map().elevation.draw(map);
-        Survey.ground(map,m);
+        Survey.ground(map,m,game.sideColors);
         Shape originalClip=map.getClip();
         Survey.clipSight(map,m);
         if(m.world.layer==0) ground.firelight(map,m);
         Kingdom.ground(map,m);
-        if (m.ruins!=null && m.world.visible(m.ruins)) depth.ruins(map,m,camera);
+        if (m.ruins!=null && m.world.visible(m.ruins)) depth.ruins(map,m,camera,game.sideColors);
         m.aftermath.draw(map,m,game.finishing);
         Workshop.draw(map,m);
         StatusPanel.warning(map,m);

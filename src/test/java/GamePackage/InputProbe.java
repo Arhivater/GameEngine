@@ -226,7 +226,7 @@ class InputProbe {
         System.out.println("OK • ruins portrait, reconstruction and Humans vs Humans");
     }
 
-    private static void teamColourMenu(Game g) {
+    static void teamColourMenu(Game g) {
         g.menu();
         button(g,310,355);
         assert g.screen==Game.Screen.BRIEFING;

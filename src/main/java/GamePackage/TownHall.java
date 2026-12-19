@@ -533,6 +533,7 @@ final class TownHall {
             line(g,color,1.5,u,top+10+notch,u,top+20);
             line(g,livery.paint(0x689ccd),1,u,top,u,top+1);
         }
+        if (livery==TeamLivery.NEUTRAL) return;
         int u=12,v=(int)Math.round(Math.sin(t-u*.26)*u*.25);
         double at=x+p.exactX(u,v);
         double h=y+p.exactDepth(u,v)*HALL_PITCH+11+Math.sin(t-u*.26)*2.5;
@@ -854,7 +855,7 @@ final class TownHall {
         }
         var stitching=(Graphics2D)g.create();
         stitching.clip(shell);
-        if (Math.abs(rear.cos)>.23) {
+        if (livery!=TeamLivery.NEUTRAL && Math.abs(rear.cos)>.23) {
             clothEmblem(stitching,rear,6,.16,livery.paint(0x243b59),phase);
             clothEmblem(stitching,rear,4.6,.12,GOLD,phase);
             clothEmblem(stitching,rear,2.1,.059,0xffdda1,phase);
@@ -997,7 +998,7 @@ final class TownHall {
                 for (int s : new int[]{-1,1})
                     line(g,EDGE,3,0,peak,half*s,top);
                 line(g,BEAM,5,0,peak,0,top);
-                if (face == 0) {
+                if (face == 0 && livery!=TeamLivery.NEUTRAL) {
                     diamond(g,INK,0,top-16,13);
                     diamond(g,BRASS,0,top-16,10);
                     diamond(g,livery.paint(AZURE),0,top-16,7);
@@ -1935,7 +1936,11 @@ final class TownHall {
     }
 
     static void draw(Graphics2D g, GameEntity e, double heading, int phase, int clock) {
-        paint(g,e,heading,phase,clock,-1);
+        draw(g,e,heading,phase,clock,SideColors.PLAYERS);
+    }
+
+    static void draw(Graphics2D g, GameEntity e, double heading, int phase, int clock, SideColors colors) {
+        paint(g,e,heading,phase,clock,-1,colors);
     }
 
     private static void wreckage(Graphics2D g, Projection p, int tier, int frame) {
@@ -1985,17 +1990,21 @@ final class TownHall {
     }
 
     static void site(Graphics2D g, Mission m, double heading, int frame) {
+        site(g,m,heading,frame,SideColors.PLAYERS);
+    }
+
+    static void site(Graphics2D g, Mission m, double heading, int frame, SideColors colors) {
         if (m.ruins.workTime==0) {
-            destruction(g,m.keep,heading,frame);
+            destruction(g,m.keep,heading,frame,colors);
             return;
         }
         int phase = m.ruins.workTime*Animation.POSES/Repair.duration(m);
         double built = (phase+1.)/Animation.POSES;
-        destruction(g,m.keep,heading,Animation.POSES-1);
+        destruction(g,m.keep,heading,Animation.POSES-1,colors);
         var house = (Graphics2D)g.create();
         int rise = (int)(built*(m.keep.hallTier()==1 ? 275 : 375));
         house.clipRect(-ART_HALF_WIDTH,100-rise,2*ART_HALF_WIDTH,rise);
-        paint(house,m.keep,heading,-1,m.tick,-1);
+        paint(house,m.keep,heading,-1,m.tick,-1,colors);
         house.dispose();
         // Lift the work platform with the top course, including the last roof courses.
         int deck = 77-(int)(rise*.74);
@@ -2012,7 +2021,11 @@ final class TownHall {
     }
 
     static void destruction(Graphics2D g, GameEntity e, double heading, int frame) {
-        paint(g,e,heading,-1,frame*3,frame);
+        destruction(g,e,heading,frame,SideColors.PLAYERS);
+    }
+
+    static void destruction(Graphics2D g, GameEntity e, double heading, int frame, SideColors colors) {
+        paint(g,e,heading,-1,frame*3,frame,colors);
     }
 
     private static double upgradeProgress(GameEntity e) {
@@ -2025,7 +2038,7 @@ final class TownHall {
         return tier+(progress >= (tier==1 ? .24:.65) ? 1:0);
     }
 
-    private static void paint(Graphics2D g, GameEntity e, double heading, int phase, int clock, int ruin) {
+    private static void paint(Graphics2D g, GameEntity e, double heading, int phase, int clock, int ruin, SideColors colors) {
         var p = Projection.at(heading);
         int tick = idleFrame(clock)*3;
         int damage = ruin<0 && !e.alive() ? 0 : Regalia.health(e);
@@ -2036,7 +2049,7 @@ final class TownHall {
         double built = tier >= 2 ? 1 : Math.clamp((progress-.12)*1.6,0,1);
         double fort = tier == 3 ? 1 : tier == 2 ? progress : 0;
         int level = hallLevel(tier,progress);
-        TeamLivery livery=level==1 ? TeamLivery.forOwner(mission,e.owner):TeamLivery.BLUE;
+        TeamLivery livery=level==1 ? colors.inWorld(mission,e.owner):TeamLivery.BLUE;
         int age = ruin < 0 ? ringing(e) : -1;
         if (e.width()<GamePrototype.Keep.width) foundation(g,p,e.plinth);
         else if (ruin<0) oval(g,0x33171119,0,42,106,38);
