@@ -51,7 +51,9 @@ final class TownHallEntranceTest {
                 for (int y=apex-37;y<apex+13;y++) for (int px=x-18;px<=x+18;px++) {
                     int c=image.getRGB(px,y);
                     int r=c>>16&255, g=c>>8&255, b=c&255;
-                    if ((c>>>24)<180 || b<=g+17 || g<=r+12) continue;
+                    // The saturated pennant must stay above the roof; the
+                    // less saturated tiles are now blue for the player too.
+                    if ((c>>>24)<180 || b-r<95 || b-g<45) continue;
                     assert y<apex+1 : "blue flag crosses the roof peak at "+heading+" / "+wind;
                     visible=true;
                 }
@@ -343,8 +345,25 @@ final class TownHallEntranceTest {
             }
         }
         assert tiles>1200 && turnedRed>=tiles*.9 && turnedGrey>=tiles*.9 : "main roof did not follow owner";
-        assert Arrays.equals(blue.getRGB(172,106,28,21,null,0,28),
-                red.getRGB(172,106,28,21,null,0,28)) : "the bell canopy should keep its material";
+        int gold=0;
+        for (int y=151;y<173;y++) for (int x=213;x<235;x++) {
+            int before=blue.getRGB(x,y);
+            int r=before>>16&255,g=before>>8&255,b=before&255;
+            if (r>180 && g>135 && g>b+62
+                    && before==red.getRGB(x,y) && before==neutral.getRGB(x,y)) gold++;
+        }
+        assert gold>12;
+        int bellTiles=0, bellRed=0, bellGrey=0;
+        for (int y=118;y<134;y++) for (int x=207;x<240;x++) {
+            int before=blue.getRGB(x,y), after=red.getRGB(x,y), grey=neutral.getRGB(x,y);
+            int b=before&255,g=before>>8&255,r=before>>16&255;
+            if ((before>>>24)>200 && b>r+28 && b>g+18) {
+                bellTiles++;
+                if ((after>>16&255)>(after&255)+20) bellRed++;
+                if (Math.abs((grey>>16&255)-(grey&255))<=2) bellGrey++;
+            }
+        }
+        assert bellTiles>120 && bellRed>=bellTiles*.9 && bellGrey>=bellTiles*.9 : "belfry roof did not follow owner";
     }
 
     private static void liveryFollowsOwner(Mission mission) {

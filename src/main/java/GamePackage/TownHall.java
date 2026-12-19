@@ -1637,7 +1637,7 @@ final class TownHall {
         if (damage==3) roofDamage(tower,p,foot-48,27);
         else {
             double apex=foot-73;
-            towerRoof(tower,p,27,foot-48,25,0x854032,false);
+            towerRoof(tower,p,27,foot-48,25,livery.paint(COTTAGE_TILE),false);
             cottageEaveOutline(tower,p,27,foot-48);
             // The old cloth started only 13 units above the apex and was
             // 20 units tall: it extended through the roof even at rest.
