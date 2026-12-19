@@ -559,7 +559,27 @@ final class WorkerArt {
             outline(headOutline, 1.40f);
             fillShell(skinRim, chinRim, chin);
             fillShell(crownRim, hairRim, mane);
+            if (foreman && !portraitDetail) {
+                mapNeck(jaw, side, front, up);
+            }
             liveFace(head, skull, visible, sideView, foreman && !portraitDetail ? silhouette(skinRim, chinRim) : null);
+        }
+    }
+
+    private void mapNeck(Point jaw, Point side, Point front, Point up) {
+        // The small sprite needs a solid neck between the jaw and the collar.
+        // Overlap only the inside of the jaw's lower edge; keep the outer silhouette.
+        Point top = jaw.sub(front.scale(.65)).add(up.scale(.30));
+        Point base = p.mount(0, 1.17, 1.17);
+        Point l = top.sub(side.scale(1.70));
+        Point r = top.add(side.scale(1.70));
+        Point lowerL = base.sub(p.across.scale(1.96));
+        Point lowerR = base.add(p.across.scale(1.96));
+        facet(shade(skin, -26), l, r, lowerR, lowerL);
+        if (depth(side) >= 0) {
+            facet(shade(skin, -12), top, r, lowerR, base);
+        } else {
+            facet(shade(skin, -12), l, top, base, lowerL);
         }
     }
 
@@ -657,7 +677,11 @@ final class WorkerArt {
                 if (foreman) {
                     foremanMouth(head, facing, near);
                 }
-                nose(head, facing, sideView);
+                if (mapFace) {
+                    mapNose(head, sideView);
+                } else {
+                    nose(head, facing, sideView);
+                }
             }
             if (!foreman) {
                 chinAndMouth(head, facing, near);
@@ -676,6 +700,19 @@ final class WorkerArt {
         if (militia) {
             helmet(head.center, head.side, head.front, head.up);
         }
+    }
+
+    private void mapNose(HeadSpace head, double sideView) {
+        // At three quarters use one joined plane under the highlight, not two
+        // separately rasterized triangles competing with the near eye or moustache.
+        Point bridge = head.point(0, 3.78, .95);
+        Point tip = head.point(0, 4.77 + noseShape * .33, -.95);
+        Point lower = head.point(0, 3.92, -1.91);
+        Point l = head.point(-.91, 3.70, -1.37);
+        Point r = head.point(.91, 3.70, -1.37);
+        facet(shade(skin, -11), bridge, l, lower, r, tip);
+        facet(shade(skin, 18), bridge, tip, lower, sideView >= 0 ? r : l);
+        ink(shade(skin, -23), .59, lower.to(l,.63), lower.to(r,.63));
     }
 
     private void mapProfile(HeadSpace head, int near) {

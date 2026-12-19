@@ -92,6 +92,18 @@ final class WorkerFaceTest {
                 }
             }
         }
+        // The small sprite must show neck skin across the former dark jaw seam,
+        // from the reported rear-quarter view, its mate and the opposite angle.
+        var idle = new WorkerPose(IDLE, 5/16., 0, false);
+        for (int angle : new int[]{9,15,1}) {
+            var frame = WorkerArt.render(idle, angle, EQUIPPED, NONE, TeamLivery.BLUE, id, 0, false);
+            int visible = 0;
+            for (int x=94;x<=102;x++) {
+                int rgb=frame.getRGB(x,58);
+                if (rgb == 0xffad6c38 || rgb == 0xffbb7a46) visible++;
+            }
+            assert visible > 0 : "black jaw seam cut neck " + (angle+1);
+        }
         var card = WorkerArt.portrait(id, 0, false, TeamLivery.BLUE, 0);
         // Lit throat and shaded side must both read above the collar.
         assert card.getRGB(82,98) != card.getRGB(91,101) : "flat portrait neck";
