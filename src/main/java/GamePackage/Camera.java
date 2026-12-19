@@ -76,6 +76,39 @@ final class Camera {
         }
     }
 
+    /** Held-key viewport travel follows render time, never simulation speed. */
+    static final class Pan {
+        private static final double PIXELS_PER_SECOND = 600;
+        private static final long MAX_FRAME_NANOS = 40_000_000L;
+        private double remainderX, remainderY;
+
+        void reset() {
+            remainderX = 0;
+            remainderY = 0;
+        }
+
+        void advance(Mission mission, int horizontal, int vertical, long nanos) {
+            if ((horizontal | vertical) == 0 || nanos <= 0) {
+                return;
+            }
+            var camera = new Camera(mission);
+            // A delayed repaint should not teleport the view across the map.
+            double distance = PIXELS_PER_SECOND * Math.min(nanos, MAX_FRAME_NANOS)
+                    / 1_000_000_000.0 / camera.zoom();
+            double angle = -camera.heading() * STEP;
+            double sin = Math.sin(angle), cos = Math.cos(angle);
+            double x = camera.centerX + remainderX + distance * (horizontal*cos - vertical*sin);
+            double y = camera.centerY + remainderY + distance * (horizontal*sin + vertical*cos);
+            int requestedX = (int)Math.round(x), requestedY = (int)Math.round(y);
+            int clampedX = clampCenter(requestedX, mission.map().width*TILE);
+            int clampedY = clampCenter(requestedY, mission.map().height*TILE);
+            mission.cameraX = clampedX - WORLD_W/2;
+            mission.cameraY = clampedY - WORLD_H/2;
+            remainderX = clampedX == requestedX ? x-requestedX : 0;
+            remainderY = clampedY == requestedY ? y-requestedY : 0;
+        }
+    }
+
     private final int centerX, centerY;
     private final double zoom;
     private final double fraction, heading, cos, sin;

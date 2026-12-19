@@ -8,7 +8,44 @@ import static GamePackage.Game.*;
 import static GamePackage.GamePrototype.*;
 
 public final class CameraTest {
+    private static void smoothPan() {
+        var mission = new Mission(50,50);
+        mission.cameraX=1000;
+        mission.cameraY=1000;
+        var pan = new Camera.Pan();
+        for (int i=0;i<10;i++) pan.advance(mission,1,0,10_000_000L);
+        assert mission.cameraX==1060 && mission.cameraY==1000;
+        pan.advance(mission,1,0,250_000_000L);
+        assert mission.cameraX==1084 : "long repaint becomes a camera jump";
+        mission.cameraTurn=1;
+        mission.cameraX=1000;
+        mission.cameraY=1000;
+        pan.reset();
+        for (int i=0;i<100;i++) pan.advance(mission,1,0,1_000_000L);
+        int x=mission.cameraX,y=mission.cameraY;
+        mission.cameraX=1000;
+        mission.cameraY=1000;
+        pan.reset();
+        for (int i=0;i<10;i++) pan.advance(mission,1,0,10_000_000L);
+        assert mission.cameraX==x && mission.cameraY==y : "camera speed changes with repaint rate";
+        assert x>1000 && y<1000 : "rotated camera pan changed direction";
+        mission.cameraTurn=0;
+        mission.cameraX=-WORLD_W/2;
+        pan.reset();
+        for (int i=0;i<10;i++) pan.advance(mission,-1,0,20_000_000L);
+        int edge=mission.cameraX;
+        pan.advance(mission,1,0,20_000_000L);
+        assert mission.cameraX-edge==12 : "pan stalled after the edge";
+        mission.cameraX=1000;
+        pan.reset();
+        mission.cameraZoom.step(2,0);
+        mission.cameraZoom.advance(Camera.Zoom.NANOS);
+        for (int i=0;i<10;i++) pan.advance(mission,1,0,10_000_000L);
+        assert mission.cameraX==1048 : "zoom changes keyboard pan screen speed";
+    }
+
     public static void main(String[] args) throws Exception {
+        smoothPan();
         smooth();
         intersectingHallFaces();
         moving();

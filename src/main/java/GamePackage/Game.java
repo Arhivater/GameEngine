@@ -72,6 +72,7 @@ public class Game extends JFrame {
     boolean full;
     String notice="";
     private long clock, elapsed;
+    private final Camera.Pan keyboardPan=new Camera.Pan();
 
     public Game()
     {
@@ -103,7 +104,7 @@ public class Game extends JFrame {
         } catch(IOException ignored) { }
         display(saves.fullScreen());
         clock=System.nanoTime();
-        timer=new Timer(25,event -> updateClock());
+        timer=new Timer(16,event -> updateClock());
         timer.start();
     }
 
@@ -146,6 +147,7 @@ public class Game extends JFrame {
         view.turning=false;
         view.buttons.clear();
         keys.clear();
+        keyboardPan.reset();
         clock=System.nanoTime();
         elapsed=0;
         view.repaint();
@@ -394,7 +396,8 @@ public class Game extends JFrame {
     {
         long now=System.nanoTime();
         int previous = ruinFrame();
-        elapsed+=Math.min(now-clock,250000000L)*(screen==PLAY ? mission.battle.speed:1);
+        long frameNanos=Math.max(0,now-clock);
+        elapsed+=Math.min(frameNanos,250000000L)*(screen==PLAY ? mission.battle.speed:1);
         clock=now;
         if (screen==DEFEAT && previous!=ruinFrame()) view.repaint();
         if(screen==MENU && elapsed>=50000000L)
@@ -406,6 +409,8 @@ public class Game extends JFrame {
         if(screen!=PLAY) return;
         mission.cameraMotion.advance(now);
         mission.cameraZoom.advance(now);
+        keyboardPan.advance(mission,down("right")-down("left"),
+                down("down")-down("up"),frameNanos);
         while(elapsed>=1000000000L/Mission.SECOND && screen==PLAY)
         {
             elapsed-=1000000000L/Mission.SECOND;
@@ -417,8 +422,6 @@ public class Game extends JFrame {
     void tick()
     {
         if(screen!=PLAY) return;
-        int dx=30*(down("right")-down("left")),dy=30*(down("down")-down("up"));
-        if(dx!=0 || dy!=0) pan(dx,dy);
         mission.step();
         if(mission.active()==null)
         {
@@ -465,6 +468,7 @@ public class Game extends JFrame {
 
     void center(int x, int y)
     {
+        keyboardPan.reset();
         mission.cameraX=Camera.clampCenter(x,mission.map().width*TILE)-WORLD_W/2;
         mission.cameraY=Camera.clampCenter(y,mission.map().height*TILE)-WORLD_H/2;
     }
