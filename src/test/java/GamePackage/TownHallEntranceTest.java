@@ -276,6 +276,33 @@ final class TownHallEntranceTest {
         }
     }
 
+    private static void roofCoversStairTrim(Mission mission) {
+        double[] headings={10,10.25};
+        int[][] points={{225,204,229,206,238,211},{208,203,216,208,225,212}};
+        for (int i=0;i<headings.length;i++) {
+            double heading=headings[i], a=Math.PI/2-heading*Math.PI/8;
+            double x=-18*Math.cos(a)-29*Math.sin(a);
+            double depth=(-29*Math.cos(a)+18*Math.sin(a))*.46;
+            var image=new BufferedImage(480,380,BufferedImage.TYPE_INT_ARGB);
+            var g=Art.brush(image);
+            g.translate(205-5*x,110+5*(73-depth));
+            g.scale(5,5);
+            TownHall.draw(g,mission.keep,heading,-1,0);
+            g.dispose();
+            // The near rake's bright edge must remain unbroken at the old
+            // black overlap. staircaseRoofJoint separately requires the trim
+            // where the near roof does not cover it.
+            for (int k=0;k<points[i].length;k+=2) {
+                int rgb=image.getRGB(points[i][k],points[i][k+1]);
+                assert rgb==(0xff000000|Art.BRASS) : "stair outline obscures the rake at "+heading;
+            }
+            if (i==0) for (int[] point:new int[][]{{262,186},{277,197},{292,208}}) {
+                int rgb=image.getRGB(point[0],point[1]);
+                assert rgb==0xff895335 || rgb==0xff613a28 : "gap under the belfry deck";
+            }
+        }
+    }
+
     private static void preview(Mission mission,Path folder) throws Exception {
         Files.createDirectories(folder);
         for (int tick=0;tick<124;tick++) {
@@ -331,6 +358,7 @@ final class TownHallEntranceTest {
         fixtureMotion(mission,71,71,70.5,59);
         fixtureMotion(mission,-18,-29,-17.5,-117);
         fixtureMotion(mission,30,12,29.5,-91);
+        roofCoversStairTrim(mission);
         staircaseRoofJoint(mission);
         belfryOutline(mission);
         belfryRoof(mission);

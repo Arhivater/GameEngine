@@ -1366,14 +1366,80 @@ final class TownHall {
         f.dispose();
     }
 
-    private static double cottageRoofHeight(int u) {
+    private static double cottageRoofHeight(double u) {
         // The T1 ridge runs along v; its eaves use hall()'s 55 + 5 span.
         return -24-44*(1-Math.min(1,Math.abs(u)/60.));
     }
 
-    private static void cottageStairwell(Graphics2D g, Projection p, int u, int v, int half) {
-        // Align the access shaft exactly under the hatch; its bottom is cut to fit the tiles.
-        int left=u-half+2, right=left+20, back=v+1, front=v+19;
+    private record RoofVertex(double x,double y,double depth) {}
+
+    /** Local depth clip for the load-bearing stair box. */
+    private static final class CottageRoofClip {
+        private final Projection view;
+        private final java.util.List<RoofVertex[]> faces=new java.util.ArrayList<>(8);
+
+        CottageRoofClip(Projection view) {
+            this.view=view;
+            for (int u:new int[]{-60,60}) {
+                faces.add(new RoofVertex[]{vertex(0,-51,-68),vertex(u,-51,-24),
+                        vertex(u,51,-24),vertex(0,51,-68)});
+                // Include the vertical rake board and the eave's four-unit lip.
+                for (int v:new int[]{-51,51})
+                    faces.add(new RoofVertex[]{vertex(0,v,-68),vertex(u,v,-24),
+                            vertex(u,v,-20),vertex(0,v,-64)});
+                faces.add(new RoofVertex[]{vertex(u,-51,-24),vertex(u,51,-24),
+                        vertex(u,51,-20),vertex(u,-51,-20)});
+            }
+        }
+
+        RoofVertex vertex(double u,double v,double h) {
+            var depth=view.exactDepth(u,v);
+            return new RoofVertex(view.exactX(u,v),h+HALL_PITCH*depth,depth);
+        }
+
+        private double ahead(RoofVertex roof,boolean constantU,double coordinate) {
+            double atU=view.cos*roof.x-view.sin*roof.depth;
+            double atV=view.sin*roof.x+view.cos*roof.depth;
+            // Substitute the fixed world coordinate of the hardware face
+            // to get its depth along the same screen ray as this roof vertex.
+            double lead=constantU ? (coordinate-atU)/view.sin : (atV-coordinate)/view.cos;
+            return lead-.04; // The true contact edge remains on the timber.
+        }
+
+        void against(Graphics2D g,java.awt.Shape face,boolean constantU,double coordinate) {
+            double axis=constantU ? view.sin:view.cos;
+            if (Math.abs(axis)<1e-8) return;
+            var visible=new java.awt.geom.Area(face);
+            var extent=visible.getBounds2D();
+            for (var roof:faces) {
+                var inFront=new java.awt.geom.Path2D.Double();
+                int count=0;
+                for (int i=0;i<roof.length;i++) {
+                    var a=roof[i]; var b=roof[(i+1)%roof.length];
+                    double da=ahead(a,constantU,coordinate), db=ahead(b,constantU,coordinate);
+                    if (da>=0) {
+                        if (count++==0) inFront.moveTo(a.x,a.y); else inFront.lineTo(a.x,a.y);
+                    }
+                    if ((da>=0)!=(db>=0)) {
+                        double t=da/(da-db);
+                        double x=mix(a.x,b.x,t), y=mix(a.y,b.y,t);
+                        if (count++==0) inFront.moveTo(x,y); else inFront.lineTo(x,y);
+                    }
+                }
+                if (count>=3) {
+                    inFront.closePath();
+                    if (inFront.getBounds2D().intersects(extent))
+                        visible.subtract(new java.awt.geom.Area(inFront));
+                }
+            }
+            g.clip(visible);
+        }
+    }
+
+    private static void cottageStairwell(Graphics2D g, Projection p, CottageRoofClip roof, int u, int v, int half) {
+        // A timber curb supports the entire deck and encloses the access
+        // hatch, instead of four unrelated legs descending into the tiles.
+        int left=u-half+2, right=u+half-2, back=v-half+1, front=v+half;
         int[] us={left,right,right,left}, vs={back,back,front,front};
         for (int i=0; i<4; i++) {
             int j=(i+1)&3;
@@ -1390,16 +1456,19 @@ final class TownHall {
             face.closePath();
             // The shaft meets the tiles flush; round stroke caps cannot
             // escape the physical face and leave lines across the roof.
-            wall.clip(face);
-            clipCottageSlope(wall,p,left);
+            boolean constantU=us[i]==us[j];
+            roof.against(wall,face,constantU,constantU ? us[i]:vs[i]);
             poly(wall,i%2==0 ? 0x895335:0x613a28,x0,-73+d0,x1,-73+d1,x1,y1,x0,y0);
-            for (int board=1; board<4; board++) {
-                double t=board/4.;
+            int boards=(i%2==0 ? right-left:front-back)/5;
+            for (int board=1; board<boards; board++) {
+                double t=board/(double)boards;
                 double x=x0+(x1-x0)*t, depth=d0+(d1-d0)*t;
                 double bottom=y0+(y1-y0)*t;
                 line(wall,0x553623,1,x,-73+depth,x,bottom);
             }
-            // Restore the shaft's silhouette on its actual visible faces.
+            line(wall,0x56352a,3.8,x0,-71+d0,x1,-71+d1);
+            line(wall,0xaf774c,.9,x0,-69.8+d0,x1,-69.8+d1);
+            // Keep the frame within the shaft silhouette.
             // A centred wide stroke keeps half its width after face clipping.
             wall.setColor(color(INK));
             wall.setStroke(new BasicStroke(3.2f,BasicStroke.CAP_BUTT,BasicStroke.JOIN_MITER));
@@ -1422,54 +1491,6 @@ final class TownHall {
         var visible=new java.awt.geom.Area(new java.awt.Rectangle(-ART_HALF_WIDTH,-290,2*ART_HALF_WIDTH,440));
         visible.subtract(new java.awt.geom.Area(roof));
         g.clip(visible);
-    }
-
-    private static void cottageFoot(Graphics2D g, Projection p, int u, int v, int inset) {
-        var foot=(Graphics2D)g.create();
-        clipCottageSlope(foot,p,u);
-        double x=p.cos*u+p.sin*v, depth=(p.cos*v-p.sin*u)*HALL_PITCH;
-        double deck=-73+depth;
-        double height=cottageRoofHeight(u);
-        double roof=height+depth;
-        // Cut the base on the pitch instead of painting a dark shoe over the tiles.
-        // Trim the timber and its outline on the same roof plane as its shoe.
-        // Clipping only the far slope leaves stroke caps on top of near tiles.
-        double left=x-3.5, right=x+3.5;
-        double slope=(44./60.)*Math.signum(u)*p.cos;
-        var end=new java.awt.geom.Path2D.Double();
-        end.moveTo(left,deck-8);
-        end.lineTo(right,deck-8);
-        end.lineTo(right,roof+slope*3.5);
-        end.lineTo(left,roof-slope*3.5);
-        end.closePath();
-        var post=(Graphics2D)foot.create();
-        post.clip(end);
-        line(post,INK,6,x,deck-1,x,roof+3);
-        line(post,0x965132,3.8,x,deck-1,x,roof+3);
-        // Keep the dark end grain inside the clipped timber. Drawing the
-        // line on its boundary contributes only the part above the tiles.
-        line(post,INK,2.4,left,roof-slope*3.5,right,roof+slope*3.5);
-        post.dispose();
-        if (height>-59) {
-            // Each knee brace belongs to one upright, not a strip across the roof.
-            double bx=p.cos*(u+inset)+p.sin*v, bd=(p.cos*v-p.sin*(u+inset))*HALL_PITCH;
-            line(foot,INK,5,x,Math.min(deck+10,roof-4),bx,-74+bd);
-            line(foot,0x965132,3,x,Math.min(deck+10,roof-4),bx,-74+bd);
-            line(foot,EDGE,1,bx,-74+bd,x,Math.min(deck+10,roof-4));
-        }
-        foot.dispose();
-    }
-
-    private static void cottagePlatformSupports(Graphics2D g, Projection p, int u, int v, int half) {
-        var hardware=new java.util.ArrayList<BellFramePart>(5);
-        for (int du:new int[]{-half,half}) for (int dv:new int[]{-half,half}) {
-            int pu=u+du,pv=v+dv;
-            hardware.add(new BellFramePart(p.exactDepth(pu,pv),
-                    () -> cottageFoot(g,p,pu,pv,du<0 ? 9:-9)));
-        }
-        hardware.add(new BellFramePart(p.exactDepth(u-7,v+10),() -> cottageStairwell(g,p,u,v,half)));
-        hardware.sort(java.util.Comparator.comparingDouble(BellFramePart::depth));
-        for (var part:hardware) part.paint.run();
     }
 
     private static final int COTTAGE_BELL_U=-18, COTTAGE_BELL_V=-29;
@@ -1609,7 +1630,7 @@ final class TownHall {
         int towerU=COTTAGE_BELL_U, towerV=COTTAGE_BELL_V;
         double x=p.exactX(towerU,towerV);
         double foot=p.exactDepth(towerU,towerV)*HALL_PITCH-68;
-        cottagePlatformSupports(g,p,towerU,towerV,19);
+        cottageStairwell(g,p,new CottageRoofClip(p),towerU,towerV,19);
         var tower=(Graphics2D)g.create();
         tower.translate(x,0);
         bellFrame(tower,p,19,foot-5,age,true);
