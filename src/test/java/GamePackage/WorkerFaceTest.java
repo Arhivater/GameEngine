@@ -69,6 +69,35 @@ final class WorkerFaceTest {
         }
     }
 
+    private static void profileContinuityAndNeck() {
+        var mission = new Mission();
+        int id = WorkerVisual.identity(MissionTest.find(mission.TheHuman, GamePrototype.Worker).id);
+        for (int angle : new int[]{0,8}) {
+            for (int phase=0;phase<16;phase++) {
+                var pose = new WorkerPose(IDLE, phase/16., 0, false);
+                var frame = WorkerArt.render(pose, angle, EQUIPPED, NONE, TeamLivery.BLUE, id, 0, false);
+                // Nose, cheek and lower jaw are a single contiguous head profile.
+                for (int y=52;y<=58;y++) {
+                    int left=111, right=83;
+                    for (int x=83;x<111;x++) {
+                        if (frame.getRGB(x,y) >>> 24 != 0) {
+                            left=Math.min(left,x);
+                            right=Math.max(right,x);
+                        }
+                    }
+                    assert right-left >= 7;
+                    for (int x=left;x<=right;x++) {
+                        assert frame.getRGB(x,y) >>> 24 != 0 : "profile gap " + angle + "/" + phase + " at " + x + "," + y;
+                    }
+                }
+            }
+        }
+        var card = WorkerArt.portrait(id, 0, false, TeamLivery.BLUE, 0);
+        // Lit throat and shaded side must both read above the collar.
+        assert card.getRGB(82,98) != card.getRGB(91,101) : "flat portrait neck";
+        assert card.getRGB(88,101) != card.getRGB(88,113) : "no break between skin and collar";
+    }
+
     private static void facesOnMapAndInPortrait() {
         var mission = new Mission();
         var actor = MissionTest.find(mission.TheHuman, GamePrototype.Worker);
@@ -104,6 +133,7 @@ final class WorkerFaceTest {
     public static void main(String[] args) {
         socketVisibility();
         foremanAtGameScale();
+        profileContinuityAndNeck();
         facesOnMapAndInPortrait();
         System.out.println("OK • worker face: profile occlusion, 13 identities, map and portrait routes");
     }

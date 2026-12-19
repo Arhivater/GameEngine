@@ -511,8 +511,12 @@ final class WorkerArt {
         Point[] skinRim = ring(skull, side, front, 4.17, 3.83);
         Point[] hairRim = ring(skull, side, front, 4.22, 3.88);
         if (!bones()) {
-            Point neck = p.mount(0, .65, 2.2);
-            ink(shade(skin, -23), 5.4, neck, h.sub(up.scale(4.8)));
+            if (portraitDetail) {
+                portraitNeck(h, side, front, up);
+            } else {
+                Point neck = p.mount(0, .65, 2.2);
+                ink(shade(skin, -23), 5.4, neck, h.sub(up.scale(4.8)));
+            }
             // Leave room for the forehead instead of letting the cap edge double as an eyebrow.
             double split = hairline == 1 ? .33 : hairline == 2 ? -.43 : .15;
             for (int i = 0; i < 2; i++) {
@@ -546,11 +550,34 @@ final class WorkerArt {
             skullFace(head, visible, sideView);
         } else {
             // One silhouette for the whole head; the hairline and jaw are not black seams.
-            outline(silhouette(crownRim, hairRim, chinRim), 1.40f);
+            Path2D headOutline = silhouette(crownRim, hairRim, chinRim);
+            if (foreman && !portraitDetail && abs(sideView) > .85) {
+                // Close subpixel gaps between the cap, hair and cheek in the edge-on raster.
+                g.setColor(color(shade(skin, -53)));
+                g.fill(headOutline);
+            }
+            outline(headOutline, 1.40f);
             fillShell(skinRim, chinRim, chin);
             fillShell(crownRim, hairRim, mane);
             liveFace(head, skull, visible, sideView, foreman && !portraitDetail ? silhouette(skinRim, chinRim) : null);
         }
+    }
+
+    private void portraitNeck(Point h, Point side, Point front, Point up) {
+        // Connect the existing jaw to a low collar opening without changing its vertices.
+        // Paint before the chin so the jaw hides the upper attachment naturally.
+        Point top = h.sub(up.scale(4.74)).add(front.scale(1.23));
+        Point left = top.sub(side.scale(1.91));
+        Point right = top.add(side.scale(1.88));
+        Point collarL = p.mount(-2.15, 2.80, 1.15);
+        Point collarR = p.mount(2.17, 2.95, 1.08);
+        Point throat = p.mount(.08, 4.08, .95);
+        facet(shade(skin, -35), left, right, collarR, throat, collarL);
+        facet(shade(skin, -13), left.to(right, .31), right.to(left, .16),
+                collarR.to(throat, .21), throat, collarL.to(throat, .46));
+        Point tendon = top.add(side.scale(.55)).sub(up.scale(.58));
+        ink(shade(skin, 5), .70, tendon, throat.to(collarR, .36).add(up.scale(.44)));
+        ink(shade(skin, -30), .71, collarL.to(throat,.22), throat);
     }
 
     private record HeadSpace(Point center, Point side, Point front, Point up) {
@@ -585,6 +612,7 @@ final class WorkerArt {
     private void liveFace(HeadSpace head, Point skull, double facing, double sideView, Path2D faceContour) {
         int near = sideView >= 0 ? 1 : -1;
         boolean mapFace = faceContour != null;
+        boolean profile = mapFace && facing < .33 && abs(sideView) > .85;
         boolean cap = foreman && dressed() && !militia;
         if (facing < -.18 && hairline != 3) {
             Point back = skull.sub(head.front.scale(3.82));
@@ -611,8 +639,8 @@ final class WorkerArt {
             if (hairline != 3 && !foreman) {
                 hairAtTemple(head, near, facing);
             }
-            if (mapFace && facing < .33 && abs(sideView) > .85) {
-                mapProfileCheek(head, near);
+            if (profile) {
+                mapProfile(head, near);
             }
             boolean pairedEyes = eyeVisible(facing, sideView) && eyeVisible(facing, -sideView);
             for (int s = -1; s <= 1; s += 2) {
@@ -625,10 +653,12 @@ final class WorkerArt {
                     }
                 }
             }
-            if (foreman) {
-                foremanMouth(head, facing, near);
+            if (!profile) {
+                if (foreman) {
+                    foremanMouth(head, facing, near);
+                }
+                nose(head, facing, sideView);
             }
-            nose(head, facing, sideView);
             if (!foreman) {
                 chinAndMouth(head, facing, near);
             }
@@ -648,24 +678,35 @@ final class WorkerArt {
         }
     }
 
-    private void mapProfileCheek(HeadSpace head, int near) {
-        // Keep a narrow cheek plane and a definite chin. The shadow stops at the
-        // ear/sideburn instead of occupying the whole cheek in the edge-on view.
-        Point temple = head.point(near * 3.70, .67, .20);
-        Point cheek = head.point(near * 3.10, 2.81, -1.02);
-        Point jaw = head.point(near * 2.75, 2.76, -3.72);
-        Point lobe = head.point(near * 3.39, .09, -1.91);
-        facet(shade(skin, -6), temple, cheek, jaw, lobe);
-        facet(shade(skin, 12), cheek, head.point(near * 1.3, 3.34, -1.59),
-                head.point(near * 1.55, 3.22, -3.75), jaw);
+    private void mapProfile(HeadSpace head, int near) {
+        // At the game scale a nose built from separate lit triangles can turn into
+        // a disconnected cross. Draw one continuous brow-to-chin silhouette first.
+        Point bridge = head.point(0, 3.64, 1.15);
+        Point noseTip = head.point(0, 4.65 + noseShape * .32, -.99);
+        Point noseBase = head.point(0, 4.00, -1.65);
+        Point upperLip = head.point(0, 3.84, -2.29);
+        Point lowerLip = head.point(0, 3.68, -3.12);
+        Point chin = head.point(0, 3.66, -4.48 - chinShape * .18);
+        Point jaw = head.point(near * 2.75, 2.5, -4.57);
+        Point earFront = head.point(near * 3.67, .23, -1.83);
+        Point temple = head.point(near * 3.35, 1.51, 1.34);
+        facet(shade(skin, 3), temple, bridge, noseTip, noseBase, upperLip, lowerLip, chin, jaw, earFront);
+        facet(shade(skin, 14), bridge, noseTip, noseBase, head.point(near * 1.64, 2.90, -.89));
+        ink(shade(skin, -30), .62, bridge.to(noseTip, .35), noseTip);
+        ink(shade(skin, -32), .62, noseTip, noseBase.to(upperLip,.22));
+        Point underNose = head.point(near * .57, 3.81, -2.06);
+        Point underCheek = head.point(near * 1.82, 2.95, -2.45);
+        facet(0x563925, underNose, underCheek, underCheek.sub(head.up.scale(.66)),
+                lowerLip.to(chin, .20));
+        ink(shade(skin, 12), .69, chin.to(jaw, .23), chin.to(jaw, .67));
     }
 
     private void foremanLocks(HeadSpace head, double facing, double sideView, boolean cap) {
         int near = sideView >= 0 ? 1 : -1;
         if (abs(sideView) > .20) {
             Point part = head.point(near * 3.70, 1.99, 2.43);
-            Point hook = head.point(near * 4.14, 2.01, .98);
-            Point tip = head.point(near * 3.58, 1.65, -1.03);
+            Point hook = head.point(near * 4.14, portraitDetail ? 2.01 : 1.40, .98);
+            Point tip = head.point(near * 3.58, portraitDetail ? 1.65 : .82, portraitDetail ? -1.03 : -.73);
             Point root = head.point(near * 4.13, .80, -.13);
             Point back = head.point(near * 4.46, -1.84, .89);
             Point curl = head.point(near * 4.38, -1.19, -1.31);
