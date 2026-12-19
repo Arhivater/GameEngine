@@ -532,7 +532,7 @@ class Hud {
         String name=Trials.name(e.origin,m.battle.side(e));
         if (e == m.keep && m.technology.humans(e.owner)) name = "Ратуша • Т"+e.hallTier();
         label(g,name,198,885,name.length()>13 ? 16:name.length()>10 ? 19:23,GOLD);
-        label(g,e.owner==m.nature ? "Местность":e.origin==Scout ? "Дивные":Rules.factions[m.battle.side(e)],198,916,18,MUTE);
+        label(g,FactionLabels.actorTag(m,e),198,916,18,MUTE);
         if(e.owner!=m.nature || e==m.ruins)
         {
             label(g,e.HitPoints+" / "+e.maxHealth(),198,955,21,PAPER);

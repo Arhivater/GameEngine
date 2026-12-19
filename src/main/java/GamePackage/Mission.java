@@ -258,7 +258,7 @@ class Mission {
     {
         if (!hasKeep()) return "Защитите базу и разрушьте лагерь";
         if(layout!=null) return "Снесите лагерь на востоке  •  Натиск через "+seconds(nextWave-tick)+" с";
-        if(trial) return "Испытание  •  "+Rules.factions[faction]+" / "+Rules.factions[rival];
+        if(trial) return "Испытание  •  "+FactionLabels.name(faction)+" / "+FactionLabels.name(rival);
         return switch(stage) {
             case 0 -> wave==0 ? "Удержите заставу. До натиска "+seconds(nextWave-tick)+" с"
                               : "Отбейте отряд у переправы";

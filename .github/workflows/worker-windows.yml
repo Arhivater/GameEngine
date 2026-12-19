@@ -71,7 +71,7 @@ jobs:
           $sources = (Get-ChildItem 'src/test/java/GamePackage/*.java').FullName
           javac --release 21 -encoding UTF-8 -cp $jar -d test-output @sources
           if ($LASTEXITCODE) { throw 'Compilation failed' }
-          foreach ($check in 'WorkerVisualTest','WorkerStrikeTest','WorkerFaceTest','WorkerRemainsTest','MobilizationTest','RepairTest','CurrentHumanModelsTest','GuardRemainsTest','ArcherLiveTest') {
+          foreach ($check in 'WorkerVisualTest','WorkerStrikeTest','WorkerFaceTest','FactionLabelsTest','WorkerRemainsTest','MobilizationTest','RepairTest','CurrentHumanModelsTest','GuardRemainsTest','ArcherLiveTest') {
             & './portable/runtime/bin/java.exe' -Xmx512m -ea '-Djava.awt.headless=true' -cp "test-output;$jar" "GamePackage.$check"
             if ($LASTEXITCODE) { throw "$check failed" }
           }

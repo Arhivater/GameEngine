@@ -126,7 +126,7 @@ class View extends JPanel {
             GamePrototype t=new GamePrototype[]{Captain,Scout,Chief}[side];
             g.drawImage(sprites.portrait(t,0),193,y-2,64,64,null);
             bevel(g,192,y-3,66,66,BRASS);
-            label(g,Rules.factions[side],278,y+23,21,PAPER);
+            label(g,FactionLabels.name(side),278,y+23,21,PAPER);
             label(g,Trials.specialist(side).name+"  •  "+Rules.transport[side+1],278,y+50,15,MUTE);
             for(int j=1;j<=2;j++)
             {
@@ -433,7 +433,7 @@ class View extends JPanel {
                 {
                     var match=game.mission;
                     text(g,won ? "Лагерь противника разрушен. Переправа за вами.":"Все ваши постройки разрушены.",640,message,21,PAPER,true,true);
-                    text(g,Rules.factions[match.faction]+" / "+Rules.factions[match.rival]+"   •   "+match.tick/Mission.SECOND+" с"+
+                    text(g,FactionLabels.name(match.faction)+" / "+FactionLabels.name(match.rival)+"   •   "+match.tick/Mission.SECOND+" с"+
                             (match.layout!=null && !match.layout.authored ? "   •   Код "+match.layout.seed:""),640,detail,17,MUTE,true,false);
                 }
                 else {
@@ -455,9 +455,9 @@ class View extends JPanel {
         title(g,"I. Переправа",640,150,44,PAPER);
         GamePrototype[] speakers={Captain,Scout,Chief};
         String[][] lines={
-                {"Рада   /   Люди   •   командир отряда","Мы спешим на заставу. Там закрыли брод, чтобы пропустить обоз с хлебом."},
-                {"Ива   /   Дивные   •   дриада","Слышишь колокольцы? За стадом идут тагры. Я прикрою мост с берега."},
-                {"Торн   /   Тагры   •   вожак","Вчера вы заперли брод. Сегодня я сам открою стадам дорогу к воде."}
+                {"Рада   /   "+FactionLabels.unitTag(Captain,0)+"   •   командир отряда","Мы спешим на заставу. Там закрыли брод, чтобы пропустить обоз с хлебом."},
+                {"Ива   /   "+FactionLabels.unitTag(Scout,1)+"   •   дриада","Слышишь колокольцы? За стадом идут тагры. Я прикрою мост с берега."},
+                {"Торн   /   "+FactionLabels.unitTag(Chief,2)+"   •   вожак","Вчера вы заперли брод. Сегодня я сам открою стадам дорогу к воде."}
         };
         for(int i=0;i<3;i++)
         {

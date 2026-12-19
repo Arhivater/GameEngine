@@ -36,7 +36,7 @@ class Trials {
             terrain.initial.populate(m);
         }
         m.world.survey();
-        m.say("Испытание • "+Rules.factions[faction]+" против "+Rules.factions[rival]+". Найдите тесирит в руинах.",6);
+        m.say("Испытание • "+FactionLabels.name(faction)+" против "+FactionLabels.name(rival)+". Найдите тесирит в руинах.",6);
         return m;
     }
 
