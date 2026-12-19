@@ -47,9 +47,8 @@ final class WorkerModelTest {
     static Prop item(Action a) {
         return switch(a) {
             case CHOP -> Prop.AXE;
-            case MINE, SEARCH -> Prop.PICK;
+            case MINE, DIG, SEARCH -> Prop.PICK;
             case BUILD, REPAIR, RESTORE, SHORE -> Prop.HAMMER;
-            case DIG -> Prop.SHOVEL;
             case CARRY, UNLOAD -> Prop.WOOD;
             case CART -> Prop.CART;
             case LAMP -> Prop.LANTERN;
@@ -83,21 +82,28 @@ final class WorkerModelTest {
         }
     }
 
-    private static void colors(WorkerPose p) {
-        for(int a=0;a<16;a++) {
-            var body=WorkerArt.render(p,a,WorkerArt.Layer.BODY,Prop.NONE,TeamLivery.BLUE,0,0,false);
-            var uncolored=WorkerArt.render(p,a,WorkerArt.Layer.BODY,Prop.NONE,TeamLivery.RED,0,0,false);
-            assert Arrays.equals(pixels(body),pixels(uncolored));
-            var blue=WorkerArt.render(p,a,WorkerArt.Layer.EQUIPPED,Prop.HAMMER,TeamLivery.BLUE,0,0,false);
-            var red=WorkerArt.render(p,a,WorkerArt.Layer.EQUIPPED,Prop.HAMMER,TeamLivery.RED,0,0,false);
-            var before=pixels(blue);
-            var after=pixels(red);
-            int changed=0;
-            for(int i=0;i<before.length;i++) if(before[i]!=after[i]) {
-                assert (before[i]>>>24)==(after[i]>>>24) && (before[i]&255)>(before[i]>>16&255);
-                changed++;
+    private static void colors() {
+        for (int angle = 0; angle < 16; angle++) {
+            int exposed = 0;
+            for (double phase : new double[]{0, .31, .50, .72}) {
+                var pose = new WorkerPose(Action.REPAIR, phase, 0, false);
+                var body = WorkerArt.render(pose, angle, WorkerArt.Layer.BODY, Prop.NONE, TeamLivery.BLUE, 0, 0, false);
+                var uncolored = WorkerArt.render(pose, angle, WorkerArt.Layer.BODY, Prop.NONE, TeamLivery.RED, 0, 0, false);
+                assert Arrays.equals(pixels(body), pixels(uncolored));
+                var before = pixels(WorkerArt.render(pose, angle, WorkerArt.Layer.EQUIPPED, Prop.HAMMER, TeamLivery.BLUE, 0, 0, false));
+                var after = pixels(WorkerArt.render(pose, angle, WorkerArt.Layer.EQUIPPED, Prop.HAMMER, TeamLivery.RED, 0, 0, false));
+                int changed = 0;
+                for (int i = 0; i < before.length; i++) {
+                    if (before[i] != after[i]) {
+                        assert (before[i] >>> 24) == (after[i] >>> 24) && (before[i] & 255) > (before[i] >> 16 & 255);
+                        changed++;
+                    }
+                }
+                // The raised arm can occlude the workwear at the top of the swing.
+                assert changed > 0 : angle + " " + phase;
+                exposed = Math.max(exposed, changed);
             }
-            assert changed>30 : a+" "+changed;
+            assert exposed > 30 : angle + " " + exposed;
         }
     }
 
@@ -144,7 +150,7 @@ final class WorkerModelTest {
         previews(dir);
         facePresets();
         feet();
-        colors(new WorkerPose(Action.REPAIR,.4,0,false));
+        colors();
         for(var action:Action.values()) {
             int n=WorkerPose.travels(action) ? Animation.WALK_SAMPLES:Animation.POSES;
             int[] unique=new int[16];

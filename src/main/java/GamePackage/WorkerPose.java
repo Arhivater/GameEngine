@@ -34,6 +34,7 @@ final class WorkerPose {
                         Point primary, Point assist, Point grip, boolean twoHands) {}
 
     final Action action;
+    private final Action toolAction;
     final double phase, headTurn, pelvicYaw;
     final boolean loaded;
     final Point waist, chest, head, across, forward, spine, gripAxis;
@@ -50,6 +51,7 @@ final class WorkerPose {
 
     WorkerPose(Action action,double phase,double stride,boolean loaded,int damage,double grade) {
         this.action=action;
+        toolAction=action;
         this.phase=Math.clamp(phase,0,1);
         this.loaded=loaded;
         double t=this.phase, s=sin(2*PI*t), c=cos(2*PI*t);
@@ -88,11 +90,7 @@ final class WorkerPose {
             }
             // Project the whole grip into the intersection of both reachable
             // volumes. Never shorten one arm or let a hand leave the shaft.
-            Point rShoulder=mount(-7.9,.05,-.65);
-            Point lShoulder=mount(7.9,.05,-.65).sub(separation);
-            for (int i=0;i<8;i++) {
-                h=limit(limit(h,rShoulder,UPPER+FORE-.04),lShoulder,UPPER+FORE-.04);
-            }
+            h = reachableGrip(h, separation);
             right=arm(-1,h);
             left=arm(1,h.add(separation));
             gripAxis=axis;
@@ -114,6 +112,7 @@ final class WorkerPose {
 
     private WorkerPose(WorkerPose live, WorkerPose target, double blend) {
         action=Action.DEATH;
+        toolAction=live.toolAction;
         phase=target.phase;
         loaded=live.loaded;
         waist=live.waist.to(target.waist,blend);
@@ -127,9 +126,16 @@ final class WorkerPose {
         pelvicYaw=lerp(live.pelvicYaw,target.pelvicYaw,blend);
         leftLeg=blendLeg(live.leftLeg,target.leftLeg,blend);
         rightLeg=blendLeg(live.rightLeg,target.rightLeg,blend);
-        left=arm(1,live.left.hand.to(target.left.hand,blend));
-        right=arm(-1,live.right.hand.to(target.right.hand,blend));
         gripAxis=live.gripAxis.to(target.gripAxis,blend).unit();
+        Point hand = live.right.hand.to(target.right.hand, blend);
+        if (phase <= .40 && twoHandedStrike(toolAction)) {
+            Point separation = gripAxis.scale(5.2);
+            hand = reachableGrip(hand, separation);
+            left = arm(1, hand.add(separation));
+        } else {
+            left = arm(1, live.left.hand.to(target.left.hand, blend));
+        }
+        right = arm(-1, hand);
     }
 
     static WorkerPose fall(WorkerPose live, double phase) {
@@ -173,6 +179,15 @@ final class WorkerPose {
         return d.length()>length ? center.add(d.unit().scale(length)):target;
     }
 
+    private Point reachableGrip(Point hand, Point separation) {
+        Point right = mount(-7.9, .05, -.65);
+        Point left = mount(7.9, .05, -.65).sub(separation);
+        for (int i = 0; i < 8; i++) {
+            hand = limit(limit(hand, right, UPPER + FORE - .04), left, UPPER + FORE - .04);
+        }
+        return hand;
+    }
+
     private Arm arm(int side, Point target) {
         Point sh=mount(side*7.9,.05,-.65);
         Point pole=new Point(side*.78,-.9,-.47);
@@ -212,6 +227,119 @@ final class WorkerPose {
         return new Leg(h,reach.joint,end,end.add(new Point(sign*.7,5.25,toes)),planted);
     }
 
+    // Contact is at .50, the existing work event for repair/extraction. Each cycle
+    // loads, strikes, takes the weight back and resets without snapping at the seam.
+    private static final double[] STRIKE_TIME = {0, .13, .31, .50, .61, .78, 1};
+    private record Strike(double bend, double yaw, double drop, double shift, Point hand, Point axis) {
+        Strike blend(Strike next, double f) {
+            return new Strike(lerp(bend, next.bend, f), lerp(yaw, next.yaw, f), lerp(drop, next.drop, f),
+                    lerp(shift, next.shift, f), hand.to(next.hand, f), swingAxis(axis, next.axis, f));
+        }
+    }
+
+    private static Point swingAxis(Point a, Point b, double f) {
+        double arc = acos(Math.clamp(a.dot(b), -1, 1));
+        if (arc < .001) {
+            return a.to(b, f).unit();
+        }
+        double scale = sin(arc);
+        return a.scale(sin((1-f)*arc)/scale).add(b.scale(sin(f*arc)/scale)).unit();
+    }
+
+    private static Strike key(double bend, double yaw, double drop, double shift,
+                              double x, double y, double z, double ax, double ay, double az) {
+        return new Strike(bend, yaw, drop, shift, new Point(x, y, z), new Point(ax, ay, az).unit());
+    }
+
+    private static final Strike[] CONSTRUCTION = {
+        key(.18,.04,.65,.25, -7, 7,-9, -.06,.42,.90),
+        key(.10,.18,.54,0, -8, 4,-4, -.14,.13,.98),
+        key(-.04,.35,.72,-.9, -9, 2, 6, -.22,-.42,.88),
+        key(.35,-.20,2.1,1.9, -4.4,12,-9, .06,.96,-.24),
+        key(.29,-.10,1.65,1.24, -5.2,9.7,-6.8, .03,.84,.54),
+        key(.22,-.02,1.0,.62, -6.4,7.8,-9.6, -.11,.55,.83)
+    };
+    private static final Strike[] REPAIR = {
+        key(.23,.03,.82,.59, -6.5,8,-11, .0,.65,.76),
+        key(.22,.10,.79,.53, -7,7,-9, -.06,.54,.84),
+        key(.15,.16,.68,.26, -7.5,5.3,-1.7, -.16,.22,.96),
+        key(.33,-.11,1.52,1.16, -5,11,-10.4, .04,.98,-.19),
+        key(.26,-.04,1.02,.92, -5.7,9.2,-8.5, -.03,.89,.45),
+        key(.25,.02,.91,.72, -6.1,8.5,-11.4, -.08,.69,.72)
+    };
+    private static final Strike[] PICK = {
+        key(.26,.09,1.0,.20, -7.3,6.0,-11, .06,.60,.80),
+        key(.13,.25,.68,-.25, -7.9,4.0,-4, -.06,.29,.95),
+        key(-.09,.37,.79,-1.12, -9.0,1.2,8.2, -.16,-.32,.93),
+        key(.59,-.19,3.8,2.3, -4.3,12.7,-15.8, .09,.77,-.63),
+        key(.53,-.14,3.07,1.93, -4.9,11.45,-13.7, .07,.81,-.58),
+        key(.34,.0,1.51,.85, -6.3,8.6,-10.6, .01,.82,.57)
+    };
+    private static final Strike[] DIGGING = {
+        key(.28,.11,1.2,.36, -7.2,7,-11, .03,.64,.77),
+        key(.19,.21,.97,.03, -7.8,5.5,-6, -.06,.37,.92),
+        key(.02,.29,1.02,-.58, -8.7,2.9,4.5, -.14,-.24,.96),
+        key(.62,-.13,4.3,2.45, -4.3,12,-17.35, .04,.73,-.68),
+        key(.55,-.10,3.7,2.21, -4.95,10.6,-15.0, .08,.87,-.48),
+        key(.38,.01,2.03,1.25, -5.9,8.8,-11.6, -.02,.89,.45)
+    };
+    private static final Strike[] CHOPPING = {
+        key(.16,.15,.98,.30, -7.5,7.5,-11, .26,.41,.88),
+        key(.10,.38,.72,-.10, -8.4,4.2,-7, .37,.18,.91),
+        key(.08,.58,.91,-.76, -10.2,1.2,1.6, -.46,-.30,.84),
+        key(.26,-.48,2.9,1.6, -4.9,14,-12.1, .27,.47,.84),
+        key(.29,-.52,2.2,1.1, -2.9,12.3,-13.6, .44,.53,.73),
+        key(.21,-.14,1.37,.46, -4.9,9.1,-13, .36,.54,.76)
+    };
+
+    static boolean hasWorkStrike(Action action) {
+        return switch (action) {
+            case BUILD, REPAIR, RESTORE, MINE, CHOP, DIG -> true;
+            default -> false;
+        };
+    }
+
+    private static boolean twoHandedStrike(Action action) {
+        return action == Action.MINE || action == Action.CHOP || action == Action.DIG;
+    }
+
+    Point workToolSide() {
+        return workToolSide(gripAxis);
+    }
+
+    Point workToolSide(Point axis) {
+        if (!hasWorkStrike(toolAction)) {
+            return null;
+        }
+        // The blade profile follows the stroke, not camera angle or an UP-threshold flip.
+        return toolAction == Action.CHOP ? FORWARD.sub(axis.scale(axis.dot(FORWARD))).unit()
+                : ACROSS.cross(axis).unit();
+    }
+
+    private static Goal workStrike(Action action, double phase) {
+        Strike[] keys = switch (action) {
+            case BUILD, RESTORE -> CONSTRUCTION;
+            case REPAIR -> REPAIR;
+            case MINE -> PICK;
+            case CHOP -> CHOPPING;
+            case DIG -> DIGGING;
+            default -> throw new IllegalArgumentException(action.name());
+        };
+        int i = 0;
+        while (i + 1 < keys.length && phase >= STRIKE_TIME[i + 1]) {
+            i++;
+        }
+        double t = (phase - STRIKE_TIME[i]) / (STRIKE_TIME[i + 1] - STRIKE_TIME[i]);
+        // Slow gathering of weight, accelerating downstroke, quick initial recoil.
+        double f = i == 2 ? t*t*(1.68-.68*t) : i == 3 ? 1-pow(1-t,2) : smooth(t);
+        Strike hit = keys[i].blend(keys[(i + 1) % keys.length], f);
+        boolean twoHands = twoHandedStrike(action);
+        double heavy = action == Action.RESTORE ? 1.13 : 1;
+        Point brace = new Point(5.5, 9.0 + hit.shift * 1.75, -12.0 - hit.drop * .8);
+        return new Goal(hit.bend * heavy, hit.yaw, hit.drop * heavy, hit.shift,
+                -hit.yaw * .64, hit.hand, brace, hit.axis, twoHands);
+    }
+
     private static Goal goal(Action action,double p,double s,double c) {
         Point idleR=new Point(-9.45,3.8+.45*s,-16.1+.36*c);
         Point idleL=new Point(9.25,2.9-.48*s,-16.6-.42*c);
@@ -239,22 +367,9 @@ final class WorkerPose {
                 new Point(-4.65,11.2,-11.25+.35*s),new Point(4.65,11.1,-11.7-.35*s),FORWARD,true);
             case CART -> new Goal(.33+.02*c,.035*s,1.1,.35,-.08*s,
                 new Point(-5.65,-9.0,-13.7+.24*s),new Point(5.65,-9.0,-13.7+.24*s),FORWARD,true);
-            case CHOP -> new Goal(.075+.37*impact,-.50+.97*gather,1.6*impact,1.2*impact,.12+.17*s,
-                new Point(-6.9+6.6*impact,7.9+7.5*impact,-11.6+16.9*swing-3*impact),idleL,
-                new Point(.66*(1-impact),.15+.83*impact,.95-1.10*impact),true);
-            case MINE -> new Goal(.21+.48*impact,.23*s,1.6*impact,1.5*impact,.05,
-                new Point(-6+4*impact,7+7*impact,-10+17*swing-5*impact),idleL,
-                new Point(-.26,.28+.69*impact,1-1.76*impact),true);
-            case BUILD, REPAIR, RESTORE -> {
-                double heavy=action==Action.RESTORE ? 1.21:1;
-                double tap=action==Action.REPAIR ? .72:action==Action.RESTORE ? 1.19:1;
-                yield new Goal(.16+.27*impact*heavy,.15+.16*s,.9*impact,impact,.06+.045*c,
-                    new Point(-6.3+2*impact,8.5+6*impact,-9.5+11*tap*swing-4*impact),
-                    new Point(5.8,8+4.4*impact,-13+3.1*impact),
-                    new Point(-.18,.18+.78*impact,.91-1.05*impact),false);
-            }
-            case DIG, SEARCH, SHORE -> {
-                double heavy=action==Action.DIG ? 1.1:action==Action.SEARCH ? .76:.92;
+            case CHOP, MINE, BUILD, REPAIR, RESTORE, DIG -> workStrike(action, p);
+            case SEARCH, SHORE -> {
+                double heavy=action==Action.SEARCH ? .76:.92;
                 double turn=action==Action.SHORE ? -.27 : .10;
                 yield new Goal(.18+(action==Action.SEARCH ? .34:.57)*impact,turn+.23*s,2.1*impact,
                     1.4*impact,action==Action.SEARCH ? .31*s:.08,

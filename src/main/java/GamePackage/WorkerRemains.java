@@ -124,7 +124,7 @@ final class WorkerRemains {
         return new Point(mix(a.side(),b.side(),t),mix(a.forward(),b.forward(),t),mix(a.up(),b.up(),t));
     }
 
-    record Resting(Point grip, Point axis) {}
+    record Resting(Point grip, Point axis, Point toolSide) {}
 
     // After letting go, both position and axis come from this one trajectory, never
     // from a frame-specific sprite or the camera. The last slip ends before the body.
@@ -145,8 +145,15 @@ final class WorkerRemains {
             turn = groundAxis;
             norm = 1;
         }
-        return new Resting(new Point(point.side(),point.forward(),point.up()+arc),
-                new Point(turn.side()/norm,turn.forward()/norm,turn.up()/norm));
+        Point direction = new Point(turn.side()/norm,turn.forward()/norm,turn.up()/norm);
+        Point workSide = bundles ? null : release.workToolSide(direction);
+        if (workSide != null && t > 0) {
+            // Keep the head orientation at release, then roll it into a flat resting position.
+            Point restingSide = direction.cross(WorkerPose.UP).unit();
+            double angle = Math.atan2(direction.dot(workSide.cross(restingSide)), workSide.dot(restingSide)) * slide;
+            workSide = workSide.scale(Math.cos(angle)).add(direction.cross(workSide).scale(Math.sin(angle))).unit();
+        }
+        return new Resting(new Point(point.side(),point.forward(),point.up()+arc),direction,workSide);
     }
 
     private static double groundHeight(Prop prop) {
@@ -178,9 +185,9 @@ final class WorkerRemains {
         if (!attached && key.prop!=Prop.NONE) {
             var item = flight(WorkerPose.fall(live,RELEASE),key.prop,progress);
             boolean rear = depth(item.grip,key.direction) < depth(pose.waist,key.direction);
-            if (rear) WorkerArt.detached(g,key.prop,key.direction,item.grip,item.axis);
+            if (rear) WorkerArt.detached(g,key.prop,key.direction,item.grip,item.axis,item.toolSide);
             g.drawImage(body,-WorkerArt.ANCHOR_X,-WorkerArt.ANCHOR_Y,null);
-            if (!rear) WorkerArt.detached(g,key.prop,key.direction,item.grip,item.axis);
+            if (!rear) WorkerArt.detached(g,key.prop,key.direction,item.grip,item.axis,item.toolSide);
         } else {
             g.drawImage(body,-WorkerArt.ANCHOR_X,-WorkerArt.ANCHOR_Y,null);
         }

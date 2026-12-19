@@ -43,7 +43,7 @@ final class WorkerArt {
         this.layer=layer;
         int preset=Math.floorMod(identity,9360), features=preset/13;
         int tone=Math.floorMod(preset,5);
-        // Keep the new clean-shaven archetype in the stable appearance rotation. No actor, map or save ID changes.
+        // Keep the foreman archetype in the stable appearance rotation. No actor, map or save ID changes.
         foreman = layer != Layer.SKELETON && features % 7 == 0 && (features != 0 || preset == 0);
         beard = foreman ? 0 : preset % 13;
         hairline = foreman ? 1 : features / 180 % 4;
@@ -57,7 +57,7 @@ final class WorkerArt {
         fx=cos(direction*PI/8);
         fy=sin(direction*PI/8);
         skin=new int[]{0xc78652,0xc17e51,0xd19361,0xaf7450,0xc28962}[tone];
-        hair = foreman ? new int[]{0x79634d, 0x77624c, 0x816a53, 0x6f5c4d, 0x7d6955}[tone]
+        hair = foreman ? new int[]{0x77523a, 0x75563c, 0x805941, 0x6d503e, 0x795b43}[tone]
                 : new int[]{0x493024, 0x684329, 0x393136, 0x76452c, 0x776a57}[tone];
         cloth=livery.paint(0x356496);
         clothDark=livery.paint(0x203650);
@@ -81,7 +81,7 @@ final class WorkerArt {
         return image;
     }
 
-    static void detached(Graphics2D graphics, Prop prop,int direction,Point origin,Point axis) {
+    static void detached(Graphics2D graphics, Prop prop, int direction, Point origin, Point axis, Point workSide) {
         Graphics2D g=(Graphics2D)graphics.create();
         var art=new WorkerArt(g,new WorkerPose(Action.HOLD,0,0,false),direction,Layer.EQUIPPED,TeamLivery.BLUE,0,0,false);
         if (prop==Prop.CART) {
@@ -89,7 +89,7 @@ final class WorkerArt {
             art.paintParts();
         }
         else if (load(prop)) art.cargo(prop,origin,axis);
-        else art.tool(prop,origin,axis);
+        else art.tool(prop,origin,axis,workSide);
         g.dispose();
     }
 
@@ -574,35 +574,53 @@ final class WorkerArt {
                     eye(head, s);
                 }
             }
+            if (foreman) {
+                foremanMouth(head, facing, near);
+            }
             nose(head, facing, sideView);
-            chinAndMouth(head, facing, near);
+            if (!foreman) {
+                chinAndMouth(head, facing, near);
+            }
             if (damage >= 2 && facing > .25) {
                 Point scrape = head.point(near * 2.95, 3.28, -1.32);
                 ink(0x92543e, .64, scrape, scrape.sub(head.up.scale(.96)));
             }
         }
         if (foreman) {
-            sweptHair(head, facing, sideView);
+            boolean cap = dressed() && !militia;
+            foremanLocks(head, facing, sideView, cap);
+            if (cap) {
+                woolCap(head);
+            }
         }
         if (militia) {
             helmet(head.center, head.side, head.front, head.up);
         }
     }
 
-    private void sweptHair(HeadSpace head, double facing, double sideView) {
+    private void foremanLocks(HeadSpace head, double facing, double sideView, boolean cap) {
         int near = sideView >= 0 ? 1 : -1;
-        if (abs(sideView) > .27) {
-            Point part = head.point(near * 3.73, 1.84, 2.15);
-            Point front = head.point(near * 3.67, 2.10, .45);
-            Point point = head.point(near * 3.45, 1.55, -.99);
-            Point back = head.point(near * 4.10, .36, .44);
-            facet(shade(hair, -14), part, front, point, back);
-            // Muted silver at the temple; the rest of the lock stays ash brown.
+        if (abs(sideView) > .20) {
+            Point part = head.point(near * 3.70, 1.99, 2.43);
+            Point hook = head.point(near * 4.14, 2.01, .98);
+            Point tip = head.point(near * 3.58, 1.65, -1.03);
+            Point root = head.point(near * 4.13, .80, -.13);
+            Point back = head.point(near * 4.46, -1.84, .89);
+            Point curl = head.point(near * 4.38, -1.19, -1.31);
+            facet(shade(hair, -17), part, hook, tip, root, curl, back);
+            ink(shade(hair, 17), .85, hook, root.to(tip, .66));
             if (facing + abs(sideView) * .65 > .12) {
-                facet(0x958575, part.to(front, .28), front, point.to(front, .48), back.to(part, .45));
+                ink(0x95816f, .65, part.to(hook, .42), hook.to(root, .58));
             }
         }
-        if (facing > .15) {
+        if (facing < -.17) {
+            Point v = head.point(0, -4.08, -1.73);
+            facet(shade(hair, -11), head.point(-3.58,-2.61,.39),head.point(3.79,-2.62,.39),
+                    head.point(3.39,-2.71,-1.23), head.point(2.15,-3.70,-2.60),
+                    head.point(.62,-3.89,-1.99),v.sub(head.up.scale(.66)),
+                    head.point(-2.87,-3.20,-2.25));
+        }
+        if (!cap && facing > .15) {
             // Different wave heights at the part; all points share the head's basis and turn with it.
             Point from = head.point(1.40, 2.45, 5.34);
             Point bend = head.point(-.44, 3.64, 4.70);
@@ -620,6 +638,47 @@ final class WorkerArt {
             facet(shade(hair, 9), from, other, otherTip, sidePart);
             ink(shade(hair, 24), .66, sidePart, other.to(otherTip, .42));
         }
+    }
+
+    private void woolCap(HeadSpace head) {
+        Point[] top = ring(head.point(-.32, -.78, 6.87), head.side, head.front, 2.88, 2.54);
+        Point[] shoulder = ring(head.point(0, -.54, 4.48), head.side, head.front, 4.21, 3.67);
+        Point[] welt = ring(head.point(0, -.47, 2.85), head.side, head.front, 4.30, 3.94);
+        // Rolled, faceted knitted cuff; the rim sits on the head and does not billboard.
+        outline(silhouette(top, shoulder, welt), 1.28f);
+        fillShell(top, shoulder, 0x4c3a34);
+        fillShell(shoulder, welt, 0x59423a);
+        for (int i = 0; i < welt.length; i++) {
+            int j = (i+1) % welt.length;
+            Point outward = welt[i].to(welt[j], .50).sub(head.center);
+            if (depth(outward.sub(head.up.scale(outward.dot(head.up)))) > .07) {
+                for (double u : new double[]{.21,.68}) {
+                    Point lower = welt[i].to(welt[j], u);
+                    Point upper = shoulder[i].to(shoulder[j], u);
+                    ink(0x7a5a4c, .58, lower.to(upper, .12), lower.to(upper, .78));
+                }
+            }
+        }
+    }
+
+    private void foremanMouth(HeadSpace head, double facing, int near) {
+        Point root = head.point(0, 4.27, -1.68);
+        Point center = head.point(0, 4.22, -3.03);
+        for (int s = -1; s <= 1; s += 2) {
+            if (s != near && facing < .51) {
+                continue;
+            }
+            Point bulge = head.point(s * 1.53, 4.02, -1.84);
+            Point shoulder = head.point(s * 2.45, 3.78, -2.35);
+            Point tip = head.point(s * 2.99, 3.43, -3.52);
+            Point bottom = head.point(s * 1.59, 3.83, -3.16);
+            facet(0x4d301f, root, bulge, shoulder, tip, bottom, center);
+            facet(0x795034, root, bulge, shoulder, tip.to(shoulder,.42), bottom.to(center,.15));
+            ink(0x996949, .58, root.to(bulge,.32), shoulder.to(tip,.34));
+        }
+        Point jaw = head.point(0, 3.28, -3.67);
+        ink(shade(skin, -30), .56, jaw.sub(head.side.scale(.64)), jaw.add(head.side.scale(.61)));
+        ink(shade(skin, 15), .63, head.point(-.51, 3.25, -4.11), head.point(.48, 3.25, -4.14));
     }
 
     private void ear(HeadSpace head, int s) {
@@ -673,6 +732,10 @@ final class WorkerArt {
     }
 
     private void eye(HeadSpace head, int s) {
+        if (foreman) {
+            foremanEye(head, s);
+            return;
+        }
         Point inner = head.point(s * 1.13, 3.68, .68);
         Point outer = head.point(s * 2.71, 3.31, .75);
         Point iris = head.point(s * 1.79, 3.62, .68);
@@ -689,14 +752,31 @@ final class WorkerArt {
         }
     }
 
+    private void foremanEye(HeadSpace head, int s) {
+        Point inner = head.point(s * 1.08, 3.70, .62);
+        Point corner = head.point(s * 2.76, 3.33, .71);
+        Point socket = head.point(s * 1.86, 3.63, 1.03);
+        Point lid = head.point(s * 1.91, 3.60, .12);
+        facet(0x594536, inner, socket, corner, lid);
+        facet(0xf0d4ae, inner.to(socket,.21), socket.to(lid,.23), corner.to(lid,.14), lid.to(socket,.24));
+        Point iris = head.point(s * 1.72, 3.66, .64);
+        pad(eyeColor, iris, .70, .69);
+        pad(0x392b2b, iris, .52, .57);
+        Point in = head.point(s * 1.06, 3.68, 1.65 + (s == 1 ? .07 : .16));
+        Point peak = head.point(s * 1.86, 3.59, 2.04 + (s == 1 ? -.09 : .12));
+        Point out = head.point(s * 2.84, 3.31, 1.73);
+        ink(0x614329, .88, in, peak);
+        ink(0x614329, .88, peak, out);
+    }
+
     private void nose(HeadSpace head, double facing, double sideView) {
         Point bridge = head.point(0, 3.76, 1.57);
-        Point tip = head.point(0, 4.95 + noseShape, -1.04 - noseShape * .30);
+        Point tip = head.point(0, (foreman ? 5.19 : 4.95) + noseShape, -1.04 - noseShape * .30);
         Point septum = head.point(0, 3.91, -1.97);
         for (int s = -1; s <= 1; s += 2) {
             if (facing + s * sideView > .06) {
                 Point root = head.point(s * .66, 3.62, .09);
-                Point wing = head.point(s * (.93 + noseShape * .22), 3.68, -1.53);
+                Point wing = head.point(s * ((foreman ? 1.04 : .93) + noseShape * .22), 3.68, -1.53);
                 facet(shade(skin, s == -1 ? 23 : -11), bridge, tip, wing, root);
                 facet(shade(skin, s == -1 ? -12 : -24), wing, tip, septum);
             }
@@ -706,12 +786,6 @@ final class WorkerArt {
     private void chinAndMouth(HeadSpace head, double facing, int near) {
         Point mouth = head.point(0, 3.20, -3.04);
         if (beard == 0) {
-            if (foreman && facing > .25) {
-                // A faint five-o'clock shadow, not a moustache or a full beard.
-                facet(shade(skin, -13), head.point(-1.62, 3.11, -3.49),
-                        head.point(1.71, 3.14, -3.49), head.point(1.18, 3.03, -4.43),
-                        head.point(-.88, 3.04, -4.54));
-            }
             Point chin = head.point(0, 3.13, -4.06 - chinShape * .5);
             facet(shade(skin, 11), chin.add(head.up.scale(.48)).sub(head.side.scale(.77)),
                     chin.add(head.side.scale(.84)).add(head.up.scale(.37)), chin);
@@ -802,14 +876,19 @@ final class WorkerArt {
 
     private static boolean load(Prop a) { return a==Prop.WOOD || a==Prop.GOLD || a==Prop.CRYSTAL; }
 
-    private void tool(Prop prop,Point hand,Point axis) {
+    private void tool(Prop prop, Point hand, Point axis) {
+        tool(prop, hand, axis, null);
+    }
+
+    private void tool(Prop prop, Point hand, Point axis, Point workSide) {
         if(prop==Prop.NONE || prop==Prop.CART) return;
         if(load(prop)) {
             cargo(prop,hand,axis);
             return;
         }
-        Point a=axis.unit(), side=a.cross(UP).unit();
-        if(abs(a.dot(UP))>.93) side=ACROSS;
+        Point a = axis.unit();
+        Point side = workSide == null ? a.cross(UP).unit() : workSide;
+        if (workSide == null && abs(a.dot(UP)) > .93) side = ACROSS;
         if(prop==Prop.LANTERN) {
             Point bottom=hand.sub(UP.scale(3.9));
             ink(INK,2.9,hand,bottom);
@@ -980,8 +1059,13 @@ final class WorkerArt {
                 part(hands.add(UP.scale(1.7)),()->cargo(kind,hands.add(FORWARD.scale(1.2)),FORWARD));
             } else if(prop!=Prop.NONE && prop!=Prop.CART) {
                 Point hand=p.right.hand(), axis=p.gripAxis;
-                part(hand.add(axis.scale(2.7)),()->tool(prop,hand,axis));
+                Point workSide = p.workToolSide();
+                part(hand.add(axis.scale(2.7)),()->tool(prop,hand,axis,workSide));
                 part(hand.add(FORWARD.scale(.23)),()->fingers(hand));
+                if (workSide != null && (prop == Prop.PICK || prop == Prop.AXE)) {
+                    Point helper = p.left.hand();
+                    part(helper.add(FORWARD.scale(.23)),()->fingers(helper));
+                }
                 if(!cart && load(load)) {
                     Point packet=p.mount(0,-6.8,-11.65);
                     part(packet,()->cargo(load,packet,FORWARD));
