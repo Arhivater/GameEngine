@@ -30,7 +30,7 @@ class HallYardProbe {
             g.setColor(new Color(0x2b353d));
             g.fillRoundRect(27, 24, 242, 98, 12, 12);
             Art.title(g, "Застава Т1", 148, 57, 25, Art.PAPER);
-            Art.text(g, HallYard.ENABLED ? "Вариант 2 · рабочий двор" : "Действующая модель",
+            Art.text(g, HallYard.ENABLED ? "Вариант 2 · новый корпус" : "Действующая модель",
                     148, 83, 15, Art.MUTE, true, false);
             Art.text(g, gameScale ? "Уменьшенный вид" : "Оборот в рендерере игры",
                     148, 105, 13, Art.MUTE, true, false);
@@ -52,7 +52,7 @@ class HallYardProbe {
         byte[] before = SaveGame.encode(m);
         Files.createDirectories(out);
         for (int i = 0; i < count; i++) {
-            double heading = 6.5 + 16 * i / (double)count;
+            double heading = 2.5 + 16 * i / (double)count;
             int clock = i * 4 / 5;
             ImageIO.write(render(m, heading, clock, caption, gameScale), "png", out.resolve("%03d.png".formatted(i)).toFile());
         }

@@ -1040,6 +1040,171 @@ final class TownHall {
         if (level==1 && rear.cos>=0) cottageBannerCloth(g,rear,tick,livery);
     }
 
+    // Compact hall, proud gabled entry and a transverse lower chamber share one footprint.
+    private static final int REBUILT_HALF=41, REBUILT_CENTER=-9, REBUILT_LENGTH=43;
+    private static final int REBUILT_EAVE=-34, REBUILT_PITCH=34, REBUILT_SPAN=45;
+
+    private static Graphics2D hallPart(Graphics2D g, Projection p, int u, int v) {
+        var part = (Graphics2D)g.create();
+        part.translate(p.exactX(u, v), p.exactDepth(u, v)*HALL_PITCH);
+        return part;
+    }
+
+    private static void steppedWall(Graphics2D g, int half, int top, int[] lights, int damage,
+                                    boolean plaster, TeamLivery owner) {
+        box(g, 0x5d4338, -half, top, half*2, 41-top);
+        box(g, plaster ? 0xb78356 : 0x9d542c, -half+1, top+2, half*2-2, 31-top);
+        if (!plaster) {
+            for (int y=top+7; y<30; y+=7) {
+                box(g, shade(0xb87542, y%17), -half+1, y+1, 2*half-2, 4);
+                line(g, 0x794c37, .9, -half+2, y, half-2, y);
+            }
+        }
+        blocks(g, -half, 32, 2*half, 9, 6, 0x8a7563);
+        box(g, 0x53392f, -half, 29, half*2, 4);
+        line(g, 0xc8925c, 1, -half+1, 30, half-1, 30);
+        for (int sign : new int[]{-1,1}) {
+            int x = sign*(half-3);
+            box(g, 0x603e30, x-2.5, top, 5, 33-top);
+            line(g, 0xa47449, .85, x-1, top+1, x-1, 30);
+        }
+        int y=top+11;
+        for (int i=0; i<lights.length; i++) {
+            int x=lights[i];
+            box(g, 0x3c2c2d, x-6, y, 12, 19);
+            if (damage > i) poly(g, 0x74939a, x-4,y+2,x+4,y+5,x-3,y+13,x+3,y+15,x-4,y+17);
+            else {
+                box(g, 0xffc478, x-4.5, y+2, 9, 14);
+                box(g, 0xf2a257, x-4.5, y+11, 9, 5);
+                line(g, 0x604234, 1.15, x, y+1, x, y+17);
+                line(g, 0x604234, 1.15, x-4, y+8, x+4, y+8);
+            }
+            cottageShutter(g, x-6, y, -1, 4, true, owner);
+            cottageShutter(g, x+6, y, 1, 4, true, owner);
+            line(g, 0xc29161, 2.3, x-8, y+20, x+8, y+20);
+        }
+    }
+
+    private static void steppedGable(Graphics2D g, int half, int top, int pitch, TeamLivery owner,
+                                     boolean crest) {
+        poly(g, 0x62402e, -half,top,0,top-pitch,half,top);
+        poly(g, 0xb67948, -half+5,top-1,0,top-pitch+5,half-5,top-1);
+        for (int x=-half+9; x<half-5; x+=6) {
+            int peak=top-pitch+pitch*Math.abs(x)/half;
+            line(g, 0x98603d, .7, x, peak+5, x, top-1);
+        }
+        line(g, 0x764d35, 3.2, 0, top-pitch+2, 0, top+1);
+        for (int side : new int[]{-1,1}) {
+            line(g, 0xbf9058, 1.4, 0, top-pitch+3, side*(half-3), top-1);
+        }
+        if (crest) {
+            int y=top-pitch/2+1;
+            diamond(g,INK,0,y,8);
+            diamond(g,BRASS,0,y,6);
+            diamond(g,owner.paint(AZURE),0,y,4.5);
+            diamond(g,PAPER,0,y,1.9);
+        }
+    }
+
+    private static void steppedCore(Graphics2D g, Projection p, int tick, int damage, TeamLivery owner) {
+        var rear=p.next().next();
+        // Keep the approved banner and its original mounting plane on the rear gable.
+        if (rear.cos<0) {
+            cottageBannerBrackets(g,rear);
+            cottageBannerCloth(g,rear,tick,owner);
+        }
+        var body=hallPart(g,p,0,REBUILT_CENTER);
+        var side=p;
+        for (int i=0; i<4; i++, side=side.next()) {
+            if (side.cos<=.001) continue;
+            boolean end=i%2==0;
+            int width=end ? REBUILT_HALF : 37;
+            var wall=side.face(body,end ? 37 : REBUILT_HALF);
+            int[] lights=switch(i) {
+                case 0 -> new int[]{-30,30};
+                case 2 -> new int[]{-23,23};
+                default -> new int[]{-24,0,24};
+            };
+            steppedWall(wall,width,REBUILT_EAVE,lights,damage,false,owner);
+            if (end) steppedGable(wall,width,REBUILT_EAVE,REBUILT_PITCH,owner,false);
+            if (i==2) {
+                for (int sign : new int[]{-1,1}) {
+                    line(wall,0x684332,4,sign*36,29,sign*19,7);
+                    line(wall,0xb17a4f,1,sign*36,28,sign*19,6);
+                }
+            }
+            wall.dispose();
+        }
+        if (rear.cos>=0) cottageBannerBrackets(g,rear);
+        gabledRoof(body,p,REBUILT_SPAN,REBUILT_LENGTH,REBUILT_EAVE,REBUILT_PITCH,owner.paint(COTTAGE_TILE),5);
+        body.dispose();
+        if (rear.cos>=0) cottageBannerCloth(g,rear,tick,owner);
+    }
+
+    private static void steppedEntry(Graphics2D g, Projection p, int damage, TeamLivery owner) {
+        // Only the center comes forward. The side walls end at v=28; the threshold stays at v=47.
+        var body=hallPart(g,p,0,37);
+        var side=p;
+        for (int i=0; i<4; i++, side=side.next()) {
+            if (i==2 || side.cos<=.001) continue;
+            int half=i==0 ? 23 : 9;
+            var wall=side.face(body,i==0 ? 9 : 23);
+            steppedWall(wall,half,-23,new int[0],damage,false,owner);
+            if (i==0) {
+                steppedGable(wall,half,-23,34,owner,true);
+                // The raised entry has its own bearing timber, not a graphic pasted over the porch.
+                box(wall,0x69412d,-21,-7,42,4);
+                line(wall,0xc69057,1,-20,-7,20,-7);
+                for (int sign : new int[]{-1,1}) {
+                    line(wall,0x68412e,3.8,sign*20,-4,sign*11,8);
+                    line(wall,0xaf7448,.8,sign*20,-5,sign*11,7);
+                }
+            }
+            wall.dispose();
+        }
+        gabledRoof(body,p,25,11,-23,34,owner.paint(shade(COTTAGE_TILE,13)),2);
+        body.dispose();
+    }
+
+    private static void transverseChamber(Graphics2D g, Projection p, int damage, TeamLivery owner) {
+        var body=hallPart(g,p,53,11);
+        // The wing's ridge turns ninety degrees. Its upper section meets the side
+        // wall below the main eave instead of continuing the hall's rectangular roof.
+        var orient=p.next();
+        var side=orient;
+        for (int i=0; i<4; i++, side=side.next()) {
+            if (i==2 || side.cos<=.001) continue;
+            boolean end=i==0;
+            int half=end ? 23 : 13;
+            var wall=side.face(body,end ? 13 : 23);
+            steppedWall(wall,half,-9,end ? new int[]{-11,11}:new int[]{0},damage,true,owner);
+            if (end) steppedGable(wall,half,-9,24,owner,false);
+            wall.dispose();
+        }
+        gabledRoof(body,orient,25,15,-9,24,owner.paint(shade(COTTAGE_TILE,-9)),2);
+        body.dispose();
+    }
+
+    private static void workshopRoot(Graphics2D g, Projection p, int damage, TeamLivery owner) {
+        var body=hallPart(g,p,-48,-11);
+        var orient=p.next().next().next();
+        var front=orient.face(body,8);
+        if (orient.cos>0) steppedWall(front,27,-15,new int[0],damage,false,owner);
+        front.dispose();
+        for (int sign : new int[]{-1,1}) {
+            var side=sign>0 ? p : p.next().next();
+            if (side.cos<=0) continue;
+            var wall=side.face(body,27);
+            steppedWall(wall,8,-18,new int[0],damage,false,owner);
+            wall.dispose();
+        }
+        // Insert a single lap between the center mass and the existing yard canopy.
+        body.dispose();
+        var roof=hallPart(g,p,-41,-11);
+        roofSlope(roof,orient,16,29,-32,7,owner.paint(COTTAGE_TILE),1);
+        roof.dispose();
+    }
+
     // T1's door sits inside an actual timber recess. Every member uses the
     // hall's local u/v axes, including the step and the two roof slopes.
     private static void tierOneEntrance(Graphics2D g, Projection p, int phase, int tick, int damage, TeamLivery livery) {
@@ -1372,7 +1537,8 @@ final class TownHall {
         f.dispose();
     }
 
-    private static double cottageRoofHeight(double u) {
+    private static double cottageRoofHeight(double u, boolean stepped) {
+        if (stepped) return REBUILT_EAVE-REBUILT_PITCH*(1-Math.min(1,Math.abs(u)/REBUILT_SPAN));
         // The T1 ridge runs along v; its eaves use hall()'s 55 + 5 span.
         return -24-44*(1-Math.min(1,Math.abs(u)/60.));
     }
@@ -1384,17 +1550,22 @@ final class TownHall {
         private final Projection view;
         private final java.util.List<RoofVertex[]> faces=new java.util.ArrayList<>(8);
 
-        CottageRoofClip(Projection view) {
+        CottageRoofClip(Projection view, boolean stepped) {
             this.view=view;
-            for (int u:new int[]{-60,60}) {
-                faces.add(new RoofVertex[]{vertex(0,-51,-68),vertex(u,-51,-24),
-                        vertex(u,51,-24),vertex(0,51,-68)});
-                // Include the vertical rake board and the eave's four-unit lip.
-                for (int v:new int[]{-51,51})
-                    faces.add(new RoofVertex[]{vertex(0,v,-68),vertex(u,v,-24),
-                            vertex(u,v,-20),vertex(0,v,-64)});
-                faces.add(new RoofVertex[]{vertex(u,-51,-24),vertex(u,51,-24),
-                        vertex(u,51,-20),vertex(u,-51,-20)});
+            int span=stepped ? REBUILT_SPAN : 60;
+            int back=stepped ? REBUILT_CENTER-REBUILT_LENGTH : -51;
+            int front=stepped ? REBUILT_CENTER+REBUILT_LENGTH : 51;
+            int eave=stepped ? REBUILT_EAVE : -24;
+            int peak=-68;
+            for (int u:new int[]{-span,span}) {
+                faces.add(new RoofVertex[]{vertex(0,back,peak),vertex(u,back,eave),
+                        vertex(u,front,eave),vertex(0,front,peak)});
+                // Include the vertical rake board and the four-unit fascia.
+                for (int v:new int[]{back,front})
+                    faces.add(new RoofVertex[]{vertex(0,v,peak),vertex(u,v,eave),
+                            vertex(u,v,eave+4),vertex(0,v,peak+4)});
+                faces.add(new RoofVertex[]{vertex(u,back,eave),vertex(u,front,eave),
+                        vertex(u,front,eave+4),vertex(u,back,eave+4)});
             }
         }
 
@@ -1442,7 +1613,7 @@ final class TownHall {
         }
     }
 
-    private static void cottageStairwell(Graphics2D g, Projection p, CottageRoofClip roof, int u, int v, int half) {
+    private static void cottageStairwell(Graphics2D g, Projection p, CottageRoofClip roof, int u, int v, int half, boolean stepped) {
         // A timber curb supports the entire deck and encloses the access
         // hatch, instead of four unrelated legs descending into the tiles.
         int left=u-half+2, right=u+half-2, back=v-half+1, front=v+half;
@@ -1452,7 +1623,7 @@ final class TownHall {
             double x0=p.exactX(us[i],vs[i]), x1=p.exactX(us[j],vs[j]);
             if (x0<=x1) continue;
             double d0=p.exactDepth(us[i],vs[i])*HALL_PITCH, d1=p.exactDepth(us[j],vs[j])*HALL_PITCH;
-            double y0=cottageRoofHeight(us[i])+d0, y1=cottageRoofHeight(us[j])+d1;
+            double y0=cottageRoofHeight(us[i],stepped)+d0, y1=cottageRoofHeight(us[j],stepped)+d1;
             var wall=(Graphics2D)g.create();
             var face=new java.awt.geom.Path2D.Double();
             face.moveTo(x0,-73+d0);
@@ -1487,13 +1658,23 @@ final class TownHall {
         }
     }
 
-    private static void clipCottageSlope(Graphics2D g, Projection p, int u) {
+    private static void clipCottageSlope(Graphics2D g, Projection p, int u, boolean stepped) {
         // For hardware on the far half of the pitched roof, the visible near
         // slope is a genuine occluder, not something painted underneath it.
         if (p.sin*u<=0) return;
         var near=p.sin>0 ? p.next().next().next():p.next();
-        var roof=roofProjection(near,60,-24,44)
-                .createTransformedShape(new java.awt.geom.Rectangle2D.Double(-52,0,104,46));
+        int span=stepped ? REBUILT_SPAN : 60;
+        int eave=stepped ? REBUILT_EAVE : -24;
+        int pitch=stepped ? REBUILT_PITCH : 44;
+        int length=stepped ? REBUILT_LENGTH+1 : 52;
+        var plane=roofProjection(near,span,eave,pitch);
+        if (stepped) {
+            var at=new java.awt.geom.AffineTransform();
+            at.translate(p.exactX(0, REBUILT_CENTER), p.exactDepth(0, REBUILT_CENTER)*HALL_PITCH);
+            at.concatenate(plane);
+            plane=at;
+        }
+        var roof=plane.createTransformedShape(new java.awt.geom.Rectangle2D.Double(-length,0,2*length,pitch+2));
         var visible=new java.awt.geom.Area(new java.awt.Rectangle(-ART_HALF_WIDTH,-290,2*ART_HALF_WIDTH,440));
         visible.subtract(new java.awt.geom.Area(roof));
         g.clip(visible);
@@ -1555,19 +1736,19 @@ final class TownHall {
         edging.dispose();
     }
 
-    private static void cottageChimney(Graphics2D g, Projection p, int tick) {
+    private static void cottageChimney(Graphics2D g, Projection p, int tick, boolean stepped) {
         var chimney=(Graphics2D)g.create();
-        clipCottageSlope(chimney,p,COTTAGE_FLUE_U);
+        clipCottageSlope(chimney,p,COTTAGE_FLUE_U,stepped);
         int u=COTTAGE_FLUE_U, v=COTTAGE_FLUE_V;
         double x=p.exactX(u,v);
         double depth=p.exactDepth(u,v)*HALL_PITCH;
-        int top=(int)Math.round(cottageRoofHeight(u))-48;
+        int top=(int)Math.round(cottageRoofHeight(u,stepped))-48;
         // A thin lead apron lies on the same roof plane as the tile courses.
         int[] fu={u-11,u+11,u+11,u-11}, fv={v-10,v-10,v+10,v+10};
         var apron=new double[8];
         for (int i=0; i<4; i++) {
             apron[2*i]=p.exactX(fu[i],fv[i]);
-            apron[2*i+1]=cottageRoofHeight(fu[i])+p.exactDepth(fu[i],fv[i])*HALL_PITCH;
+            apron[2*i+1]=cottageRoofHeight(fu[i],stepped)+p.exactDepth(fu[i],fv[i])*HALL_PITCH;
         }
         poly(chimney,0x684d45,apron);
         int[] us={u-9,u+9,u+9,u-9}, vs={v-8,v-8,v+8,v+8};
@@ -1578,7 +1759,7 @@ final class TownHall {
             double x0=p.exactX(us[i],vs[i]), x1=p.exactX(us[j],vs[j]);
             if (x0<=x1) continue;
             double d0=p.exactDepth(us[i],vs[i])*HALL_PITCH, d1=p.exactDepth(us[j],vs[j])*HALL_PITCH;
-            double b0=cottageRoofHeight(us[i])+d0+1, b1=cottageRoofHeight(us[j])+d1+1;
+            double b0=cottageRoofHeight(us[i],stepped)+d0+1, b1=cottageRoofHeight(us[j],stepped)+d1+1;
             var wall=(Graphics2D)chimney.create();
             var cut=new java.awt.geom.Path2D.Double();
             cut.moveTo(x0,top+d0);
@@ -1604,10 +1785,10 @@ final class TownHall {
         chimney.dispose();
     }
 
-    private static void cottageSmoke(Graphics2D g, Projection p, int tick) {
+    private static void cottageSmoke(Graphics2D g, Projection p, int tick, boolean stepped) {
         int u=COTTAGE_FLUE_U, v=COTTAGE_FLUE_V;
         double x=p.exactX(u,v), depth=p.exactDepth(u,v)*HALL_PITCH;
-        double top=Math.round(cottageRoofHeight(u))-48;
+        double top=Math.round(cottageRoofHeight(u,stepped))-48;
         for (int i=0; i<4; i++) {
             double k = Math.floorMod(idleFrame(tick)+i*4,Animation.POSES)/(double)Animation.POSES;
             double lift=2+52*k, spread=1.75+8*k;
@@ -1627,16 +1808,16 @@ final class TownHall {
         }
     }
 
-    private static void cottage(Graphics2D g, Projection p, int age, int tick, int damage, TeamLivery livery) {
+    private static void cottage(Graphics2D g, Projection p, int age, int tick, int damage, TeamLivery livery, boolean stepped) {
         // The two fixtures occupy opposite roof corners. At their overlap the
         // nearer fixture must exchange places with the farther one on the return orbit.
         boolean flueInFront = p.exactDepth(COTTAGE_FLUE_U,COTTAGE_FLUE_V)>p.exactDepth(COTTAGE_BELL_U,COTTAGE_BELL_V);
-        cottageSmoke(g,p,tick);
-        if (!flueInFront) cottageChimney(g,p,tick);
+        cottageSmoke(g,p,tick,stepped);
+        if (!flueInFront) cottageChimney(g,p,tick,stepped);
         int towerU=COTTAGE_BELL_U, towerV=COTTAGE_BELL_V;
         double x=p.exactX(towerU,towerV);
         double foot=p.exactDepth(towerU,towerV)*HALL_PITCH-68;
-        cottageStairwell(g,p,new CottageRoofClip(p),towerU,towerV,19);
+        cottageStairwell(g,p,new CottageRoofClip(p,stepped),towerU,towerV,19,stepped);
         var tower=(Graphics2D)g.create();
         tower.translate(x,0);
         bellFrame(tower,p,19,foot-5,age,true);
@@ -1652,7 +1833,7 @@ final class TownHall {
             pennant(tower,p.next().next(),0,flagTop,tick,livery);
         }
         tower.dispose();
-        if (flueInFront) cottageChimney(g,p,tick);
+        if (flueInFront) cottageChimney(g,p,tick,stepped);
     }
 
     // Local heights stay upright. Camera depth controls the order of the
@@ -1724,8 +1905,8 @@ final class TownHall {
         private record Cached(HallFrame frame, java.awt.image.BufferedImage image) {}
         private final java.util.LinkedHashMap<GameEntity,Cached> frames=new java.util.LinkedHashMap<>(4,.75f,true);
         private final java.util.ArrayList<java.awt.image.BufferedImage> parts=new java.util.ArrayList<>();
-        private final int[] oldOrder=new int[16], order=new int[16];
-        private final double[] depth=new double[16];
+        private final int[] oldOrder=new int[20], order=new int[20];
+        private final double[] depth=new double[20];
 
         private static java.awt.image.BufferedImage buffer() {
             return new java.awt.image.BufferedImage(W,H,java.awt.image.BufferedImage.TYPE_INT_ARGB_PRE);
@@ -2079,11 +2260,21 @@ final class TownHall {
             layers.add(new Layer(0,0,3,boxFront(p,0,0,DONJON_HALF,DONJON_HALF),
                     part -> donjon(part,p,fort,damage,tick)));
         } else {
-            layers.add(new Layer(0,0,3,boxFront(p,0,0,level==1 ? 55:61,level==1 ? 46:57),part -> {
-                hall(part,p,level,tick,damage,phase,livery);
-                if (level==1) cottage(part,p,age,tick,damage,livery);
+            layers.add(new Layer(0,0,3,boxFront(p,0,workshop ? REBUILT_CENTER:0,
+                    workshop ? REBUILT_HALF:level==1 ? 55:61,workshop ? 39:level==1 ? 46:57),part -> {
+                if (workshop) steppedCore(part,p,tick,damage,livery);
+                else hall(part,p,level,tick,damage,phase,livery);
+                if (level==1) cottage(part,p,age,tick,damage,livery,workshop);
                 if (fort>0) donjon(part,p,fort,damage,tick);
             }));
+            if (workshop) {
+                layers.add(new Layer(p.x(0,37),p.exactDepth(0,37),3,false,
+                        boxFront(p,0,37,23,9),part -> steppedEntry(part,p,damage,livery)));
+                layers.add(new Layer(p.x(53,11),p.exactDepth(53,11),3,false,
+                        boxFront(p,53,11,13,23),part -> transverseChamber(part,p,damage,livery)));
+                layers.add(new Layer(p.x(-48,-11),p.exactDepth(-48,-11),3,false,
+                        boxFront(p,-48,-11,8,27),part -> workshopRoot(part,p,damage,livery)));
+            }
         }
         Projection boundary=p;
         for (int id=0; id<4; id++, boundary=boundary.next()) {
