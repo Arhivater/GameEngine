@@ -20,7 +20,15 @@ final class Aftermath {
     void fall(Mission m,GameEntity e)
     {
         if(e==m.keep || !Kingdom.human(e) || e.origin==Lamp || !m.world.seen(0,e)) return;
-        add(new Trace(e.x,e.y,e.location.depth,m.tick,e.id,e.origin,0,0,false));
+        // Non-strike traces already carry two unused direction components.
+        int dx = 0;
+        int dy = 0;
+        if (e.origin == Trebuchet) {
+            int facing = Gait.moving(e) ? e.facing : e.shownFacing;
+            dx = (int) Math.round(1000 * Math.cos(facing * Math.PI / 8));
+            dy = (int) Math.round(1000 * Math.sin(facing * Math.PI / 8));
+        }
+        add(new Trace(e.x,e.y,e.location.depth,m.tick,e.id,e.origin,dx,dy,false));
     }
 
     void finish(Mission m,GameEntity attacker,GameEntity victim)
@@ -81,16 +89,10 @@ final class Aftermath {
                 f.scale(1,1/Game.PITCH);
                 if(t.strike) flourish(f,t,age,mode,camera.heading());
                 else if (t.type == Trebuchet) {
-                    double k = Math.min(1, age/16.);
-                    oval(f,0x85110f20,0,0,32,9);
-                    for (int i=0; i<7; i++) {
-                        double u = (i-3)*7*k, v = -31*(1-k)-k*(1-k)*(38+i*6)+i%3;
-                        line(f,INK,6,u-8,v-3,u+10,v+4);
-                        line(f,0xba7148,3,u-8,v-3,u+10,v+4);
-                    }
-                    oval(f,INK,28*k,-7,8,7);
-                    oval(f,0x93492b,28*k,-7,6,5);
-                    diamond(f,BRASS,28*k,-7,2);
+                    int facing = camera.facing(GameEntity.direction(t.dx, t.dy));
+                    int pose = Math.floorMod(t.born / 5 + t.seed * 713 + 331, Animation.POSES);
+                    f.translate(0, (3 - 8*m.map().altitude[t.x][t.y])*Game.PITCH);
+                    TrebuchetArt.wreck(f, facing, age, pose);
                 }
                 else if(age<m.rules.get(Scenario.Key.BODY)*Mission.SECOND)
                 {

@@ -123,7 +123,10 @@ class Sprites {
         double phase=1-2*Math.abs(u-.5);
         double swing=p.motion==ATTACK ? phase*phase:p.motion==WORK ? phase:0;
         if (t == Trebuchet) {
-            Siege.draw(g,fx,fy,cycle,swing,walking);
+            g.scale(1 / 1.13, 1);
+            // Paired marks close the cycle after one turn or three half-turns.
+            double roll = walking ? (p.diagonal ? 3 : 2) * Math.PI * p.frame / Gait.FRAMES : 0;
+            TrebuchetArt.draw(g, fx, fy, cycle, swing, roll, p.motion != ATTACK || p.frame < 8);
             g.dispose();
             return outline(image);
         }
@@ -339,7 +342,7 @@ class Sprites {
         return outline(image);
     }
 
-    private static BufferedImage outline(BufferedImage image) {
+    static BufferedImage outline(BufferedImage image) {
         // One pixel of dark silhouette keeps equipment visible on lit ground.
         for(int y=1;y<image.getHeight()-1;y++)
             for(int x=1;x<image.getWidth()-1;x++)

@@ -1,0 +1,72 @@
+package GamePackage;
+
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.util.Arrays;
+import javax.imageio.ImageIO;
+import static GamePackage.GamePrototype.*;
+import static GamePackage.Scenario.Key.*;
+
+final class RemainsArtTest {
+    private static BufferedImage render(Mission m, int d) {
+        m.cameraTurn = d;
+        var image = new BufferedImage(136, 108, BufferedImage.TYPE_INT_ARGB);
+        var g = Art.brush(image);
+        g.translate(Sprites.FOOT_X, Sprites.FOOT_Y);
+        g.scale(1, Game.PITCH);
+        g.translate(0, -19);
+        g.rotate(d * Math.PI / 8);
+        g.translate(-26*60-30, -39*60-30);
+        m.aftermath.draw(g, m, 0);
+        g.dispose();
+        return image;
+    }
+
+    private static void review(GamePrototype type) throws Exception {
+        Mission m = AcceptanceTest.site();
+        var e = m.add(type, 26, 39);
+        m.world.survey();
+        e.shownFacing = e.facing = 0;
+        e.inflictDamage(9999);
+        assert m.aftermath.items.size() == 1;
+        int body = m.rules.get(BODY)*Mission.SECOND;
+        int ttl = body + m.rules.get(BONES)*Mission.SECOND;
+        int[] ages = {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,body-1,body,ttl-1};
+        var sheet = new BufferedImage(136*ages.length,108*16,BufferedImage.TYPE_INT_RGB);
+        var g = Art.brush(sheet);
+        int[][] settled = new int[16][];
+        var blank = new int[136*108];
+        for (int i = 0; i < ages.length; i++) {
+            m.tick = ages[i];
+            m.aftermath.step(m);
+            if (m.tick == 8 || m.tick == body || m.tick == ttl - 1) {
+                m = MissionTest.resume(m);
+            }
+            for (int d = 0; d < 16; d++) {
+                var image = render(m,d);
+                var pixels = KingdomTest.pixels(image);
+                assert !Arrays.equals(blank, pixels);
+                if (m.tick == 16) {
+                    settled[d] = pixels;
+                } else if (m.tick > 16 && (type == Trebuchet || m.tick < body)) {
+                    assert Arrays.equals(settled[d], pixels) : type.id() + " drift " + d;
+                }
+                Art.box(g, (d+i)%2 == 0 ? 0x32424a : 0x403739, i*136,d*108,136,108);
+                g.drawImage(image,i*136,d*108,null);
+            }
+        }
+        g.dispose();
+        File dir = new File("build/mobile");
+        dir.mkdirs();
+        ImageIO.write(sheet,"png",new File(dir,type.id()+"-FALL.png"));
+        m.tick = ttl;
+        m.aftermath.step(m);
+        assert m.aftermath.items.isEmpty();
+        assert Arrays.equals(blank, KingdomTest.pixels(render(m,0)));
+        System.out.println(type.id() + " fall, contact, reload and removal OK");
+    }
+
+    public static void main(String[] args) throws Exception {
+        review(Trebuchet);
+    }
+}

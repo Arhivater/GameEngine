@@ -2,6 +2,7 @@ package GamePackage;
 
 import java.awt.image.BufferedImage;
 import java.io.File;
+import java.nio.IntBuffer;
 import java.util.Arrays;
 import java.util.HashSet;
 import javax.imageio.ImageIO;
@@ -19,12 +20,12 @@ final class MobileArtTest {
         var g = Art.brush(sheet);
         int repeated = 0;
         int border = 0;
-        var angles = new java.util.ArrayList<HashSet<Integer>>();
+        var angles = new java.util.ArrayList<HashSet<IntBuffer>>();
         for (int i = 0; i < n; i++) {
             angles.add(new HashSet<>());
         }
         for (int d = 0; d < Animation.DIRECTIONS; d++) {
-            var poses = new HashSet<Integer>();
+            var poses = new HashSet<IntBuffer>();
             e.shownFacing = e.facing = 0;
             e.start(motion, n);
             e.movedir = Integer.getInteger("art.move", 0);
@@ -39,11 +40,12 @@ final class MobileArtTest {
                 if (HumanAnimationTest.border(image)) {
                     border++;
                 }
-                int hash = ContactSheet.hash(image);
-                if (!poses.add(hash)) {
+                IntBuffer pixels = IntBuffer.wrap(((java.awt.image.DataBufferInt) image.getRaster().getDataBuffer()).getData());
+                if (!poses.add(pixels)) {
+                    System.out.println("Repeat at " + d + " frame " + i);
                     repeated++;
                 }
-                angles.get(i).add(hash);
+                angles.get(i).add(pixels);
                 Art.box(g, (d + i) % 2 == 0 ? 0x32424a : 0x403739, i * 136, d * height, 136, height);
                 g.drawImage(image, i * 136, d * height, null);
             }
