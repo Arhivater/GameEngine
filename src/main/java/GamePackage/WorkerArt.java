@@ -32,7 +32,7 @@ final class WorkerArt {
     private final Graphics2D g;
     private final int direction, beard, hairline, eyeColor, damage, skin, hair, cloth, clothDark, clothLight;
     private final double noseShape, chinShape, brow;
-    private final boolean militia;
+    private final boolean militia, foreman;
     private final Layer layer;
     private final double fx,fy;
     private final ArrayList<Part> parts=new ArrayList<>();
@@ -43,19 +43,22 @@ final class WorkerArt {
         this.layer=layer;
         int preset=Math.floorMod(identity,9360), features=preset/13;
         int tone=Math.floorMod(preset,5);
-        beard=preset%13;
-        hairline=features/180%4;
+        // Keep the new clean-shaven archetype in the stable appearance rotation. No actor, map or save ID changes.
+        foreman = layer != Layer.SKELETON && features % 7 == 0 && (features != 0 || preset == 0);
+        beard = foreman ? 0 : preset % 13;
+        hairline = foreman ? 1 : features / 180 % 4;
         noseShape=(features/5%4-1.5)*.49;
         chinShape=(features/20%3-1)*.43;
         brow=(features/60%3-1)*.27;
-        eyeColor=new int[]{0x4e3431,0x537993,0x526d42,0x727d86,0x806039}[features%5];
+        eyeColor = foreman ? 0x80969b : new int[]{0x4e3431,0x537993,0x526d42,0x727d86,0x806039}[features%5];
         this.direction=Math.floorMod(angle,16);
         this.damage=Math.clamp(damage,0,3);
         this.militia=militia;
         fx=cos(direction*PI/8);
         fy=sin(direction*PI/8);
         skin=new int[]{0xc78652,0xc17e51,0xd19361,0xaf7450,0xc28962}[tone];
-        hair=new int[]{0x493024,0x684329,0x393136,0x76452c,0x776a57}[tone];
+        hair = foreman ? new int[]{0x79634d, 0x77624c, 0x816a53, 0x6f5c4d, 0x7d6955}[tone]
+                : new int[]{0x493024, 0x684329, 0x393136, 0x76452c, 0x776a57}[tone];
         cloth=livery.paint(0x356496);
         clothDark=livery.paint(0x203650);
         clothLight=livery.paint(0x668eb7);
@@ -366,10 +369,18 @@ final class WorkerArt {
             ink(INK,3.85,a,b);
             ink(HIDE,2.48,a,b);
             ink(HIDE_LIGHT,.85,a.to(b,.1),a.to(b,.35));
-            Point badge=p.mount(4.2,4.72,-5.7);
-            ink(clothDark,4.9,badge,badge.sub(p.spine.scale(4.3)));
-            ink(cloth,3.25,badge,badge.sub(p.spine.scale(4)));
-            ink(clothLight,.85,badge,badge.sub(p.spine.scale(1.3)));
+            if (foreman && !militia) {
+                foremanApron();
+            }
+            if (!militia) {
+                workwear(a, b);
+            }
+            if (!foreman || militia) {
+                Point badge = p.mount(4.2, 4.72, -5.7);
+                ink(clothDark, 4.9, badge, badge.sub(p.spine.scale(4.3)));
+                ink(cloth, 3.25, badge, badge.sub(p.spine.scale(4)));
+                ink(clothLight, .85, badge, badge.sub(p.spine.scale(1.3)));
+            }
             if(militia) {
                 for (int i=0;i<3;i++) {
                     Point l=p.mount(-5.7,4.85,-3-i*2.7), r=p.mount(4.45,4.93,-3-i*2.7);
@@ -415,6 +426,30 @@ final class WorkerArt {
         }
     }
 
+    private void foremanApron() {
+        Point left = p.mount(-3.17, 4.80, -5.18);
+        Point right = p.mount(3.21, 4.79, -5.38);
+        Point lowerLeft = p.mount(-3.72, 4.23, -10.97);
+        Point lowerRight = p.mount(3.51, 4.21, -11.10);
+        facet(clothDark, left, right, lowerRight, lowerLeft);
+        facet(cloth, left.to(right, .12), right.to(left, .12), lowerRight.to(lowerLeft, .11), lowerLeft.to(lowerRight, .11));
+        ink(clothLight, .72, left.to(right, .14), right.to(left, .14));
+        ink(clothDark, 1.32, p.mount(4.55, 4.21, -1.60), right.to(left, .14));
+        pad(0xb69b70, right.to(left, .14).sub(p.spine.scale(.62)), .91, .86);
+    }
+
+    private void workwear(Point strapTop, Point strapEnd) {
+        // Worn linen and two stitches where the old satchel strap was repaired.
+        Point fold = p.mount(3.90, 4.65, -2.57);
+        Point crease = p.mount(5.87, 4.51, -3.58);
+        ink(0xa58a64, .72, fold, crease);
+        ink(0xe4c89a, .64, fold.add(p.spine.scale(.62)), crease.to(fold, .32).add(p.spine.scale(.40)));
+        for (int i = 0; i < 2; i++) {
+            Point stitch = strapTop.to(strapEnd, .33 + i * .081).add(p.forward.scale(.1));
+            ink(0xc29d71, .59, stitch.sub(p.across.scale(.58)), stitch.add(p.across.scale(.57)).add(p.spine.scale(.68)));
+        }
+    }
+
     private void pouch() {
         Point top=p.mount(-5.75,-.85,-13.4), bottom=p.mount(-6.48,-1.05,-18.5);
         block(top,bottom,p.across,p.forward,2.95,2.41,HIDE);
@@ -432,7 +467,8 @@ final class WorkerArt {
         double visible=depth(front), sideView=depth(side);
         int chin=bones() ? BONE:skin;
         int mane=bones() ? 0xc3b497:hairline==3 ? skin:hair;
-        Point crown=at(h,side,front,up,hairline==1 ? -.78:hairline==2 ? .74:-.31,-.84,5.35);
+        Point crown = at(h, side, front, up, foreman ? -.46 : hairline==1 ? -.78:hairline==2 ? .74:-.31,
+                -.84, foreman ? 5.86 : 5.35);
         Point skull=at(h,side,front,up,0,-.37,1.60);
         Point jaw=at(h,side,front,up,0,.37,-4.68-chinShape);
         Point[] skinRim = ring(skull, side, front, 4.17, 3.83);
@@ -447,9 +483,25 @@ final class WorkerArt {
                 skinRim[i] = skinRim[i].add(lift);
                 hairRim[i] = hairRim[i].add(lift);
             }
+            if (foreman) {
+                hairRim[0] = hairRim[0].add(front.scale(.30)).sub(up.scale(.58));
+                hairRim[1] = hairRim[1].add(front.scale(.19)).add(up.scale(.24));
+                hairRim[6] = hairRim[6].sub(up.scale(.25));
+                hairRim[7] = hairRim[7].sub(up.scale(.28));
+            }
         }
-        Point[] chinRim = ring(jaw, side, front, 2.9 + chinShape, 2.75);
-        Point[] crownRim = ring(crown, side, front, 3.12, 2.77);
+        Point[] chinRim = ring(jaw, side, front, (bones() ? 2.9 : 3.24) + chinShape, 2.75);
+        if (!bones()) {
+            // Keep a broad chin and let the corners rise into the jaw, rather than a square block.
+            for (int i : new int[]{2, 3, 6, 7}) {
+                chinRim[i] = chinRim[i].add(up.scale(.58));
+            }
+        }
+        Point[] crownRim = ring(crown, side, front, foreman ? 3.33 : 3.12, foreman ? 2.99 : 2.77);
+        if (foreman) {
+            crownRim[0] = crownRim[0].add(up.scale(.21));
+            crownRim[1] = crownRim[1].sub(up.scale(.34));
+        }
         HeadSpace head = new HeadSpace(h, side, front, up);
         if (bones()) {
             shell(skinRim, chinRim, chin);
@@ -514,7 +566,7 @@ final class WorkerArt {
                     cheek(head, s);
                 }
             }
-            if (hairline != 3) {
+            if (hairline != 3 && !foreman) {
                 hairAtTemple(head, near, facing);
             }
             for (int s = -1; s <= 1; s += 2) {
@@ -529,8 +581,44 @@ final class WorkerArt {
                 ink(0x92543e, .64, scrape, scrape.sub(head.up.scale(.96)));
             }
         }
+        if (foreman) {
+            sweptHair(head, facing, sideView);
+        }
         if (militia) {
             helmet(head.center, head.side, head.front, head.up);
+        }
+    }
+
+    private void sweptHair(HeadSpace head, double facing, double sideView) {
+        int near = sideView >= 0 ? 1 : -1;
+        if (abs(sideView) > .27) {
+            Point part = head.point(near * 3.73, 1.84, 2.15);
+            Point front = head.point(near * 3.67, 2.10, .45);
+            Point point = head.point(near * 3.45, 1.55, -.99);
+            Point back = head.point(near * 4.10, .36, .44);
+            facet(shade(hair, -14), part, front, point, back);
+            // Muted silver at the temple; the rest of the lock stays ash brown.
+            if (facing + abs(sideView) * .65 > .12) {
+                facet(0x958575, part.to(front, .28), front, point.to(front, .48), back.to(part, .45));
+            }
+        }
+        if (facing > .15) {
+            // Different wave heights at the part; all points share the head's basis and turn with it.
+            Point from = head.point(1.40, 2.45, 5.34);
+            Point bend = head.point(-.44, 3.64, 4.70);
+            Point shoulder = head.point(-2.51, 3.55, 3.72);
+            Point tip = head.point(-1.85, 3.82, 2.34);
+            Point under = head.point(-.18, 3.93, 3.14);
+            facet(shade(hair, 14), from, bend, shoulder, tip, under);
+            facet(shade(hair, -15), shoulder, tip, under, head.point(-.78, 3.89, 3.52));
+            ink(shade(hair, 35), .77, from, bend);
+            ink(shade(hair, 26), .72, bend, shoulder.to(tip, .22));
+
+            Point other = head.point(3.00, 2.92, 3.68);
+            Point otherTip = head.point(1.74, 3.84, 2.94);
+            Point sidePart = from.to(bend, .34).add(head.front.scale(.2));
+            facet(shade(hair, 9), from, other, otherTip, sidePart);
+            ink(shade(hair, 24), .66, sidePart, other.to(otherTip, .42));
         }
     }
 
@@ -545,13 +633,18 @@ final class WorkerArt {
     }
 
     private void cheek(HeadSpace head, int s) {
-        Point bridge = head.point(s * .92, 3.59, -.75);
-        Point cheek = head.point(s * 2.58, 3.27, -.86);
-        Point temple = head.point(s * 3.37, 2.33, .09);
-        Point jaw = head.point(s * (2.40 + chinShape * .33), 2.73, -3.73);
+        Point bridge = head.point(s * .92, 3.59, -.78);
+        Point cheek = head.point(s * 2.65, 3.29, -1.02);
+        Point temple = head.point(s * 3.39, 2.33, .13);
+        Point jaw = head.point(s * (2.76 + chinShape * .33), 2.77, -3.69);
         Point lip = head.point(s * 1.03, 3.21, -2.52);
         facet(shade(skin, s == -1 ? 14 : 5), bridge, cheek, temple, jaw.to(cheek, .52), lip);
-        facet(shade(skin, s == -1 ? -5 : -15), cheek, jaw.to(cheek, .52), jaw, lip);
+        facet(shade(skin, s == -1 ? -8 : -18), cheek, jaw.to(cheek, .52), jaw, lip);
+        // A short weather crease from the outer corner and a longer fold next to the mouth.
+        Point eyeFold = head.point(s * 2.52, 3.45, -.19);
+        ink(shade(skin, -22), .58, eyeFold, head.point(s * 3.13, 2.99, -.41));
+        Point noseFold = head.point(s * 1.21, 3.57, -1.61);
+        ink(shade(skin, -20), .61, noseFold, head.point(s * 1.60, 3.35, -2.75));
     }
 
     private void hairAtTemple(HeadSpace head, int near, double facing) {
@@ -559,6 +652,11 @@ final class WorkerArt {
         Point root = head.point(near * 3.50, 1.77, .09);
         Point tuft = head.point(near * 2.98, 3.34, hairline == 2 ? .29 : .90);
         facet(shade(hair, -6), rim.add(head.up.scale(.82)), rim, tuft, root);
+        // Silver above the ear is part of the same angled hair plane, not a dot on the face.
+        Point silverTip = head.point(near * 3.53, 2.18, .64);
+        Point silverRoot = head.point(near * 2.96, 3.07, 2.34);
+        facet(0x756960, silverRoot, silverTip, root, tuft);
+        ink(0x958477, .64, silverRoot, silverTip);
         if (facing > .36) {
             double sweep = hairline == 2 ? 1 : -1;
             Point ridge = head.point(sweep * 1.40, 2.84, 3.60);
@@ -578,24 +676,27 @@ final class WorkerArt {
         Point inner = head.point(s * 1.13, 3.68, .68);
         Point outer = head.point(s * 2.71, 3.31, .75);
         Point iris = head.point(s * 1.79, 3.62, .68);
-        Point lower = head.point(s * 1.83, 3.59, .25);
-        Point innerBrow = head.point(s * 1.16, 3.68, 1.57 - brow * .32);
-        Point outerBrow = head.point(s * 2.69, 3.35, 1.71 + brow * .58);
+        Point lower = head.point(s * 1.83, 3.59, .13);
+        Point innerBrow = head.point(s * 1.08, 3.69, 1.62 - brow * .24);
+        Point outerBrow = head.point(s * 2.82, 3.34, 1.64 + brow * .46);
         facet(shade(skin, -14), innerBrow, outerBrow, outer, lower, inner);
-        ink(shade(skin, 18), .52, lower, outer);
-        ink(shade(hair, -27), .68, inner, outer);
+        ink(shade(skin, 11), .66, lower, outer);
+        ink(shade(hair, -20), .68, inner, outer);
         pad(eyeColor, iris, .46, .43);
-        ink(shade(hair, -6), .70, innerBrow, outerBrow);
+        ink(shade(hair, -7), .85, innerBrow, outerBrow);
+        if (s == -1) {
+            ink(shade(hair, 29), .47, innerBrow.to(outerBrow, .42), outerBrow);
+        }
     }
 
     private void nose(HeadSpace head, double facing, double sideView) {
         Point bridge = head.point(0, 3.76, 1.57);
-        Point tip = head.point(0, 4.92 + noseShape, -.94 - noseShape * .30);
+        Point tip = head.point(0, 4.95 + noseShape, -1.04 - noseShape * .30);
         Point septum = head.point(0, 3.91, -1.97);
         for (int s = -1; s <= 1; s += 2) {
             if (facing + s * sideView > .06) {
                 Point root = head.point(s * .66, 3.62, .09);
-                Point wing = head.point(s * (.74 + noseShape * .21), 3.65, -1.58);
+                Point wing = head.point(s * (.93 + noseShape * .22), 3.68, -1.53);
                 facet(shade(skin, s == -1 ? 23 : -11), bridge, tip, wing, root);
                 facet(shade(skin, s == -1 ? -12 : -24), wing, tip, septum);
             }
@@ -605,6 +706,12 @@ final class WorkerArt {
     private void chinAndMouth(HeadSpace head, double facing, int near) {
         Point mouth = head.point(0, 3.20, -3.04);
         if (beard == 0) {
+            if (foreman && facing > .25) {
+                // A faint five-o'clock shadow, not a moustache or a full beard.
+                facet(shade(skin, -13), head.point(-1.62, 3.11, -3.49),
+                        head.point(1.71, 3.14, -3.49), head.point(1.18, 3.03, -4.43),
+                        head.point(-.88, 3.04, -4.54));
+            }
             Point chin = head.point(0, 3.13, -4.06 - chinShape * .5);
             facet(shade(skin, 11), chin.add(head.up.scale(.48)).sub(head.side.scale(.77)),
                     chin.add(head.side.scale(.84)).add(head.up.scale(.37)), chin);
@@ -615,7 +722,10 @@ final class WorkerArt {
         double right = facing > .46 || near == 1 ? .99 : .28;
         Point l = head.point(left, 3.14, -3.01);
         Point r = head.point(right, 3.14, -3.06);
-        ink(shade(skin, beard == 0 ? -51 : -64), .65, l, r);
+        // The rough mouth is closed and relaxed; no angry grimace or fixed grin.
+        Point center = head.point(.12, 3.29, -3.11);
+        ink(shade(skin, beard == 0 ? -48 : -57), .68, l, center);
+        ink(shade(skin, beard == 0 ? -48 : -57), .68, center, r);
     }
 
     private void facialHair(Point mouth,Point side,Point up,double facing,int near) {
@@ -624,8 +734,19 @@ final class WorkerArt {
         Point lm=l.add(up.scale(.58)), rm=r.add(up.scale(.55)), mid=mouth.add(up.scale(.8));
         Point jaw=mouth.sub(up.scale(1.93)), lj=l.sub(up.scale(1.15)), rj=r.sub(up.scale(1.18));
         int lit=shade(hair,21);
+        if (beard == 1 || beard == 2 || beard == 3) {
+            // Let the moustache read at RTS scale; keep the individual style silhouette.
+            lm = lm.add(up.scale(.15));
+            rm = rm.add(up.scale(.16));
+        }
         switch(beard) {
-            case 1 -> ink(hair,.96,lm.to(mid,.33),rm.to(mid,.31));
+            case 1 -> {
+                Point left = lm.to(mid, .24);
+                Point right = rm.to(mid, .23);
+                ink(hair, 1.18, left, mid);
+                ink(hair, 1.18, mid, right);
+                ink(shade(hair, 38), .53, left.to(mid, .09), left.to(mid, .57));
+            }
             case 2 -> facet(hair,l,mid,rm,r,mid.sub(up.scale(.69)),lm);
             case 3 -> {
                 ink(hair,1.17,lm,rm);

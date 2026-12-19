@@ -110,7 +110,8 @@ final class WorkerModelTest {
             var portrait=WorkerArt.portrait(preset,0,false,TeamLivery.BLUE,0);
             assert styles.add(Arrays.hashCode(portrait.getRGB(56,74,63,61,null,0,63))) : i;
             var militia=WorkerArt.portrait(preset,0,true,TeamLivery.BLUE,0);
-            assert Arrays.equals(portrait.getRGB(56,74,63,47,null,0,63),militia.getRGB(56,74,63,47,null,0,63));
+            // Stop at the collar: the civilian front apron is allowed to change on mobilization.
+            assert Arrays.equals(portrait.getRGB(56,74,63,41,null,0,63),militia.getRGB(56,74,63,41,null,0,63));
         }
         var normal=WorkerArt.portrait(0,0,false,TeamLivery.BLUE,0);
         var bald=WorkerArt.portrait(7020,0,false,TeamLivery.BLUE,0);
