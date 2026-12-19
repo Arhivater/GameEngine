@@ -28,12 +28,10 @@ final class HallRooms {
     static final Room HALL=new Room("Длинная часть общего зала",-35,-56,31,28);
     static final Room COUNCIL=new Room("Открытая ниша совета",25,-66,72,-31);
     static final Room VESTIBULE=new Room("Сени",-23,28,23,46);
-    // The west bay shares the vestibule front plane and its continuous footing.
-    static final Room ENTRY_JOIN=new Room("Западный отсек сеней",-54,27,-23,VESTIBULE.maxV());
-    static final Room ENTRY_RETURN=new Room("Связка сеней с кладовой",23,27,30,34);
+    static final Room TOOL_BAY=new Room("Каморка инструментов",-56,23,-22,43);
     static final Room PANTRY=new Room("Кладовая",29,-25,85,35);
     static final Room STAIRS=new Room("Лестница в звонницу",-64,-55,-32,-23);
-    static final Room WORK=new Room("Рабочий навес",-97,-20,-54,44);
+    static final Room WORK=new Room("Рабочий навес",-97,-20,-54,24);
     static final Room RECEIVING=new Room("Настил разгрузки",48,41,98,91);
     static final Room WATER=new Room("Водосборный угол",49,-98,97,-68);
     static final Room GRAIN=new Room("Крытый запас дров и зерна",-92,-101,-6,-64);

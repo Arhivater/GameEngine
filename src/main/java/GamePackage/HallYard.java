@@ -18,10 +18,8 @@ final class HallYard {
     private static final int FLOOR = 40, TIMBER = 0x805034, TRIM = 0xbf8e57, STONE = 0x756963;
     private static final int BACK=HallRooms.WORK.minV(), FRONT=HallRooms.WORK.maxV();
     private static final int OUTER=HallRooms.WORK.minU();
-    static final int ROOF_INNER=HallRooms.HALL.minU(), ROOF_PITCH=29;
-    static final int ROOF_FRONT=HallRooms.VESTIBULE.maxV();
-    static final int ROOF_CENTER_V=(BACK+ROOF_FRONT)/2, ROOF_HALF_V=(ROOF_FRONT-BACK)/2;
-    static final double ROOF_SLOPE=-ROOF_PITCH/(double)(ROOF_INNER-OUTER);
+    static final int ROOF_INNER=HallRooms.HALL.minU();
+    static final double ROOF_SLOPE=-29.0/(ROOF_INNER-OUTER);
     private record Point(double u, double v, double z) {}
     private record Face(int color, Point[] corners) {}
 
@@ -102,26 +100,47 @@ final class HallYard {
         }
     }
 
-    static WorkshopMesh pantryReturn(TownHall.Projection p) {
-        var room=HallRooms.ENTRY_RETURN;
+    static final int TOOL_SADDLE_BACK=17;
+    private static double saddleZ(double u,double v) {
+        double join=HallRooms.TOOL_BAY.minV()-2;
+        double t=(v-TOOL_SADDLE_BACK)/(join-TOOL_SADDLE_BACK);
+        double upper=u<=ROOF_INNER ? roofHeight(u):
+                -68+34*Math.abs(u-HallRooms.HALL.u())/37.;
+        return upper*(1-t)+TownHall.toolRoofHeight(u)*t;
+    }
+
+    static WorkshopMesh toolSaddle(TownHall.Projection p,TeamLivery owner) {
+        var r=HallRooms.TOOL_BAY;
         var faces=new ArrayList<Face>();
-        int a=room.minU(),b=room.maxU(),back=room.minV(),front=room.maxV();
-        cuboid(faces,a,b,back,front,31,41,STONE,p);
-        for(int u=a;u<b;u+=3)
-            cuboid(faces,u,Math.min(u+3,b),back,front,-14,32,shade(TIMBER,(u-a)%7*3),p);
-        cuboid(faces,a,b,front-.5,front+.7,26,30,0x6a4834,p);
+        int rear=TOOL_SADDLE_BACK, seam=r.minV()-2;
+        // Tapered saddle: the high edge is seated on each parent slope;
+        // the low edge lands exactly at the back course of the tool bay.
+        for(int u=r.minU()-2;u<r.maxU()+2;) {
+            int u1=Math.min(u+7,r.maxU()+2);
+            if(u<ROOF_INNER && u1>ROOF_INNER) u1=ROOF_INNER;
+            double a=saddleZ(u,rear), b=saddleZ(u1,rear), c=saddleZ(u1,seam), d=saddleZ(u,seam);
+            // The four corners of a valley tile need not be coplanar.
+            // Two triangles make depth unambiguous through side-on views.
+            int color=owner.paint(shade(0x3e608b,Math.floorMod(u,4)*2-12));
+            face(faces,color,u,rear,a,u1,rear,b,u,seam,d);
+            face(faces,shade(color,3),u1,rear,b,u1,seam,c,u,seam,d);
+            u=u1;
+        }
+        int u=r.minU()-2;
+        face(faces,0x76513b,u,rear,saddleZ(u,rear),u,seam,saddleZ(u,seam),
+                u,seam,saddleZ(u,seam)+4,u,rear,saddleZ(u,rear)+4);
         return new WorkshopMesh(p,faces);
     }
 
     static WorkshopMesh workshop(TownHall.Projection p, int damage) {
         var faces = new ArrayList<Face>();
-        for (int v : damage < 3 ? new int[]{-15,12,39} : new int[]{-15}) {
+        for (int v : damage < 3 ? new int[]{-15,3,20} : new int[]{-15}) {
             cuboid(faces, -95, -86, v - 4, v + 4, 33, FLOOR, STONE, p);
             cuboid(faces, -92, -88, v - 2, v + 2, damage < 3 ? -10 : 24, 34, TIMBER, p);
         }
         if (damage<3) {
             // Bearing beam touches each post and the underside of the lean-to.
-            cuboid(faces,-93,-87,-19,43,-10,-6,TIMBER,p);
+            cuboid(faces,-93,-87,-19,23,-10,-6,TIMBER,p);
             for (int u=-87;u<-55;u+=5)
                 cuboid(faces,u,Math.min(u+5,-55),-19,-16,roofHeight(u)+4,38,
                         shade(TIMBER,(u%4)*2),p);
@@ -140,9 +159,9 @@ final class HallYard {
             face(faces, shade(TRIM, -11), -89, 14, 7, -89, 14, 1,
                     -89, 1, -8, -89, 1, -3);
             // The doubled workbench and the spaced posts cover the longer work bay.
-            cuboid(faces,-89,-75,17,36,23,28,TRIM,p);
-            for(int v:new int[]{20,33}) cuboid(faces,-85,-80,v-2,v+2,27,FLOOR,TIMBER,p);
-            cuboid(faces,-86,-78,21,30,19,23,0xa68753,p);
+            cuboid(faces,-89,-75,12,22,23,28,TRIM,p);
+            for(int v:new int[]{14,20}) cuboid(faces,-85,-80,v-2,v+2,27,FLOOR,TIMBER,p);
+            cuboid(faces,-86,-78,15,20,19,23,0xa68753,p);
         } else {
             for (int i = 0; i < 3; i++) {
                 cuboid(faces, -88 + 3 * i, -85 + 3 * i, -14 + 6 * i, -6 + 6 * i,

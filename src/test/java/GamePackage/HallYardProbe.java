@@ -51,7 +51,7 @@ class HallYardProbe {
 
     private static void auditWindows() {
         var rooms=new HallRooms.Room[]{HallRooms.HALL,HallRooms.COUNCIL,HallRooms.PANTRY,
-                HallRooms.STAIRS,HallRooms.GRAIN,HallRooms.WORK,HallRooms.VESTIBULE};
+                HallRooms.STAIRS,HallRooms.GRAIN,HallRooms.WORK,HallRooms.VESTIBULE,HallRooms.TOOL_BAY};
         int total=0;
         var basis=new TownHall.Projection(1,0);
         for (var face : HallRooms.Facade.values()) {
@@ -95,8 +95,8 @@ class HallYardProbe {
         Art.frame(map,0x987b60,-rim,-rim,2*rim,2*rim);
         Art.line(map,0x525545,1.6,-HallRooms.GATE_HALF,rim,HallRooms.GATE_HALF,rim);
         var rooms=new HallRooms.Room[]{HallRooms.HALL,HallRooms.VESTIBULE,HallRooms.PANTRY,HallRooms.STAIRS,
-                HallRooms.WORK,HallRooms.RECEIVING,HallRooms.WATER,HallRooms.GRAIN,HallRooms.TIMBER,HallRooms.TURN,HallRooms.PREP};
-        int[] fills={0x916353,0x9b775e,0x715b4b,0x635653,0x496b63,0x646e6b,0x4d666d,0x655b49,0x80734f,0x726857,0x85774d};
+                 HallRooms.WORK,HallRooms.RECEIVING,HallRooms.WATER,HallRooms.GRAIN,HallRooms.TIMBER,HallRooms.TURN,HallRooms.PREP,HallRooms.TOOL_BAY};
+        int[] fills={0x916353,0x9b775e,0x715b4b,0x635653,0x496b63,0x646e6b,0x4d666d,0x655b49,0x80734f,0x726857,0x85774d,0x8c694d};
         var hall=new java.awt.geom.Area(planRect(HallRooms.HALL));
         hall.add(new java.awt.geom.Area(planRect(HallRooms.COUNCIL)));
         map.setColor(Art.color(fills[0]));
@@ -124,9 +124,9 @@ class HallYardProbe {
         map.dispose();
         String[] meaning={"Общий зал с нишей совета","Сени и главная дверь","Кладовая с боковой дверью",
                 "Лестничная башня","Рабочий навес","Разгрузка","Водосборный угол",
-                "Крытый задний склад","Помост для леса","Разворот телеги","Подготовка леса"};
+                "Крытый задний склад","Помост для леса","Разворот телеги","Подготовка леса","Каморка инструментов"};
         for(int i=0;i<meaning.length;i++) {
-            int y=126+i*39;
+            int y=126+i*37;
             Art.oval(g,fills[i],565,y-6,13,13);
             Art.text(g,Integer.toString(i+1),565,y,14,Art.PAPER,true,false);
             Art.text(g,meaning[i],590,y,16,Art.PAPER,false,false);
@@ -153,12 +153,10 @@ class HallYardProbe {
         assert m.keep.width() == 6 && m.keep.height() == 6 && m.GameMap.free(x, y);
         if (HallYard.ENABLED) {
             auditWindows();
-            var join=HallRooms.ENTRY_JOIN;
-            var east=HallRooms.ENTRY_RETURN;
-            assert join.maxU()==HallRooms.VESTIBULE.minU() && join.minU()==HallRooms.WORK.maxU();
-            assert east.minU()==HallRooms.VESTIBULE.maxU() && east.maxU()>HallRooms.PANTRY.minU();
-            assert join.minV()<HallRooms.HALL.maxV() && east.minV()<HallRooms.HALL.maxV();
-            assert join.maxV()==HallRooms.VESTIBULE.maxV() && join.maxV()==HallYard.ROOF_FRONT && east.maxV()<HallRooms.VESTIBULE.maxV();
+            var bay=HallRooms.TOOL_BAY;
+            assert bay.maxV()<HallRooms.VESTIBULE.maxV() && bay.maxU()<0;
+            assert bay.minV()<HallRooms.WORK.maxV() && bay.maxU()>HallRooms.VESTIBULE.minU();
+            assert TownHall.toolRoofHeight(bay.maxU())<TownHall.toolRoofHeight(bay.minU());
             assert HallRooms.VESTIBULE.minV()==HallRooms.HALL.maxV();
             assert HallRooms.VESTIBULE.u()==0 && HallRooms.VESTIBULE.maxV()==46;
             assert HallRooms.PANTRY.minU()<=HallRooms.HALL.maxU();
