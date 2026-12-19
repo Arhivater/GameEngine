@@ -101,6 +101,22 @@ final class WorkerModelTest {
         }
     }
 
+    private static void facePresets() {
+        var styles=new HashSet<Integer>();
+        for(int i=0;i<13;i++) {
+            // Keep the material tone fixed while cycling the established beard styles.
+            int preset=(i*40)%65;
+            assert preset%13==i && preset%5==0;
+            var portrait=WorkerArt.portrait(preset,0,false,TeamLivery.BLUE,0);
+            assert styles.add(Arrays.hashCode(portrait.getRGB(56,74,63,61,null,0,63))) : i;
+            var militia=WorkerArt.portrait(preset,0,true,TeamLivery.BLUE,0);
+            assert Arrays.equals(portrait.getRGB(56,74,63,47,null,0,63),militia.getRGB(56,74,63,47,null,0,63));
+        }
+        var normal=WorkerArt.portrait(0,0,false,TeamLivery.BLUE,0);
+        var bald=WorkerArt.portrait(7020,0,false,TeamLivery.BLUE,0);
+        assert !Arrays.equals(normal.getRGB(54,24,52,43,null,0,52),bald.getRGB(54,24,52,43,null,0,52));
+    }
+
     private static void previews(Path dir) throws Exception {
         Files.createDirectories(dir);
         var sheet=new BufferedImage(8*100,6*100,BufferedImage.TYPE_INT_RGB);
@@ -125,6 +141,7 @@ final class WorkerModelTest {
     public static void main(String[] args) throws Exception {
         var dir=Path.of("build/worker-model");
         previews(dir);
+        facePresets();
         feet();
         colors(new WorkerPose(Action.REPAIR,.4,0,false));
         for(var action:Action.values()) {

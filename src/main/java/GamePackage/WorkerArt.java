@@ -30,7 +30,8 @@ final class WorkerArt {
 
     private final WorkerPose p;
     private final Graphics2D g;
-    private final int direction, identity, damage, skin, hair, cloth, clothDark, clothLight;
+    private final int direction, beard, hairline, eyeColor, damage, skin, hair, cloth, clothDark, clothLight;
+    private final double noseShape, chinShape, brow;
     private final boolean militia;
     private final Layer layer;
     private final double fx,fy;
@@ -40,14 +41,21 @@ final class WorkerArt {
         this.g=g;
         this.p=p;
         this.layer=layer;
-        this.identity=Math.floorMod(identity,5);
+        int preset=Math.floorMod(identity,9360), features=preset/13;
+        int tone=Math.floorMod(preset,5);
+        beard=preset%13;
+        hairline=features/180%4;
+        noseShape=(features/5%4-1.5)*.49;
+        chinShape=(features/20%3-1)*.43;
+        brow=(features/60%3-1)*.27;
+        eyeColor=new int[]{0x4e3431,0x537993,0x526d42,0x727d86,0x806039}[features%5];
         this.direction=Math.floorMod(angle,16);
         this.damage=Math.clamp(damage,0,3);
         this.militia=militia;
         fx=cos(direction*PI/8);
         fy=sin(direction*PI/8);
-        skin=new int[]{0xc78652,0xc17e51,0xd19361,0xaf7450,0xc28962}[this.identity];
-        hair=new int[]{0x493024,0x684329,0x393136,0x76452c,0x776a57}[this.identity];
+        skin=new int[]{0xc78652,0xc17e51,0xd19361,0xaf7450,0xc28962}[tone];
+        hair=new int[]{0x493024,0x684329,0x393136,0x76452c,0x776a57}[tone];
         cloth=livery.paint(0x356496);
         clothDark=livery.paint(0x203650);
         clothLight=livery.paint(0x668eb7);
@@ -415,26 +423,26 @@ final class WorkerArt {
         Point up=p.spine, front=up.cross(aa).unit(), side=front.cross(up).unit();
         double visible=depth(front), sideView=depth(side);
         int chin=bones() ? BONE:skin;
-        int mane=bones() ? 0xc3b497:hair;
-        Point crown=at(h,side,front,up,identity==1 ? -.78:-.31,-.84,5.35);
+        int mane=bones() ? 0xc3b497:hairline==3 ? shade(skin,5):hair;
+        Point crown=at(h,side,front,up,hairline==1 ? -.78:hairline==2 ? .74:-.31,-.84,5.35);
         Point skull=at(h,side,front,up,0,-.37,1.60);
-        Point jaw=at(h,side,front,up,0,.37,-4.68);
-        shell(ring(skull,side,front,4.17,3.83),ring(jaw,side,front,2.9,2.75),chin);
+        Point jaw=at(h,side,front,up,0,.37,-4.68-chinShape);
+        shell(ring(skull,side,front,4.17,3.83),ring(jaw,side,front,2.9+chinShape,2.75),chin);
         shell(ring(crown,side,front,3.12,2.77),ring(skull,side,front,4.22,3.88),mane);
         if (!bones()) {
             Point n=p.mount(0,.65,2.2);
             ink(shade(skin,-23),5.4,n,h.sub(up.scale(4.8)));
         }
         if (visible<-.12) {
-            if(!bones()) {
+            if(!bones() && hairline!=3) {
                 Point back=at(skull,side,front,up,0,-3.82,0);
                 facet(hair,back.add(side.scale(-3.45)).add(up.scale(1.8)),
                         back.add(side.scale(3.41)).add(up.scale(1.9)),
                         back.add(side.scale(3.27)).sub(up.scale(3.1)),back.sub(up.scale(4.6)),
                         back.sub(side.scale(3.32)).sub(up.scale(2.3)));
                 ink(shade(hair,23),1.01,back.sub(side.scale(2.9)),back.add(side.scale(1.4)).add(up.scale(2)));
-                if(militia) helmet(h,side,front,up);
             }
+            if(militia && !bones()) helmet(h,side,front,up);
             return;
         }
         int near=sideView>=0 ? 1:-1;
@@ -449,14 +457,14 @@ final class WorkerArt {
         if (!bones()) {
             Point curl=at(h,side,front,up,-1.7,3.26,3.78);
             Point crease=at(h,side,front,up,1.30,3.18,3.15);
-            ink(shade(hair,32),1.2,curl.sub(side.scale(1.11)),curl.add(side.scale(1.4)));
-            ink(hair,1.30,crease,crease.sub(up.scale(1.23)));
+            if(hairline!=3) ink(shade(hair,32),1.2,curl.sub(side.scale(1.11)),curl.add(side.scale(1.4)));
+            if(hairline!=3) ink(hair,1.30,crease,crease.sub(up.scale(hairline==1 ? 1.65:1.04)));
             Point bridge=at(h,side,front,up,near*2.7,3.52,-.96);
             ink(shade(skin,18),.96,bridge,bridge.sub(up.scale(1.0)).sub(side.scale(near*.48)));
             Point temple=at(h,side,front,up,near*3.49,2.86,1.46);
-            ink(shade(hair,-6),1.53,temple,temple.sub(up.scale(identity==3 ? 2.95:1.75)));
+            if(hairline!=3) ink(shade(hair,-6),1.53,temple,temple.sub(up.scale(hairline==2 ? 2.65:1.63)));
         }
-        Point nose=at(h,side,front,up,0,5.07,-.80);
+        Point nose=at(h,side,front,up,0,5.07+noseShape,-.80-.39*noseShape);
         Point base=at(h,side,front,up,0,3.70,-2.05);
         facet(bones() ? 0x80715f:shade(skin,-15),forehead,nose,base,forehead.add(side.scale(near*1.12)).sub(up.scale(2.73)));
         ink(bones() ? 0xd0b997:shade(skin,35),1.03,forehead,nose);
@@ -466,20 +474,15 @@ final class WorkerArt {
                 Point eye=at(h,side,front,up,s*1.95,3.63,.68);
                 pad(bones() ? 0x40342e:INK,eye,bones() ? 1.65:1.04,bones() ? 1.48:.62);
                 if(!bones()) {
-                    ink(shade(hair,-2),.92,eye.add(up.scale(1.2)).add(side.scale(s*.92)),eye.add(up.scale(1.08)).sub(side.scale(s*.67)));
+                    ink(shade(hair,-2),.92,eye.add(up.scale(1.2+brow)).add(side.scale(s*.92)),eye.add(up.scale(1.08-brow)).sub(side.scale(s*.67)));
+                    pad(eyeColor,eye.add(front.scale(.15)).add(side.scale(s*.16)),.61,.39);
                     pad(shade(skin,21),eye.sub(up.scale(1.0)),.72,.47);
                 }
             }
         }
         if(visible>-.04) {
             Point mouth=at(h,side,front,up,.27,3.06,-3.29);
-            if(!bones() && identity!=2) {
-                Point p0=mouth.add(side.scale(-2.2)),p1=mouth.add(side.scale(2.25));
-                facet(shade(hair,4),p0.add(up.scale(.75)),p1.add(up.scale(.72)),p1.sub(up.scale(1.6)),
-                        mouth.sub(up.scale(identity==3 ? 2.95:1.87)),p0.sub(up.scale(1.5)));
-                ink(shade(hair,30),.81,p0.sub(up.scale(.62)),mouth.sub(up.scale(1.19)));
-                ink(shade(hair,20),.77,mouth.sub(up.scale(1.45)),p1.sub(up.scale(.65)));
-            }
+            if(!bones() && beard>0) facialHair(mouth,side,up,visible,near);
             ink(bones() ? 0x736453:0x5d3d30,.85,mouth.sub(side.scale(.98)),mouth.add(side.scale(.96)));
         }
         if(damage>=2 && !bones()) {
@@ -487,6 +490,57 @@ final class WorkerArt {
             ink(0x92543e,.76,scrape,scrape.sub(up.scale(1.2)));
         }
         if(militia && !bones()) helmet(h,side,front,up);
+    }
+
+    private void facialHair(Point mouth,Point side,Point up,double facing,int near) {
+        double width=facing<.46 ? 1.84:2.48;
+        Point l=mouth.sub(side.scale(width)), r=mouth.add(side.scale(width));
+        Point lm=l.add(up.scale(.58)), rm=r.add(up.scale(.55)), mid=mouth.add(up.scale(.8));
+        Point jaw=mouth.sub(up.scale(1.93)), lj=l.sub(up.scale(1.15)), rj=r.sub(up.scale(1.18));
+        int lit=shade(hair,21);
+        switch(beard) {
+            case 1 -> ink(hair,.96,lm.to(mid,.33),rm.to(mid,.31));
+            case 2 -> facet(hair,l,mid,rm,r,mid.sub(up.scale(.69)),lm);
+            case 3 -> {
+                ink(hair,1.17,lm,rm);
+                ink(lit,1.03,lm,lm.add(up.scale(.85)));
+                ink(lit,1.03,rm,rm.add(up.scale(.85)));
+            }
+            case 4 -> facet(hair,mouth.sub(side.scale(.98)).sub(up.scale(.84)),
+                    mouth.add(side.scale(1.01)).sub(up.scale(.88)),jaw.sub(up.scale(1.1)),jaw.sub(side.scale(.58)));
+            case 5 -> {
+                ink(hair,1.22,lm.to(mid,.22),rm.to(mid,.22));
+                ink(hair,1.26,lm,lj);
+                ink(hair,1.24,rm,rj);
+                ink(hair,1.34,lj, jaw);
+                ink(lit,1.34,jaw,rj);
+            }
+            case 6 -> {
+                ink(hair,.97,l,lj);
+                ink(hair,.97,lj,jaw);
+                ink(hair,.97,jaw,rj);
+                ink(hair,.97,rj,r);
+            }
+            case 7 -> {
+                if(facing>.46 || near<0) ink(hair,1.5,lm.add(up.scale(.97)),lj);
+                if(facing>.46 || near>0) ink(lit,1.5,rm.add(up.scale(.97)),rj);
+            }
+            case 8 -> {
+                for(int i=-2;i<=2;i++) pad(shade(hair,8),mouth.add(side.scale(i*.83)).sub(up.scale(1.11+(i&1)*.56)),.47,.5);
+            }
+            default -> {
+                double tip=beard==9 ? .65:beard==10 ? 1.25:2.36;
+                var point=jaw.sub(up.scale(tip));
+                facet(hair,l,mid.sub(up.scale(.66)),r,rj,point,lj);
+                ink(lit,.77,lj.to(jaw,.17),point.to(lj,.40));
+                if(beard==11) ink(0xc29d5b,.78,point.sub(side.scale(.84)),point.add(side.scale(.88)));
+                if(beard==12) {
+                    var fork=point.add(up.scale(.37));
+                    ink(lit,.72,fork.sub(side.scale(.53)),lj.to(point,.36));
+                    ink(INK,.66,fork.add(side.scale(.71)),rj.to(point,.55));
+                }
+            }
+        }
     }
 
     private void helmet(Point h,Point side,Point front,Point up) {
