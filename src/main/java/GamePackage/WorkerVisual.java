@@ -23,11 +23,13 @@ final class WorkerVisual {
         }
 
         BufferedImage render() {
-            boolean handoff=action==Action.INSTALL || action==Action.LOAD || action==Action.UNLOAD;
+            boolean relicHandoff=action==Action.INSTALL || action==Action.LOAD;
             boolean harvesting=action==Action.CHOP || action==Action.MINE;
-            // The token delivered by simulation is not an extra object when already in the hands.
-            Prop visibleCargo=handoff || harvesting && !cart ? Prop.NONE:cargo;
-            return WorkerArt.render(pose(), facing, WorkerArt.Layer.EQUIPPED, prop, paint,
+            // The loose or ritual crystal is painted by Workshop until the simulation hands it over.
+            // Likewise, ordinary cargo is either in the hands or in the cart, not in both.
+            Prop visibleProp=relicHandoff ? Prop.NONE:prop;
+            Prop visibleCargo=relicHandoff || action==Action.UNLOAD || harvesting && !cart ? Prop.NONE:cargo;
+            return WorkerArt.render(pose(), facing, WorkerArt.Layer.EQUIPPED, visibleProp, paint,
                     identity, damage, militia, wheelTravel, visibleCargo, cart, torch);
         }
     }
