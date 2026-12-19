@@ -770,6 +770,111 @@ final class TownHall {
         line(g,BRASS,2,-x,eave-pitch-depth,x,eave-pitch+depth);
     }
 
+    private static final int COTTAGE_REAR_WALL=46, COTTAGE_BANNER_ROD=54;
+    private static final int COTTAGE_BANNER_TOP=-43;
+    private record ClothPoint(double x,double y,double depth) {}
+    private record ClothPleat(java.awt.geom.Path2D shape,double depth,int color) {}
+
+    private static ClothPoint rearCloth(Projection rear,double u,double t,double wind) {
+        double wave=Math.sin(wind+t*2.8);
+        double h=COTTAGE_BANNER_TOP+t*(45-10*Math.abs(u)/11);
+        double v=COTTAGE_BANNER_ROD+1.5*Math.cos((u+1)*.52)*(1-.32*t)
+                +2.6*Math.sin(Math.PI*t)+t*(1.9+1.7*wave);
+        double drift=t*t*1.35*Math.sin(wind+t);
+        double depth=rear.exactDepth(u+drift,v);
+        return new ClothPoint(rear.exactX(u+drift,v),h+depth*HALL_PITCH,depth);
+    }
+
+    private static ClothPoint hangerPoint(Projection rear,double u,double v,double h) {
+        var depth=rear.exactDepth(u,v);
+        return new ClothPoint(rear.exactX(u,v),h+depth*HALL_PITCH,depth);
+    }
+
+    private static void clothEmblem(Graphics2D g,Projection p,double w,double h,int color,double phase) {
+        var a=rearCloth(p,-w,.44,phase);
+        var b=rearCloth(p,0,.44-h,phase);
+        var c=rearCloth(p,w,.44,phase);
+        var d=rearCloth(p,0,.44+h,phase);
+        poly(g,color,a.x,a.y,b.x,b.y,c.x,c.y,d.x,d.y);
+    }
+
+    private static void cottageRearBanner(Graphics2D g,Projection rear,int tick) {
+        // The beam and both brackets have separate attachment and free ends.
+        // On the side profile the cloth is outside the wall, not compressed on it.
+        for (int u:new int[]{-9,9}) {
+            var a=hangerPoint(rear,u,COTTAGE_REAR_WALL,COTTAGE_BANNER_TOP+4);
+            var b=hangerPoint(rear,u,COTTAGE_BANNER_ROD,COTTAGE_BANNER_TOP-2);
+            var peg=hangerPoint(rear,u,COTTAGE_REAR_WALL,COTTAGE_BANNER_TOP-2);
+            line(g,INK,3,a.x,a.y,b.x,b.y);
+            line(g,0x98633e,2,peg.x,peg.y,b.x,b.y);
+            line(g,0xcb9961,.8,a.x,a.y,b.x,b.y);
+        }
+        var a=hangerPoint(rear,-14,COTTAGE_BANNER_ROD,COTTAGE_BANNER_TOP-2);
+        var b=hangerPoint(rear,14,COTTAGE_BANNER_ROD,COTTAGE_BANNER_TOP-2);
+        line(g,INK,4.4,a.x,a.y,b.x,b.y);
+        line(g,0x96623e,3,a.x,a.y,b.x,b.y);
+        line(g,BRASS,1.3,a.x,a.y-.7,b.x,b.y-.7);
+        oval(g,BRASS,a.x,a.y,1.45,1.45);
+        oval(g,BRASS,b.x,b.y,1.45,1.45);
+
+        double phase=wind(tick);
+        var shell=new java.awt.geom.Area();
+        var pleats=new java.util.ArrayList<ClothPleat>();
+        final int strips=16, rows=6;
+        for (int i=0;i<strips;i++) {
+            double left=-11+22.*i/strips, right=-11+22.*(i+1)/strips;
+            var outline=new java.awt.geom.Path2D.Double();
+            var start=rearCloth(rear,left,0,phase);
+            outline.moveTo(start.x,start.y);
+            for (int j=0;j<=rows;j++) {
+                var pt=rearCloth(rear,right,j/(double)rows,phase);
+                outline.lineTo(pt.x,pt.y);
+            }
+            for (int j=rows;j>0;j--) {
+                var pt=rearCloth(rear,left,j/(double)rows,phase);
+                outline.lineTo(pt.x,pt.y);
+            }
+            outline.closePath();
+            var middle=rearCloth(rear,(left+right)*.5,.5,phase);
+            int tint=(int)(18*Math.sin((left+right)*.26)*Math.cos(phase*.4+.25));
+            if (rear.cos<0) tint-=13;
+            pleats.add(new ClothPleat(outline,middle.depth,shade(0x28528c,tint)));
+            shell.add(new java.awt.geom.Area(outline));
+        }
+        pleats.sort(java.util.Comparator.comparingDouble(ClothPleat::depth));
+        g.setColor(color(0x233d61));
+        g.fill(shell);
+        for (var pleat:pleats) {
+            g.setColor(color(pleat.color));
+            g.fill(pleat.shape);
+        }
+        var stitching=(Graphics2D)g.create();
+        stitching.clip(shell);
+        if (Math.abs(rear.cos)>.23) {
+            clothEmblem(stitching,rear,6,.16,0x243b59,phase);
+            clothEmblem(stitching,rear,4.6,.12,GOLD,phase);
+            clothEmblem(stitching,rear,2.1,.059,0xffdda1,phase);
+        }
+        for (int u:new int[]{-10,10}) for (int j=0;j<rows;j++) {
+            var q=rearCloth(rear,u,j/(double)rows,phase);
+            var r=rearCloth(rear,u,(j+1.)/rows,phase);
+            line(stitching,0x8994a1,.7,q.x,q.y,r.x,r.y);
+        }
+        for (int i=0;i<strips;i++) {
+            var q=rearCloth(rear,-11+22.*i/strips,.94,phase);
+            var r=rearCloth(rear,-11+22.*(i+1)/strips,.94,phase);
+            line(stitching,0xa58962,1.1,q.x,q.y,r.x,r.y);
+        }
+        stitching.dispose();
+        // Keep the five fabric tabs attached to the rod as the lower hem moves.
+        for (int u:new int[]{-9,-4,0,4,9}) {
+            var q=hangerPoint(rear,u,COTTAGE_BANNER_ROD,COTTAGE_BANNER_TOP-2);
+            var r=rearCloth(rear,u,.075,phase);
+            line(g,0x1e3657,2.3,q.x,q.y,r.x,r.y);
+            line(g,0x6c829e,.75,q.x,q.y,r.x,r.y);
+        }
+    }
+
     private static void cottageShutter(Graphics2D g, int hinge, int y, int side, int width, boolean narrow) {
         var leaf=(Graphics2D)g.create();
         leaf.translate(hinge,y);
@@ -894,7 +999,13 @@ final class TownHall {
                     diamond(g,AZURE,0,top-16,7);
                     diamond(g,PAPER,0,top-16,3);
                 }
-                if (face == 2) banner(g,0,top-19,45,tick);
+                if (face==2 && !timber) banner(g,0,top-19,45,tick);
+                if (face==2 && timber) {
+                    var shade=(Graphics2D)g.create();
+                    shade.clipRect(-12,top-20,25,48);
+                    poly(shade,0x53221a28,-8,top-15,12,top-14,13,top+19,3,top+27,-8,top+21);
+                    shade.dispose();
+                }
             }
         }
     }
@@ -904,6 +1015,8 @@ final class TownHall {
         int length = level == 1 ? 46 : 57;
         int top = level == 1 ? -24 : -75;
         int pitch = level == 1 ? 44 : 64;
+        var rear=p.next().next();
+        if (level==1 && rear.cos<0) cottageRearBanner(g,rear,tick);
         for (int face=0; face<4; face++, p=p.next()) {
             if (p.cos < .001) continue;
             var f = p.face(g,face%2 == 0 ? length : width);
@@ -914,6 +1027,7 @@ final class TownHall {
         // The stone hall's gable and roof share the exact same pitch.
         if (level==2) gabledRoof(g,p,width,length+3,top,pitch,color,3);
         else gabledRoof(g,p,width+5,length+5,top,pitch,color,5);
+        if (level==1 && rear.cos>=0) cottageRearBanner(g,rear,tick);
     }
 
     // T1's door sits inside an actual timber recess. Every member uses the

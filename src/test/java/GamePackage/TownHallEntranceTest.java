@@ -216,6 +216,29 @@ final class TownHallEntranceTest {
         }
     }
 
+    private static void rearBannerRelief(Mission mission) {
+        for (int angle:new int[]{0,8}) {
+            int side=angle==0 ? -1:1;
+            for (int wind=0;wind<Animation.POSES;wind++) {
+                var image=model(mission,angle,-1,wind*3);
+                int painted=0;
+                for (int x=49;x<=62;x++) for (int y=201;y<=242;y++) {
+                    int c=image.getRGB(205+side*x,y);
+                    int r=c>>16&255,g=c>>8&255,b=c&255;
+                    if ((c>>>24)>170 && b>g+15 && g>r+12) painted++;
+                }
+                assert painted>32 : "rear cloth flattened into wall at "+angle+" / "+wind;
+            }
+        }
+        var a=model(mission,12,-1,0);
+        var b=model(mission,12,-1,Animation.POSES*3/2);
+        int changed=0;
+        for (int x=193;x<=217;x++) for (int y=218;y<=271;y++) {
+            if (a.getRGB(x,y)!=b.getRGB(x,y)) changed++;
+        }
+        assert changed>75 : "rear cloth has no wind motion";
+    }
+
     private static void preview(Mission mission,Path folder) throws Exception {
         Files.createDirectories(folder);
         for (int tick=0;tick<124;tick++) {
@@ -262,6 +285,7 @@ final class TownHallEntranceTest {
         }
         assert sideCanopy(model(mission,12,-1),true)==0 && sideCanopy(model(mission,12,-1),false)==0;
 
+        rearBannerRelief(mission);
         cottageWindowBays(mission);
         fenceCorners(mission);
         fixtureMotion(mission,0,55,-.5,32);
