@@ -49,6 +49,12 @@ def build(tmp):
     for name in ("MissionTest", "TechnologyTest", "HumanTierTest", "FactionLabelsTest", "TownHallTest", "TownHallEntranceTest", "SideColorsTest", "RuinsTest", "BuildingDamageTest", "RepairTest", "WorkerModelTest", "WorkerVisualTest", "WorkerStrikeTest", "WorkerFaceTest", "WorkerRemainsTest", "ApprovedGuardModelTest", "ArcherLiveTest", "BowArtTest", "CurrentHumanModelsTest", "GuardRemainsTest", "ArcherRemainsTest", "RemainsArtTest", "HumanAnimationTest", "ElevationTest", "TerrainCoreTest", "SurfaceProbe", "MapEditorTest", "GeneratedTerracesTest", "CompactHudTest", "CameraTest", "GaitTest",
                  "MobilizationTest", "HealingTest", "LeifPortraitTest", "ContactSheet"):
         run("java", "-Xmx512m", "-ea", "-Djava.awt.headless=true", "-cp", cp, "GamePackage." + name)
+    if args.hall_yard_checks:
+        headless = ("java", "-Xmx512m", "-ea", "-Djava.awt.headless=true",
+                    "-Dtesil.experimentalHallYard=true", "-cp", cp)
+        for probe in ("YardDepthTest", "YardBellTest"):
+            run(*headless, "GamePackage." + probe)
+        run(*headless, "GamePackage.HallLifecycleProbe", str(BUILD / "hall-lifecycle-qa"))
     if args.ui:
         for probe in ("MinimapProbe","SideColorsProbe","InputProbe","EditorProbe","MapEditorProbe","CameraInputProbe"):
             run(os.getenv("DESKTOP_JAVA", "java"), "-ea", "-Dtesil.testProfile=true", "-Duser.home=" + str(tmp / probe),
@@ -90,6 +96,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--windows", action="store_true")
     parser.add_argument("--ui", action="store_true")
+    parser.add_argument("--hall-yard-checks", action="store_true",
+                        help="also check the experimental T1 bell, damage, and ruin lifecycle")
     args = parser.parse_args()
     os.chdir(ROOT)
     BUILD.mkdir(exist_ok=True)

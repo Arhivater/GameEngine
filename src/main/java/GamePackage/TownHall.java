@@ -48,7 +48,7 @@ final class TownHall {
 
     static void courtyard(Graphics2D g, int half, double heading, int tick, int damage, GameEntity e) {
         tick = idleFrame(tick)*3;
-        boolean roomLayout=yard(e) && e.alive();
+        boolean roomLayout=yard(e);
         var gate=roomLayout ? new Gateway(HallRooms.PALISADE,HallRooms.GATE_HALF)
                 : gateway(hallLevel(e.hallTier(),upgradeProgress(e)));
         var p=Projection.at(heading);
@@ -171,6 +171,10 @@ final class TownHall {
     }
 
     private static void casting(Graphics2D g, Projection p, double tilt, double clapper) {
+        casting(g,p,tilt,clapper,false);
+    }
+
+    private static void casting(Graphics2D g, Projection p, double tilt, double clapper, boolean yardBell) {
         int sides = 16;
         int[] heights = {1,4,6,14,18,20};
         int[] radii = {3,6,6,8,12,12};
@@ -199,7 +203,7 @@ final class TownHall {
             }
             ring = next;
         }
-        var tip = point(p,clapper,0,0,25);
+        var tip = point(p,clapper,0,0,yardBell ? YardBell.CLAPPER_LENGTH:25);
         tongue(g,tip);
         facets.sort(java.util.Comparator.comparingDouble(Facet::depth));
         for (var face : facets) poly(g,face.color,face.vertices);
@@ -211,8 +215,25 @@ final class TownHall {
                 mouth[i*2+1] = .84*ring[i].y+.16*rim.y;
             }
             poly(g,0x522728,mouth);
-            line(g,INK,3,rim.x,rim.y,tip.x,tip.y);
-            oval(g,GOLD,tip.x,tip.y,3,3);
+            if (yardBell) {
+                // Trace the same hinged pin through the mouth; its silhouette
+                // stays behind the bronze casting wherever the rim hides it.
+                var opening=new java.awt.geom.Path2D.Double();
+                opening.moveTo(mouth[0],mouth[1]);
+                for(int i=2;i<mouth.length;i+=2) opening.lineTo(mouth[i],mouth[i+1]);
+                opening.closePath();
+                var inside=(Graphics2D)g.create();
+                inside.clip(opening);
+                tongue(inside,tip);
+                inside.dispose();
+                var exit=point(p,clapper,0,0,20/Math.cos(clapper-tilt));
+                line(g,INK,2.1,exit.x,exit.y,tip.x,tip.y);
+                oval(g,0x603524,tip.x,tip.y,3,3);
+                oval(g,0xf5b955,tip.x-.35,tip.y-.4,2,2);
+            } else {
+                line(g,INK,3,rim.x,rim.y,tip.x,tip.y);
+                oval(g,GOLD,tip.x,tip.y,3,3);
+            }
         }
     }
 
@@ -244,6 +265,34 @@ final class TownHall {
             g.setStroke(new BasicStroke(2,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
             g.draw(arc);
         }
+    }
+
+    private static void mobilizingYardBell(Graphics2D g,Projection p,int bearing,double y,int age) {
+        var pose=YardBell.at(age);
+        var part=(Graphics2D)g.create();
+        part.translate(0,y);
+        var a=point(p,0,0,-bearing,0);
+        var b=point(p,0,0,bearing,0);
+        line(part,INK,6,a.x,a.y,b.x,b.y);
+        line(part,EDGE,3,a.x,a.y,b.x,b.y);
+        // Pivot collars remain fixed, independent of the two oscillating bodies.
+        line(part,0x84623e,5,0,-2,0,3);
+        oval(part,BRASS,0,0,2.2,2.2);
+        casting(part,p,pose.swing(),pose.tongue(),true);
+        if(pose.strike()>.015) {
+            var hit=point(p,pose.swing(),12*pose.side(),0,19);
+            double alpha=pose.strike();
+            double rayX=pose.side()*p.cos, rayY=-pose.side()*p.sin*HALL_PITCH;
+            int color=((int)(178*alpha)<<24)|0xffd48c;
+            // Small accents originate at the struck lip and expand briefly,
+            // rather than appearing as a constant effect around the tower.
+            for(int i=0;i<2;i++) {
+                double d=4+i*3+4*(1-alpha);
+                double x=hit.x+rayX*d,yHit=hit.y+rayY*d;
+                line(part,color,1.1,x,yHit-2-i,x+rayX*2,yHit+2+i);
+            }
+        }
+        part.dispose();
     }
 
     private static void brokenRoof(Graphics2D g, int x, int y) {
@@ -412,6 +461,11 @@ final class TownHall {
     private static final int BELL_LIFT=36;
 
     private static void bellFrame(Graphics2D g, Projection p, int half, double y, int age, boolean cottage) {
+        bellFrame(g,p,half,y,age,cottage,false);
+    }
+
+    private static void bellFrame(Graphics2D g, Projection p, int half, double y, int age,
+                                  boolean cottage,boolean yardBell) {
         bellDeck(g,p,half,y,cottage);
         final var view=p;
         var frame=new java.util.ArrayList<BellFramePart>(7);
@@ -430,7 +484,10 @@ final class TownHall {
                 oval(g,BRASS,center.x,axle+center.y,2.1,2.1);
             }));
         }
-        frame.add(new BellFramePart(0,() -> bell(g,view,half,y-BELL_LIFT,age)));
+        frame.add(new BellFramePart(0,() -> {
+            if(yardBell) mobilizingYardBell(g,view,half,y-BELL_LIFT,age);
+            else bell(g,view,half,y-BELL_LIFT,age);
+        }));
         for (int u:new int[]{-half,half}) for (int v:new int[]{-half,half}) {
             var post=point(view,0,u,v,0);
             frame.add(new BellFramePart(post.depth,() -> {
@@ -1098,6 +1155,7 @@ final class TownHall {
             cottageShutter(g, x+6, y, 1, 4, true, owner);
             line(g, 0xc29161, 2.3, x-8, y+20, x+8, y+20);
         }
+        T1YardRuin.tornBoards(g,half,top,damage,plaster);
     }
 
     private static void steppedGable(Graphics2D g, int half, int top, int pitch, TeamLivery owner,
@@ -1140,8 +1198,46 @@ final class TownHall {
             if (end) steppedGable(wall,width,REBUILT_EAVE,REBUILT_PITCH,owner,false);
             wall.dispose();
         }
-        gabledRoof(body,p,REBUILT_HALF+4,REBUILT_LENGTH,REBUILT_EAVE,REBUILT_PITCH,owner.paint(COTTAGE_TILE),5);
+        yardCoreRoof(body,p,damage,owner.paint(COTTAGE_TILE));
         body.dispose();
+    }
+
+    private static void yardCoreRoof(Graphics2D g,Projection p,int damage,int tile) {
+        int span=REBUILT_HALF+4;
+        if(damage==0) {
+            gabledRoof(g,p,span,REBUILT_LENGTH,REBUILT_EAVE,REBUILT_PITCH,tile,5);
+            return;
+        }
+        var east=p.next();
+        var west=east.next().next();
+        // Draw wear with its own slope before the nearer slope can hide it.
+        // Applying both decals over the completed roof would show the rear
+        // cracks through the front face in edge-on views.
+        var far=east.cos<west.cos?east:west;
+        var near=far==east?west:east;
+        for(var slope:new Projection[]{far,near}) {
+            roofSlope(g,slope,span,REBUILT_LENGTH,REBUILT_EAVE,REBUILT_PITCH,tile,5);
+            if(slope.cos*REBUILT_PITCH+span*HALL_PITCH<=0) continue;
+            var roof=(Graphics2D)g.create();
+            roof.transform(roofProjection(slope,span,REBUILT_EAVE,REBUILT_PITCH));
+            roof.clipRect(-REBUILT_LENGTH,2,2*REBUILT_LENGTH,REBUILT_PITCH-2);
+            int x=slope==east?20:-20, y=19;
+            line(roof,shade(tile,-22),1.2,x-6,y-2,x-2,y);
+            line(roof,shade(tile,23),1.2,x-1,y,x+2,y+2);
+            if(damage>=2) {
+                poly(roof,shade(tile,-31),x-11,y-1,x-5,y-7,x+5,y-7,x+8,y-1,x+5,y+5,x-8,y+5);
+                line(roof,shade(tile,29),1.55,x-11,y-1,x-5,y-7);
+            }
+            if(damage>=3) {
+                poly(roof,0x211c23,x-14,y-5,x-5,y-12,x+9,y-12,x+7,y-7,x+13,y-3,x+12,y+7,x+4,y+11,x-13,y+8);
+                line(roof,0x996c49,2.1,x-10,y-2,x+10,y-5);
+                line(roof,0x845d43,2.2,x-11,y+4,x+11,y+1);
+                line(roof,0xb28460,1.3,x+2,y-9,x+5,y+8);
+            }
+            roof.dispose();
+        }
+        double x=p.sin*REBUILT_LENGTH, depth=p.cos*REBUILT_LENGTH*HALL_PITCH;
+        line(g,BRASS,2,-x,REBUILT_EAVE-REBUILT_PITCH-depth,x,REBUILT_EAVE-REBUILT_PITCH+depth);
     }
 
     private static void yardBanner(Graphics2D g,Projection p,int tick,TeamLivery owner) {
@@ -1486,7 +1582,7 @@ final class TownHall {
             }
             boards.dispose();
         }
-        bellFrame(tower,p,17,deck-4,age,true);
+        bellFrame(tower,p,17,deck-4,age,true,true);
         if (damage==3) roofDamage(tower,p,deck-47,25);
         else {
             towerRoof(tower,p,24,deck-47,24,owner.paint(COTTAGE_TILE),false);
@@ -2662,7 +2758,7 @@ final class TownHall {
         int level = hallLevel(tier,progress);
         TeamLivery livery=level==1 ? colors.inWorld(mission,e.owner):TeamLivery.BLUE;
         int age = ruin < 0 ? ringing(e) : -1;
-        boolean workshop = level == 1 && ruin < 0 && e.alive() && yard(e);
+        boolean workshop = level == 1 && yard(e);
         if (e.width()<GamePrototype.Keep.width) foundation(g,p,e.plinth);
         else if (ruin<0) oval(g,0x33171119,0,42,106,38);
         int bx = p.x(BELFRY_U,BELFRY_V), bd = p.depth(BELFRY_U,BELFRY_V);
@@ -2826,12 +2922,28 @@ final class TownHall {
             }
         }
         layers.sort(java.util.Comparator.comparingDouble(Layer::depth));
-        if ((level>=2 || workshop) && ruin<0)
-            occlusion.get().draw(g,new HallFrame(e,heading,tick,phase,level,damage,age,collapseFrame(e),progress),layers,workshop);
-        else for (var layer : layers) layer.draw(g,ruin);
-        if (ruin>=7) wreckage(g,p,level,ruin);
-        int falling = ruin < 0 ? collapseFrame(e) : ruin;
-        if (falling >= 0) collapse(g,p,level,damage,falling);
+        if (workshop && ruin>=0) {
+            if (ruin==0) {
+                occlusion.get().draw(g,new HallFrame(e,heading,tick,phase,level,damage,-1,-1,progress),layers,true);
+            } else {
+                if (ruin>=5) T1YardRuin.foundation(g,p);
+                for (var layer : layers) {
+                    T1YardRuin.fallingPiece(g,p,layer.x,layer.depth,ruin,layer.surface,layer.paint);
+                }
+                T1YardRuin.settled(g,p,ruin,livery);
+                T1YardRuin.dust(g,p,ruin,damage);
+            }
+        } else {
+            if ((level>=2 || workshop) && ruin<0)
+                occlusion.get().draw(g,new HallFrame(e,heading,tick,phase,level,damage,age,collapseFrame(e),progress),layers,workshop);
+            else for (var layer : layers) layer.draw(g,ruin);
+            if (ruin>=7) wreckage(g,p,level,ruin);
+            int falling = ruin < 0 ? collapseFrame(e) : ruin;
+            if (falling>=0) {
+                if (workshop) T1YardRuin.impact(g,p,damage,falling,livery);
+                else collapse(g,p,level,damage,falling);
+            }
+        }
         if (ruin < 0 && tech.upgrading(e)) Kingdom.scaffold(g,-30,69,p.sin<0 ? 2 : 0,tier,progress);
     }
 }
