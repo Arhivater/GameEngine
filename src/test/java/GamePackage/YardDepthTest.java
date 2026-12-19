@@ -32,6 +32,17 @@ class YardDepthTest {
                 canopyHits++;
             }
         }
+        var toolRoom=HallRooms.TOOL_BAY;
+        double m=TownHall.toolRoofHeight(1)-TownHall.toolRoofHeight(0);
+        for(double direction:new double[]{4.,12.}) {
+            var view=TownHall.Projection.at(direction);
+            var toolSteps=HallYard.toolSteps(view).surface();
+            var toolWall=YardDepth.slopedWall(view,toolRoom,m,TownHall.toolRoofHeight(0));
+            double u=toolRoom.u(),v=toolRoom.maxV()+6,z=HallRooms.TOOL_THRESHOLD+3;
+            double near=hit(toolSteps,view,u,v,z), wall=hit(toolWall,view,u,v,z);
+            assert Double.isFinite(near);
+            assert (direction==4.)==(near>wall) : "Tool steps must be hidden behind the bay";
+        }
         assert verifiedFront>0 && verifiedRear>0 && canopyHits>0;
         var front=new TownHall.Projection(1,0);
         var high=YardDepth.box(front,0,-12,7,5,-100,-50);

@@ -77,6 +77,10 @@ final class HallYard {
         var prep=HallRooms.PREP;
         box(g,0x584b42,prep.minU(),prep.minV(),28,28);
         for (int v=prep.minV()+2;v<prep.maxV()-2;v+=5) box(g,0x968167,prep.minU()+2,v,24,4);
+        var toolSteps=HallRooms.TOOL_STEPS;
+        // A short spur below the steps meets the entry paving without crossing it.
+        for(int i=0;i<3;i++)
+            box(g,shade(0x90806a,-3*i),toolSteps.maxU()-20+i*8,toolSteps.maxV()+i,7,5);
         // The narrow east wall strip is a drain, not an inaccessible second yard.
         for(int v=-65;v<87;v+=7) {
             box(g,0x584d43,96,v,5,6);
@@ -129,6 +133,26 @@ final class HallYard {
         int u=r.minU()-2;
         face(faces,0x76513b,u,rear,saddleZ(u,rear),u,seam,saddleZ(u,seam),
                 u,seam,saddleZ(u,seam)+4,u,rear,saddleZ(u,rear)+4);
+        return new WorkshopMesh(p,faces);
+    }
+
+    static WorkshopMesh toolSteps(TownHall.Projection p) {
+        var r=HallRooms.TOOL_STEPS;
+        var faces=new ArrayList<Face>();
+        for(int i=0;i<3;i++) {
+            int v=r.minV()+4*i;
+            int rise=HallRooms.TOOL_THRESHOLD+i*3;
+            cuboid(faces,r.minU(),r.maxU(),v,v+4,rise,FLOOR,shade(STONE,9+i*3),p);
+            // A light nosing and recessed riser make the three levels legible
+            // under the warm torchlight, even at game scale.
+            face(faces,0xac9780,r.minU(),v+2.8,rise-.08,r.maxU(),v+2.8,rise-.08,
+                    r.maxU(),v+4,rise-.08,r.minU(),v+4,rise-.08);
+            if(p.cos()>.001) {
+                double vf=v+4.05;
+                face(faces,0x64574e,r.minU(),vf,rise+.9,r.maxU(),vf,rise+.9,
+                        r.maxU(),vf,rise+1.9,r.minU(),vf,rise+1.9);
+            }
+        }
         return new WorkshopMesh(p,faces);
     }
 

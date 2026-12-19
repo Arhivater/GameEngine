@@ -29,6 +29,9 @@ final class HallRooms {
     static final Room COUNCIL=new Room("Открытая ниша совета",25,-66,72,-31);
     static final Room VESTIBULE=new Room("Сени",-23,28,23,46);
     static final Room TOOL_BAY=new Room("Каморка инструментов",-56,23,-22,43);
+    static final int TOOL_THRESHOLD=31;
+    static final Room TOOL_STEPS=new Room("Ступени каморки",TOOL_BAY.u()-11,TOOL_BAY.maxV(),
+            TOOL_BAY.u()+11,TOOL_BAY.maxV()+12);
     static final Room PANTRY=new Room("Кладовая",29,-25,85,35);
     static final Room STAIRS=new Room("Лестница в звонницу",-64,-55,-32,-23);
     static final Room WORK=new Room("Рабочий навес",-97,-20,-54,24);

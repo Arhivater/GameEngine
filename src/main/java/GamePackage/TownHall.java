@@ -1257,7 +1257,7 @@ final class TownHall {
             outline.moveTo(-half,41);outline.lineTo(-half,left);
             outline.lineTo(half,right);outline.lineTo(half,41);outline.closePath();
             wall.clip(outline);
-            // Narrow vertical siding, its own stone footing and a tool hatch.
+            // Narrow vertical siding, its own stone footing and full-height door.
             box(wall,0x7d573c,-half,-33,2*half,74);
             for (int u=-half+2;u<half;u+=4) {
                 box(wall,shade(0x9a6b45,Math.floorMod(u,5)*2),u,-33,3,65);
@@ -1269,13 +1269,17 @@ final class TownHall {
                 box(wall,0x553b2d,x,-33,3,65);
                 line(wall,0xb08457,.9,x+1,-33,x+1,31);
             }
-            if(facade==HallRooms.Facade.FRONT && damage<3) {
-                box(wall,0x382a26,-9,-5,18,24);
-                for(int u=-7;u<8;u+=3) box(wall,shade(0x8c6140,u),u,-3,2.6,20);
-                line(wall,0x513b2c,2,-7,13,7,0);
-                line(wall,0xa27b51,.85,-7,12,7,-1);
-                for(int z:new int[]{1,13}) box(wall,0x56515a,-8,z,4,1.8);
-                box(wall,BRASS,5,7,2,2);
+            if(facade==HallRooms.Facade.FRONT) {
+                int sill=HallRooms.TOOL_THRESHOLD;
+                box(wall,0x392c27,-10,-4,20,sill+5);
+                box(wall,0x2d2524,-8,-2,16,sill+2);
+                if(damage<3) {
+                    for(int u=-7;u<8;u+=3) box(wall,shade(0x8c6140,u),u,0,2.7,sill-1);
+                    line(wall,0x513b2c,2,-7,26,7,2);
+                    line(wall,0xa27b51,.85,-7,25,7,1);
+                    for(int z:new int[]{5,23}) box(wall,0x56515a,-8,z,4,1.8);
+                    box(wall,BRASS,5,15,2,2);
+                }
             }
             wall.dispose();
         }
@@ -2616,6 +2620,10 @@ final class TownHall {
             double m=toolRoofHeight(1)-toolRoofHeight(0), b=toolRoofHeight(0);
             layers.add(yardLayer(p,tools.u(),tools.v(),tools.halfU(),tools.halfV(),
                     YardDepth.slopedWall(p,tools,m,b),part -> toolBay(part,p,damage,livery)));
+            var steps=HallRooms.TOOL_STEPS;
+            var stairMesh=HallYard.toolSteps(p);
+            layers.add(yardLayer(p,steps.u(),steps.v(),steps.halfU(),steps.halfV(),
+                    stairMesh.surface(),stairMesh::paint));
             if (damage<3) {
                 layers.add(yardLayer(p,tools.u(),tools.v(),tools.halfU()+2,tools.halfV()+2,
                         YardDepth.slopedRoof(p,tools,m,b),part -> toolRoof(part,p,livery)));
