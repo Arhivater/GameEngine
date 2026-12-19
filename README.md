@@ -6,6 +6,8 @@
 
 [Кадры игры](docs/screens.md) · [Маршрут приёмки и границы проверок](docs/checks.md) · [Стандарт графики построек](docs/building-art-standard.md) · [Универсальный стандарт юнитов и эталон Стража Т1](docs/unit-art-standard.md) · [Сборки Windows x64](https://github.com/Arhivater/GameEngine/actions/workflows/tesil-windows.yml?query=branch%3Acodex%2Ftesil-border-watch)
 
+Утверждённая [Застава Т1 с рабочим двором](docs/hall-yard-experiment.md) доступна в этой ветке с `-Dtesil.experimentalHallYard=true`. Старые сборки по ссылкам ниже этим изменением не обновлены.
+
 ## Тестовая ветка Рабочего Людей
 
 [Сборки Windows x64 для `codex/human-worker-25d`](https://github.com/Arhivater/GameEngine/actions/workflows/worker-windows.yml?query=branch%3Acodex%2Fhuman-worker-25d). После успешного запуска проверьте, что в нём зелёная задача `windows`, и скачайте **Tesiliset-Worker-Windows-x64** из Artifacts. [Модель, действия и проверки](docs/human-worker-25d.md). Сборка ниже относится к другой ветке.
