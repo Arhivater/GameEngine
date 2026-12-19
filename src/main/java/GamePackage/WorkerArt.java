@@ -151,6 +151,11 @@ final class WorkerArt {
 
     /** Draw an octagonal volume in camera order. Small parts sort against other anatomy at their midpoint. */
     private void shell(Point[] upper,Point[] lower,int material) {
+        outline(silhouette(upper, lower), 1.7f);
+        fillShell(upper, lower, material);
+    }
+
+    private void fillShell(Point[] upper, Point[] lower, int material) {
         ArrayList<Face> faces=new ArrayList<>(10);
         faces.add(new Face(shade(material,21),upper,upper[0].to(upper[4],.5)));
         faces.add(new Face(shade(material,-31),lower,lower[0].to(lower[4],.5)));
@@ -161,14 +166,15 @@ final class WorkerArt {
             faces.add(new Face(shade(material,sun-10+(i==0 ? 8:0)),new Point[]{upper[i],upper[j],lower[j],lower[i]},center));
         }
         faces.sort(Comparator.comparingDouble(f->order(f.center)));
-        // Ink only the outside silhouette: repeated seams inside polygon cells would flatten the volume.
-        Path2D outline=silhouette(upper,lower);
+        for (Face f : faces) facet(f.color, f.points);
+    }
+
+    private void outline(Path2D shape, float width) {
         var edge=(Graphics2D)g.create();
         edge.setColor(color(INK));
-        edge.setStroke(new BasicStroke(1.7f,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
-        edge.draw(outline);
+        edge.setStroke(new BasicStroke(width, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        edge.draw(shape);
         edge.dispose();
-        for(Face f:faces) facet(f.color,f.points);
     }
 
     private record Pixel(double x,double y) {}
@@ -177,9 +183,11 @@ final class WorkerArt {
         return (b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
     }
 
-    private Path2D silhouette(Point[] upper,Point[] lower) {
-        var points=new ArrayList<Pixel>(upper.length+lower.length);
-        for(Point[] row:new Point[][]{upper,lower}) for(Point q:row) points.add(new Pixel(x(q),y(q)));
+    private Path2D silhouette(Point[]... rows) {
+        var points = new ArrayList<Pixel>(rows.length * 8);
+        for (Point[] row : rows) {
+            for (Point q : row) points.add(new Pixel(x(q), y(q)));
+        }
         points.sort(Comparator.comparingDouble(Pixel::x).thenComparingDouble(Pixel::y));
         var hull=new ArrayList<Pixel>(points.size());
         for(var point:points) {
@@ -423,73 +431,191 @@ final class WorkerArt {
         Point up=p.spine, front=up.cross(aa).unit(), side=front.cross(up).unit();
         double visible=depth(front), sideView=depth(side);
         int chin=bones() ? BONE:skin;
-        int mane=bones() ? 0xc3b497:hairline==3 ? shade(skin,5):hair;
+        int mane=bones() ? 0xc3b497:hairline==3 ? skin:hair;
         Point crown=at(h,side,front,up,hairline==1 ? -.78:hairline==2 ? .74:-.31,-.84,5.35);
         Point skull=at(h,side,front,up,0,-.37,1.60);
         Point jaw=at(h,side,front,up,0,.37,-4.68-chinShape);
-        shell(ring(skull,side,front,4.17,3.83),ring(jaw,side,front,2.9+chinShape,2.75),chin);
-        shell(ring(crown,side,front,3.12,2.77),ring(skull,side,front,4.22,3.88),mane);
+        Point[] skinRim = ring(skull, side, front, 4.17, 3.83);
+        Point[] hairRim = ring(skull, side, front, 4.22, 3.88);
         if (!bones()) {
-            Point n=p.mount(0,.65,2.2);
-            ink(shade(skin,-23),5.4,n,h.sub(up.scale(4.8)));
-        }
-        if (visible<-.12) {
-            if(!bones() && hairline!=3) {
-                Point back=at(skull,side,front,up,0,-3.82,0);
-                facet(hair,back.add(side.scale(-3.45)).add(up.scale(1.8)),
-                        back.add(side.scale(3.41)).add(up.scale(1.9)),
-                        back.add(side.scale(3.27)).sub(up.scale(3.1)),back.sub(up.scale(4.6)),
-                        back.sub(side.scale(3.32)).sub(up.scale(2.3)));
-                ink(shade(hair,23),1.01,back.sub(side.scale(2.9)),back.add(side.scale(1.4)).add(up.scale(2)));
+            Point neck = p.mount(0, .65, 2.2);
+            ink(shade(skin, -23), 5.4, neck, h.sub(up.scale(4.8)));
+            // Leave room for the forehead instead of letting the cap edge double as an eyebrow.
+            double split = hairline == 1 ? .33 : hairline == 2 ? -.43 : .15;
+            for (int i = 0; i < 2; i++) {
+                Point lift = up.scale(1.02 + (i == 0 ? split : -split));
+                skinRim[i] = skinRim[i].add(lift);
+                hairRim[i] = hairRim[i].add(lift);
             }
-            if(militia && !bones()) helmet(h,side,front,up);
+        }
+        Point[] chinRim = ring(jaw, side, front, 2.9 + chinShape, 2.75);
+        Point[] crownRim = ring(crown, side, front, 3.12, 2.77);
+        HeadSpace head = new HeadSpace(h, side, front, up);
+        if (bones()) {
+            shell(skinRim, chinRim, chin);
+            shell(crownRim, hairRim, mane);
+            skullFace(head, visible, sideView);
+        } else {
+            // One silhouette for the whole head; the hairline and jaw are not black seams.
+            outline(silhouette(crownRim, hairRim, chinRim), 1.40f);
+            fillShell(skinRim, chinRim, chin);
+            fillShell(crownRim, hairRim, mane);
+            liveFace(head, skull, visible, sideView);
+        }
+    }
+
+    private record HeadSpace(Point center, Point side, Point front, Point up) {
+        Point point(double x, double y, double z) {
+            return at(center, side, front, up, x, y, z);
+        }
+    }
+
+    private void skullFace(HeadSpace head, double facing, double sideView) {
+        if (facing < -.12) {
             return;
         }
-        int near=sideView>=0 ? 1:-1;
-        if(!bones() && abs(sideView)>.27) {
-            Point ear=at(h,side,front,up,near*4.12,-.14,-.94);
-            pad(INK,ear,1.65,2.25);
-            pad(shade(skin,-7),ear,1.08,1.56);
-            pad(shade(skin,18),ear.add(up.scale(.64)),.56,.68);
-        }
-
-        Point forehead=at(h,side,front,up,-.08,3.49,2.22);
-        if (!bones()) {
-            Point curl=at(h,side,front,up,-1.7,3.26,3.78);
-            Point crease=at(h,side,front,up,1.30,3.18,3.15);
-            if(hairline!=3) ink(shade(hair,32),1.2,curl.sub(side.scale(1.11)),curl.add(side.scale(1.4)));
-            if(hairline!=3) ink(hair,1.30,crease,crease.sub(up.scale(hairline==1 ? 1.65:1.04)));
-            Point bridge=at(h,side,front,up,near*2.7,3.52,-.96);
-            ink(shade(skin,18),.96,bridge,bridge.sub(up.scale(1.0)).sub(side.scale(near*.48)));
-            Point temple=at(h,side,front,up,near*3.49,2.86,1.46);
-            if(hairline!=3) ink(shade(hair,-6),1.53,temple,temple.sub(up.scale(hairline==2 ? 2.65:1.63)));
-        }
-        Point nose=at(h,side,front,up,0,5.07+noseShape,-.80-.39*noseShape);
-        Point base=at(h,side,front,up,0,3.70,-2.05);
-        facet(bones() ? 0x80715f:shade(skin,-15),forehead,nose,base,forehead.add(side.scale(near*1.12)).sub(up.scale(2.73)));
-        ink(bones() ? 0xd0b997:shade(skin,35),1.03,forehead,nose);
-        if(visible>-.03) {
-            for(int s:new int[]{-1,1}) {
-                if(visible<.58 && s!=near) continue;
-                Point eye=at(h,side,front,up,s*1.95,3.63,.68);
-                pad(bones() ? 0x40342e:INK,eye,bones() ? 1.65:1.04,bones() ? 1.48:.62);
-                if(!bones()) {
-                    ink(shade(hair,-2),.92,eye.add(up.scale(1.2+brow)).add(side.scale(s*.92)),eye.add(up.scale(1.08-brow)).sub(side.scale(s*.67)));
-                    pad(eyeColor,eye.add(front.scale(.15)).add(side.scale(s*.16)),.61,.39);
-                    pad(shade(skin,21),eye.sub(up.scale(1.0)),.72,.47);
+        int near = sideView >= 0 ? 1 : -1;
+        Point forehead = head.point(-.08, 3.49, 2.22);
+        Point nose = head.point(0, 5.07 + noseShape, -.80 - .39 * noseShape);
+        Point base = head.point(0, 3.70, -2.05);
+        facet(0x80715f, forehead, nose, base, forehead.add(head.side.scale(near * 1.12)).sub(head.up.scale(2.73)));
+        ink(0xd0b997, 1.03, forehead, nose);
+        if (facing > -.03) {
+            for (int s = -1; s <= 1; s += 2) {
+                if (facing >= .58 || s == near) {
+                    pad(0x40342e, head.point(s * 1.95, 3.63, .68), 1.65, 1.48);
                 }
             }
         }
-        if(visible>-.04) {
-            Point mouth=at(h,side,front,up,.27,3.06,-3.29);
-            if(!bones() && beard>0) facialHair(mouth,side,up,visible,near);
-            ink(bones() ? 0x736453:0x5d3d30,.85,mouth.sub(side.scale(.98)),mouth.add(side.scale(.96)));
+        if (facing > -.04) {
+            Point mouth = head.point(.27, 3.06, -3.29);
+            ink(0x736453, .85, mouth.sub(head.side.scale(.98)), mouth.add(head.side.scale(.96)));
         }
-        if(damage>=2 && !bones()) {
-            Point scrape=at(h,side,front,up,near*2.95,3.25,-1.0);
-            ink(0x92543e,.76,scrape,scrape.sub(up.scale(1.2)));
+    }
+
+    private void liveFace(HeadSpace head, Point skull, double facing, double sideView) {
+        int near = sideView >= 0 ? 1 : -1;
+        if (facing < -.18 && hairline != 3) {
+            Point back = skull.sub(head.front.scale(3.82));
+            facet(hair, back.sub(head.side.scale(3.38)).add(head.up.scale(1.70)),
+                    back.add(head.side.scale(3.35)).add(head.up.scale(1.9)),
+                    head.point(near * 3.38, -2.31, -.84),
+                    back.sub(head.up.scale(4.6)), back.sub(head.side.scale(3.32)).sub(head.up.scale(2.3)));
+            ink(shade(hair, 17), .84, back.sub(head.side.scale(1.40)), back.add(head.side.scale(.95)).add(head.up.scale(2.2)));
         }
-        if(militia && !bones()) helmet(h,side,front,up);
+        if (abs(sideView) > .3) {
+            ear(head, near);
+        }
+        if (facing > -.09) {
+            // Face planes are attached to the head; never painted on its back as a flat overlay.
+            for (int s = -1; s <= 1; s += 2) {
+                double cheekFacing = facing + .57 * s * sideView;
+                if (cheekFacing > .08) {
+                    cheek(head, s);
+                }
+            }
+            if (hairline != 3) {
+                hairAtTemple(head, near, facing);
+            }
+            for (int s = -1; s <= 1; s += 2) {
+                if (eyeVisible(facing, s * sideView)) {
+                    eye(head, s);
+                }
+            }
+            nose(head, facing, sideView);
+            chinAndMouth(head, facing, near);
+            if (damage >= 2 && facing > .25) {
+                Point scrape = head.point(near * 2.95, 3.28, -1.32);
+                ink(0x92543e, .64, scrape, scrape.sub(head.up.scale(.96)));
+            }
+        }
+        if (militia) {
+            helmet(head.center, head.side, head.front, head.up);
+        }
+    }
+
+    private void ear(HeadSpace head, int s) {
+        Point root = head.point(s * 3.48, -.35, -.48);
+        Point rim = head.point(s * 4.25, -.53, .15);
+        Point lobe = head.point(s * 3.76, -.11, -1.96);
+        Point bridge = head.point(s * 3.72, .46, -.86);
+        facet(shade(skin, -35), root, rim, rim.sub(head.up.scale(1.13)), lobe, bridge);
+        facet(shade(skin, 9), root, rim, bridge, lobe);
+        ink(shade(skin, -14), .66, root.sub(head.up.scale(.34)), lobe.to(bridge, .58));
+    }
+
+    private void cheek(HeadSpace head, int s) {
+        Point bridge = head.point(s * .92, 3.59, -.75);
+        Point cheek = head.point(s * 2.58, 3.27, -.86);
+        Point temple = head.point(s * 3.37, 2.33, .09);
+        Point jaw = head.point(s * (2.40 + chinShape * .33), 2.73, -3.73);
+        Point lip = head.point(s * 1.03, 3.21, -2.52);
+        facet(shade(skin, s == -1 ? 14 : 5), bridge, cheek, temple, jaw.to(cheek, .52), lip);
+        facet(shade(skin, s == -1 ? -5 : -15), cheek, jaw.to(cheek, .52), jaw, lip);
+    }
+
+    private void hairAtTemple(HeadSpace head, int near, double facing) {
+        Point rim = head.point(near * 3.29, 2.73, 1.86);
+        Point root = head.point(near * 3.50, 1.77, .09);
+        Point tuft = head.point(near * 2.98, 3.34, hairline == 2 ? .29 : .90);
+        facet(shade(hair, -6), rim.add(head.up.scale(.82)), rim, tuft, root);
+        if (facing > .36) {
+            double sweep = hairline == 2 ? 1 : -1;
+            Point ridge = head.point(sweep * 1.40, 2.84, 3.60);
+            Point crest = head.point(sweep * 2.65, 2.59, 3.38);
+            Point tip = head.point(-sweep * .58, 3.34, hairline == 1 ? 1.98 : 2.68);
+            facet(shade(hair, 14), crest, ridge, tip);
+        }
+    }
+
+    static boolean eyeVisible(double facing, double sideTowardCamera) {
+        // The socket faces diagonally outward. The far eye disappears behind the bridge,
+        // not at a fixed camera index (the head can turn independently during work).
+        return facing > -.045 && facing + .64 * sideTowardCamera > .45;
+    }
+
+    private void eye(HeadSpace head, int s) {
+        Point inner = head.point(s * 1.13, 3.68, .68);
+        Point outer = head.point(s * 2.71, 3.31, .75);
+        Point iris = head.point(s * 1.79, 3.62, .68);
+        Point lower = head.point(s * 1.83, 3.59, .25);
+        Point innerBrow = head.point(s * 1.16, 3.68, 1.57 - brow * .32);
+        Point outerBrow = head.point(s * 2.69, 3.35, 1.71 + brow * .58);
+        facet(shade(skin, -14), innerBrow, outerBrow, outer, lower, inner);
+        ink(shade(skin, 18), .52, lower, outer);
+        ink(shade(hair, -27), .68, inner, outer);
+        pad(eyeColor, iris, .46, .43);
+        ink(shade(hair, -6), .70, innerBrow, outerBrow);
+    }
+
+    private void nose(HeadSpace head, double facing, double sideView) {
+        Point bridge = head.point(0, 3.76, 1.57);
+        Point tip = head.point(0, 4.92 + noseShape, -.94 - noseShape * .30);
+        Point septum = head.point(0, 3.91, -1.97);
+        for (int s = -1; s <= 1; s += 2) {
+            if (facing + s * sideView > .06) {
+                Point root = head.point(s * .66, 3.62, .09);
+                Point wing = head.point(s * (.74 + noseShape * .21), 3.65, -1.58);
+                facet(shade(skin, s == -1 ? 23 : -11), bridge, tip, wing, root);
+                facet(shade(skin, s == -1 ? -12 : -24), wing, tip, septum);
+            }
+        }
+    }
+
+    private void chinAndMouth(HeadSpace head, double facing, int near) {
+        Point mouth = head.point(0, 3.20, -3.04);
+        if (beard == 0) {
+            Point chin = head.point(0, 3.13, -4.06 - chinShape * .5);
+            facet(shade(skin, 11), chin.add(head.up.scale(.48)).sub(head.side.scale(.77)),
+                    chin.add(head.side.scale(.84)).add(head.up.scale(.37)), chin);
+        } else {
+            facialHair(mouth, head.side, head.up, facing, near);
+        }
+        double left = facing > .46 || near == -1 ? -.97 : -.26;
+        double right = facing > .46 || near == 1 ? .99 : .28;
+        Point l = head.point(left, 3.14, -3.01);
+        Point r = head.point(right, 3.14, -3.06);
+        ink(shade(skin, beard == 0 ? -51 : -64), .65, l, r);
     }
 
     private void facialHair(Point mouth,Point side,Point up,double facing,int near) {
