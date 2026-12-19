@@ -241,8 +241,8 @@ class Sprites {
                     case 4 -> .12;
                     default -> -.13;
                 };
-                g.translate(0,-14);
-                g.rotate(recoil*swing*(fx<0 ? -1:1));
+                g.translate(0,-14 + (shooting ? fy*recoil*swing*18 : 0));
+                g.rotate(recoil*swing*fx);
                 g.translate(0,14);
             }
             g.translate(!healing(p) && !shooting && p.look/20%2==0 ? -fx*4:0,0);
@@ -443,20 +443,8 @@ class Sprites {
         if(p.finish!=0)
         {
             // Recover from a high cut, backhand, thrust, shield bash or rising cut.
-            // Bow hand and string separate on release. Casters trace a sign instead.
             double forward,lift;
-            if(bow)
-            {
-                forward=main ? -11:4;
-                lift=switch(p.finish) {
-                    case 1 -> -10;
-                    case 2 -> 9;
-                    case 3 -> main ? 8:-4;
-                    case 4 -> main ? -9:4;
-                    default -> 0;
-                };
-            }
-            else if(t==Priest || t==Warden)
+            if(t==Priest || t==Warden)
             {
                 double a=(p.finish-1)*Math.PI*.4+side*swing;
                 forward=10*Math.cos(a);
@@ -465,8 +453,7 @@ class Sprites {
             else
             {
                 forward=switch(p.finish) {
-                    case 2 -> -6;
-                    case 3 -> main ? 9:-6;
+                    case 2, 3 -> -6;
                     case 4 -> main ? -14:14;
                     default -> 2;
                 };
@@ -478,8 +465,10 @@ class Sprites {
                     default -> 3;
                 };
             }
-            x+=fx*forward*swing;
-            y+=(lift+fy*forward*.52)*swing;
+            // The follow-through starts with the arm already extended at impact.
+            double follow = swing * .38;
+            x+=fx*forward*follow;
+            y+=(lift+fy*forward*.52)*follow;
         }
         double inspect=p.gesture==0 ? 0:IdleAct.envelope(p.stage);
         double rub=inspect*Math.sin(p.stage*Math.PI/2);
@@ -599,8 +588,7 @@ class Sprites {
             diamond(g,0xffcf9a,tip,top,3.8);
             diamond(g, spell == null ? PAPER : 0xdcfff0, tip, top, 1.5);
         }
-        else if(main && !bow && (inspect==0 ||
-                t.gesture!=GamePrototype.Gesture.STAFF && t.gesture!=GamePrototype.Gesture.RIDER))
+        else if(main && !bow)
         {
             double angle=-1.05+stride*.18;
             if(inspect>0) angle+=(p.gesture==1 ? .81:-.57)*inspect;
@@ -612,17 +600,22 @@ class Sprites {
                 double recovery=p.motion==ATTACK && time>.5 ? .27*Math.sin((time-.5)*Math.PI*2):0;
                 angle+=swing*(p.motion==WORK ? 1.72:1.28)-windup*(p.motion==WORK ? 1.52:1.08)+recovery;
             }
-            if(p.finish!=0) angle+=swing*switch(p.finish) {
+            if(p.finish!=0) angle+=swing*.52*switch(p.finish) {
                 case 1 -> .68;
                 case 2 -> -2.6;
                 case 3 -> -.23;
                 case 4 -> 1.7;
                 default -> -1.4;
             };
-            double len=t==Worker ? 16:tagr ? 19:23;
-            double u=x+fx*Math.cos(angle)*len+side*fy*6;
-            u+=fx*(tagr || t==Worker ? 12:6)*(1-swing);
-            double v=y+Math.sin(angle)*len+fy*Math.cos(angle)*len*.52;
+            // The hand turns a rigid weapon. Only projection shortens its silhouette.
+            double length = t == Worker ? 17 : tagr ? 25 : 26;
+            angle += (tagr ? .33 : .16) * (1-swing);
+            double forward = Math.cos(angle);
+            double down = Math.sin(angle);
+            double ax = fx*forward, ay = .52*fy*forward + down;
+            double nx = -fx*down, ny = forward - .52*fy*down;
+            double u = x + length*ax + side*fy*3;
+            double v = y + length*ay - side*fx*3*.52;
             line(g,INK,5,x,y,u,v);
             line(g,tagr || t==Worker ? 0xc68a54:0xe1f2eb,2.7,x,y,u,v);
             if (p.repair) {
@@ -641,12 +634,17 @@ class Sprites {
             }
             else if(tagr || t==Worker)
             {
-                double d=fx<0 ? -1:1;
-                poly(g,INK,u-d*4,v-3,u+d*7,v-7,u+d*8,v+6,u-d*4,v+3);
-                poly(g,0x9daeb4,u-d*3,v-2,u+d*6,v-5,u+d*7,v+4,u-d*3,v+2);
-                line(g,PAPER,2,u+d*6,v-5,u+d*7,v+4);
+                // Project the edge and poll in the same swinging plane as the haft.
+                // Keep the steel spine visible when that plane is edge-on.
+                line(g,INK,5,u-4*ax,v-4*ay,u+3*ax,v+3*ay);
+                line(g,0x82919c,3,u-4*ax,v-4*ay,u+3*ax,v+3*ay);
+                poly(g,INK,u-4*nx-3*ax,v-4*ny-3*ay,u+7*nx-7*ax,v+7*ny-7*ay,
+                        u+8*nx+6*ax,v+8*ny+6*ay,u-4*nx+3*ax,v-4*ny+3*ay);
+                poly(g,0x9daeb4,u-3*nx-2*ax,v-3*ny-2*ay,u+6*nx-5*ax,v+6*ny-5*ay,
+                        u+7*nx+4*ax,v+7*ny+4*ay,u-3*nx+2*ax,v-3*ny+2*ay);
+                line(g,PAPER,2,u+6*nx-5*ax,v+6*ny-5*ay,u+7*nx+4*ax,v+7*ny+4*ay);
             }
-            else line(g,GOLD,2.6,x-5,y-3,x+4,y-5);
+            else line(g,GOLD,2.6,x+3*ax-5*nx,y+3*ay-5*ny,x+3*ax+5*nx,y+3*ay+5*ny);
             if(inspect>.55 && p.gesture==1) {
                 double d=.54+.22*Math.sin(p.stage*Math.PI/2);
                 double a=x+(u-x)*d,b=y+(v-y)*d;
