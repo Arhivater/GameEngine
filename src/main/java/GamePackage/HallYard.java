@@ -100,6 +100,31 @@ final class HallYard {
         }
     }
 
+    static WorkshopMesh entryJoin(TownHall.Projection p,HallRooms.Room room,int wear) {
+        var faces=new ArrayList<Face>();
+        int a=room.minU(),b=room.maxU(),back=room.minV(),front=room.maxV();
+        boolean west=room==HallRooms.ENTRY_JOIN;
+        int eave=west?-27:-14;
+        // Real footing and boarded framed return; not a screen-facing patch.
+        cuboid(faces,a, b,back,front,31,41,STONE,p);
+        for(int u=a;u<b;u+=3)
+            cuboid(faces,u,Math.min(u+3,b),back,front,eave,32,shade(TIMBER,(u-a)%7*3),p);
+        int outer=west?a:b-2;
+        cuboid(faces,outer,outer+2,back,front+.7,eave,34,0x67432e,p);
+        cuboid(faces,a,b,front-.5,front+1,eave+3,eave+7,0x95623c,p);
+        cuboid(faces,a,b,front-.5,front+1,26,30,0x6a4834,p);
+        // Diagonal stays lie on the exposed face, inset below the head beam.
+        if(west && wear<3 && p.cos()>.001) {
+            face(faces,0x6b4935,a+1,front+1,19,a+1,front+1,13,
+                    b-1,front+1,-9,b-1,front+1,-3);
+            face(faces,0xc4935a,a+1,front+1.1,13,a+1,front+1.1,12,
+                    b-1,front+1.1,-10,b-1,front+1.1,-9);
+        }
+        // Low head cap under the main eaves covers the narrow top seam.
+        cuboid(faces,a-.6,b+.6,back,front+.7,eave-2,eave+1,0x71513b,p);
+        return new WorkshopMesh(p,faces);
+    }
+
     static WorkshopMesh workshop(TownHall.Projection p, int damage) {
         var faces = new ArrayList<Face>();
         for (int v : damage < 3 ? new int[]{-15,12,39} : new int[]{-15}) {

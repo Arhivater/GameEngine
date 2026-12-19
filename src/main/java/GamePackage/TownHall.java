@@ -2548,6 +2548,11 @@ final class TownHall {
                     YardDepth.box(p,core.u(),flagV,16,5,-42,15),part -> yardBanner(part,p,tick,livery)));
             layers.add(yardHouse(p,HallRooms.VESTIBULE,false,25,11,-23,34,
                     part -> steppedEntry(part,p,damage,livery)));
+            for(var junction:new HallRooms.Room[]{HallRooms.ENTRY_JOIN,HallRooms.ENTRY_RETURN}) {
+                var joint=HallYard.entryJoin(p,junction,damage);
+                layers.add(yardLayer(p,junction.u(),junction.v(),junction.halfU()+1,junction.halfV(),
+                        joint.surface(),joint::paint));
+            }
             var pantry=HallRooms.PANTRY;
             layers.add(yardHouse(p,pantry,true,pantry.halfV()+2,pantry.halfU()+2,PANTRY_EAVE,PANTRY_PITCH,
                     part -> transverseChamber(part,p,tick,damage,livery)));

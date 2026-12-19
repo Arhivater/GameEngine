@@ -153,6 +153,12 @@ class HallYardProbe {
         assert m.keep.width() == 6 && m.keep.height() == 6 && m.GameMap.free(x, y);
         if (HallYard.ENABLED) {
             auditWindows();
+            var join=HallRooms.ENTRY_JOIN;
+            var east=HallRooms.ENTRY_RETURN;
+            assert join.maxU()==HallRooms.VESTIBULE.minU() && join.minU()==-36;
+            assert east.minU()==HallRooms.VESTIBULE.maxU() && east.maxU()>HallRooms.PANTRY.minU();
+            assert join.minV()<HallRooms.HALL.maxV() && east.minV()<HallRooms.HALL.maxV();
+            assert join.maxV()<HallRooms.VESTIBULE.maxV() && east.maxV()<HallRooms.VESTIBULE.maxV();
             assert HallRooms.VESTIBULE.minV()==HallRooms.HALL.maxV();
             assert HallRooms.VESTIBULE.u()==0 && HallRooms.VESTIBULE.maxV()==46;
             assert HallRooms.PANTRY.minU()<=HallRooms.HALL.maxU();
