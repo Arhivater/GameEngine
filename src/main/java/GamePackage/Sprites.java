@@ -243,6 +243,9 @@ class Sprites {
             poly(g,INK,-7,-34,8,-33,12-fx*10,-8+stride*2,-fx*12,-12,-12-fx*9,-7-stride*2);
         if(!human && fy>=0 && !workBody)
             poly(g,coat,-6,-33,7,-32,10-fx*10,-10+stride*2,-fx*11,-14,-10-fx*9,-9-stride*2);
+        if (fy >= 0) {
+            backGear(g, t, fx);
+        }
         int far=(hasShield(p) ? fx-fy*.65:fx)>=0 ? 1:-1;
         BowArt shot = t.bow() && p.motion == ATTACK && p.look < 140
                 ? new BowArt(fx, fy, p.frame, t == Crossbow, coat) : null;
@@ -298,28 +301,8 @@ class Sprites {
                 diamond(g,p.look/5%2==1 ? RED:GOLD,fx*5,-31,3);
             }
         }
-        if(t.bow())
-        {
-            line(g,0x603e29,5,-fx*8-4,-21,-fx*8+4,-37);
-            for(int i=0;i<3;i++)
-                line(g,0xffdc9e,1.7,-fx*8+3+i,-34,-fx*8+4+i*2,-42);
-        }
-        if(t==Warden)
-        {
-            double px=fy>=0 ? -16:16;
-            double tip=px+fx*6+gesture*(p.gesture==1 ? -5:4);
-            double top=-47-6*cast-gesture*(p.gesture==1 ? 3:8);
-            line(g,0x523029,4,px,-4,tip,top+1);
-            diamond(g,GOLD,tip,top,6);
-            diamond(g,0x769fff,tip,top,4);
-        }
-        if(t==Worker || t==Sapper)
-        {
-            double x=-fx*9;
-            oval(g,0x3e3024,x,-24,8,9);
-            box(g,0x996439,x-6,-30,12,12);
-            box(g,0xe6b057,x-6,-30,12,4);
-            box(g,0x523426,x-1,-30,2,12);
+        if (fy < 0) {
+            backGear(g, t, fx);
         }
         Graphics2D h=(Graphics2D)g.create();
         if(t!=Priest) line(g,0x332332,8,0,-31,fx,-37);
@@ -341,7 +324,7 @@ class Sprites {
         } else {
             arm(g,p,-far,fx,fy,stride,swing,cast);
         }
-        if(cast>0 && !healing(p))
+        if(cast>0 && !healing(p) && t!=Warden)
         {
             light(g,0xb374ffb0,0,-42,27);
             line(g,0xb8ffce,3,0,-53,0,-41);
@@ -374,6 +357,23 @@ class Sprites {
         line(g,0x577fbb,1.4,-5,-31,hem-4,-20);
         line(g,0x18386a,1.7,4,-31,hem+4,-19);
         if(fy<0) diamond(g,GOLD,hem*.35,-24,2.4);
+    }
+
+    private static void backGear(Graphics2D g, GamePrototype t, double fx) {
+        if(t.bow())
+        {
+            line(g,0x603e29,5,-fx*8-4,-21,-fx*8+4,-37);
+            for(int i=0;i<3;i++)
+                line(g,0xffdc9e,1.7,-fx*8+3+i,-34,-fx*8+4+i*2,-42);
+        }
+        if(t==Worker || t==Sapper)
+        {
+            double x=-fx*9;
+            oval(g,0x3e3024,x,-24,8,9);
+            box(g,0x996439,x-6,-30,12,12);
+            box(g,0xe6b057,x-6,-30,12,4);
+            box(g,0x523426,x-1,-30,2,12);
+        }
     }
 
     private static void priestGown(Graphics2D g,double fx,double fy,double stride,double inhale) {
@@ -534,6 +534,23 @@ class Sprites {
             line(g,0xab683c,4,x,y,x+fy*6,y-19);
             diamond(g,0xff9a32,x+fy*6,y-21,6);
         }
+        else if (t == Warden && !main) {
+            // The off hand grips the crystal staff, including when it rises to cast.
+            double tilt = .16 + .26 * swing + inspect * (p.gesture == 1 ? -.23 : .21);
+            double dx = fx * Math.sin(tilt);
+            double dy = .52 * fy * Math.sin(tilt) - Math.cos(tilt);
+            double tip = x + 20*dx;
+            double top = y + 20*dy;
+            line(g, INK, 5, x-16*dx,y-16*dy,tip,top);
+            line(g, 0x996139, 2.5, x-16*dx,y-16*dy,tip,top);
+            diamond(g, GOLD, tip,top,6);
+            diamond(g, 0x769fff, tip,top,4);
+            if (cast > 0) {
+                int alpha = (int) (160 * cast);
+                light(g, alpha << 24 | 0x74ffb0, (int) tip, (int) top, 8);
+                diamond(g, PAPER, tip,top,2*cast);
+            }
+        }
         else if(!p.repair && p.look>=100 && main && (t==Worker || t==Sapper))
         {
             var tool=(Graphics2D)g.create();
@@ -653,7 +670,7 @@ class Sprites {
             double tension=x-12*fx*swing-facing*(p.gesture==1 ? 9:4)*inspect;
             line(g,PAPER,1,u-w,y-15,tension,y);
             line(g,PAPER,1,u+w,y+15,tension,y);
-            QuadCurve2D arc=new QuadCurve2D.Double(u-w,y-15,x+fx*13+2,y,u+w,y+15);
+            QuadCurve2D arc=new QuadCurve2D.Double(u-w,y-15,2*x-u,y,u+w,y+15);
             g.setStroke(new BasicStroke(4));
             g.setColor(color(INK)); g.draw(arc);
             g.setStroke(new BasicStroke(2));
