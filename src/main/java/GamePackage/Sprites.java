@@ -87,10 +87,17 @@ class Sprites {
 
     BufferedImage sprite(GameEntity e,int mode,Camera camera,SideColors colors) {
         if (GuardVisual.supports(e)) {
-            return guards.computeIfAbsent(GuardVisual.sample(e,camera),GuardVisual.Frame::render);
+            return guards.computeIfAbsent(GuardVisual.sample(e,camera,finishing(e,mode)),GuardVisual.Frame::render);
         }
         if (ArcherVisual.supports(e)) {
-            return archers.computeIfAbsent(ArcherVisual.sample(e,camera,colors),ArcherVisual.Frame::render);
+            var frame=ArcherVisual.sample(e,camera,colors);
+            int variant=finishing(e,mode);
+            if (frame.action()==ArcherPose.Action.SHOOT && frame.frame()>=BowArt.IMPACT && variant>0) {
+                int phase=Math.min(BowArt.SAMPLES-1,frame.frame()+variant);
+                frame=new ArcherVisual.Frame(frame.action(),phase,phase/(double)BowArt.SAMPLES,
+                        frame.stride(),frame.grade(),frame.damage(),frame.facing(),frame.fabric());
+            }
+            return archers.computeIfAbsent(frame,ArcherVisual.Frame::render);
         }
         if (WorkerVisual.supports(e)) {
             var key=WorkerVisual.sample(e,camera,colors);
@@ -129,6 +136,11 @@ class Sprites {
         int shot = motion == ATTACK && e.origin.bow()
                 ? (int) BowArt.time(e, camera == null ? 0 : camera.tickFraction()) : 0;
         return cache.computeIfAbsent(new Pose(e.origin,direction,motion,frame,look,finish,grade,gesture,stage,burdened,facePreset(e),e.patient==e, motion==WORK && Repair.repairing(e),diagonal,shot),Sprites::draw);
+    }
+
+    private static int finishing(GameEntity actor,int mode) {
+        var world=actor.location.world;
+        return world==null ? 0:world.m.aftermath.pose(actor,world.m.tick,mode);
     }
 
     private static boolean healing(Pose p) {

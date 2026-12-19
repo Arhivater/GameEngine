@@ -184,8 +184,12 @@ final class ArcherPose {
         Point nock=null, shaft=null, point=null;
         double draw=0;
         if(action==Action.SHOOT) {
-            Point seated=left.hand.sub(bowFront.scale(7.0)).add(bowAxis.scale(1.2));
-            Point cheek=head.add(new Point(3.7,4.9,-5.55));
+            Point rail=left.hand.add(bowAxis.scale(1.2));
+            Point shotAxis=new Point(0,1,-.068).unit();
+            // The shaft passes through a single rest on the bow throughout the pull.
+            // Nocking and drawing change length behind the bow, not the aiming slope.
+            Point seated=rail.sub(shotAxis.scale(7.7));
+            Point cheek=rail.sub(shotAxis.scale(15.1));
             Point pick=quiver.add(quiver.sub(quiverBase).unit().scale(6.6));
             Point raised=mount(-5.4,1.9,11.1);
             if(frame<4) {
@@ -207,7 +211,7 @@ final class ArcherPose {
                 shaft=right.hand;
                 if(frame>=10) {
                     nock=shaft;
-                    Point axis=left.hand.add(bowAxis.scale(1.2)).sub(shaft).unit();
+                    Point axis=rail.sub(shaft).unit();
                     point=shaft.add(axis.scale(23));
                 } else {
                     double turn=ease((frame-4)/6.);

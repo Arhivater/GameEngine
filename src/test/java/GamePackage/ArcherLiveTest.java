@@ -47,7 +47,7 @@ final class ArcherLiveTest {
                     poses.add(ContactSheet.hash(frame));
                     if(f%(samples/Animation.POSES)==0) g.drawImage(frame,(f*Animation.POSES/samples)*136,d*108,null);
                 }
-                assert poses.size()>=Animation.POSES-1 : action+" "+d+" only "+poses.size();
+                assert poses.size()>=Animation.POSES : action+" "+d+" only "+poses.size();
             }
             g.dispose();
             ImageIO.write(sheet,"png",output.resolve(action+".png").toFile());

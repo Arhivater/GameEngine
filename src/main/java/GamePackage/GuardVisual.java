@@ -30,7 +30,9 @@ final class GuardVisual {
         return e.origin==Guard && (e.location.world==null || Kingdom.human(e));
     }
 
-    static Frame sample(GameEntity e,Camera camera) {
+    static Frame sample(GameEntity e,Camera camera) { return sample(e,camera,0); }
+
+    static Frame sample(GameEntity e,Camera camera,int finishing) {
         var world=e.location.world;
         int now=world==null ? 0:world.m.tick;
         double fraction=camera==null ? 0:camera.tickFraction();
@@ -41,7 +43,10 @@ final class GuardVisual {
             return new Frame(angle,Clip.RUN,frame,wounds,Gait.diagonal(e.movedir*2));
         }
         if(e.motion==Motion.ATTACK) {
-            return new Frame(angle,Clip.ATTACK,Animation.actionPose(e,fraction),wounds,false);
+            int phase=Animation.actionPose(e,fraction);
+            // Follow-through is presentation only, and never changes the contact phase.
+            int offset=phase>=8 ? Math.min(finishing,15-phase):0;
+            return new Frame(angle,Clip.ATTACK,phase+offset,wounds,false);
         }
         if(e.hurtUntil>now) {
             int frame=Math.clamp((int)(2*(8-e.hurtUntil+now+fraction)),0,15);
