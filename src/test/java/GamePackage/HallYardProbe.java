@@ -14,9 +14,9 @@ class HallYardProbe {
         var image = new BufferedImage(960, 640, BufferedImage.TYPE_INT_RGB);
         var g = Art.brush(image);
         Art.grad(g, 0x243039, 0x192129, 0, 0, 960, 640);
-        double scale = gameScale ? .65 : .82;
+        double scale = gameScale ? .60 : .75;
         var scene = (Graphics2D)g.create();
-        scene.translate(480, gameScale ? 430 : 474);
+        scene.translate(480, gameScale ? 430 : 472);
         scene.scale(scale, scale);
         var shadow = (Graphics2D)scene.create();
         Art.oval(shadow, 0x3c14151b, 6, 32, 192, 90);
@@ -30,7 +30,7 @@ class HallYardProbe {
             g.setColor(new Color(0x2b353d));
             g.fillRoundRect(27, 24, 242, 98, 12, 12);
             Art.title(g, "Застава Т1", 148, 57, 25, Art.PAPER);
-            Art.text(g, HallYard.ENABLED ? "Вариант 2 · новый корпус" : "Действующая модель",
+            Art.text(g, HallYard.ENABLED ? "Вариант 2 · шестигранник" : "Действующая модель",
                     148, 83, 15, Art.MUTE, true, false);
             Art.text(g, gameScale ? "Уменьшенный вид" : "Оборот в рендерере игры",
                     148, 105, 13, Art.MUTE, true, false);
@@ -49,6 +49,14 @@ class HallYardProbe {
         if (Arrays.asList(args).contains("damage")) m.keep.inflictDamage(m.keep.maxHealth() * 3 / 4);
         int x = m.keep.exitX(), y = m.keep.exitY();
         assert m.keep.width() == 6 && m.keep.height() == 6 && m.GameMap.free(x, y);
+        if (HallYard.ENABLED && !Boolean.getBoolean("tesil.experimentalHallSteps")) {
+            int occupied=0;
+            for (int u=-118;u<118;u++) for (int v=-118;v<118;v++)
+                if (HexHall.occupies(u+.5,v+.5)) occupied++;
+            double share=occupied/(236.*236);
+            assert share>.94 : "Too much idle platform: "+share;
+            System.out.printf("Hex shell, structural terraces and approach: %.1f%% of the platform plan%n",share*100);
+        }
         byte[] before = SaveGame.encode(m);
         Files.createDirectories(out);
         for (int i = 0; i < count; i++) {

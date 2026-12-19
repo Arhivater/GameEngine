@@ -48,7 +48,8 @@ final class TownHall {
 
     static void courtyard(Graphics2D g, int half, double heading, int tick, int damage, GameEntity e) {
         tick = idleFrame(tick)*3;
-        var gate=gateway(hallLevel(e.hallTier(),upgradeProgress(e)));
+        boolean hex=hexYard(e) && e.alive();
+        var gate=hex ? new Gateway(HexHall.FRONT+20,26) : gateway(hallLevel(e.hallTier(),upgradeProgress(e)));
         var p=Projection.at(heading);
         double angle = Math.atan2(-p.sin,p.cos);
         double cos = p.cos, sin = -p.sin;
@@ -79,7 +80,8 @@ final class TownHall {
         ground.rotate(angle);
         box(ground,0x645950,-edge,-edge,2*edge,2*edge);
         blocks(ground,-edge+2,-edge+2,2*edge-4,2*edge-4,19,0x776659);
-        if (yard(e) && e.alive()) HallYard.paving(ground, COURTYARD_MODEL_SCALE, edge, damage);
+        if (hex) HexHall.apron(ground, COURTYARD_MODEL_SCALE, edge);
+        else if (yard(e) && e.alive()) HallYard.paving(ground, COURTYARD_MODEL_SCALE, edge, damage);
         int walkHalf=(int)Math.round(gate.width*COURTYARD_MODEL_SCALE);
         int start=(int)Math.floor(gate.v*COURTYARD_MODEL_SCALE)-3;
         // A continuous stone approach leads from the same world anchor as the door.
@@ -95,6 +97,7 @@ final class TownHall {
         }
         ground.dispose();
         courtyardStairs(g,p,edge,walkHalf,rise,plinth ? 3:2);
+        if (hex) return;
         for (int s : new int[]{-1,1}) {
             for (int t : new int[]{-1,1}) {
                 int x=(int)Math.round((s*cos-t*sin)*(edge-17));
@@ -2224,6 +2227,72 @@ final class TownHall {
         return tier+(progress >= (tier==1 ? .24:.65) ? 1:0);
     }
 
+    private static final boolean STEPPED_PREVIEW=Boolean.getBoolean("tesil.experimentalHallSteps");
+
+    private static boolean hexYard(GameEntity e) {
+        return !STEPPED_PREVIEW && yard(e);
+    }
+
+    private static void hexFlue(Graphics2D g, Projection p, int tick) {
+        var flue=hallPart(g,p,24,3);
+        solidBox(flue,p,9,8,-133,HexHall.ROOF_DECK+1,0x8c5848);
+        cottageFlueHead(flue,p,-133,tick);
+        for (int i=0;i<4;i++) {
+            double k=Math.floorMod(idleFrame(tick)+i*4,Animation.POSES)/(double)Animation.POSES;
+            double r=1.5+7*k;
+            oval(flue,((int)(86-74*k)<<24)|0xd7bd9e,k*k*20,-141-49*k,r,r*.9);
+        }
+        flue.dispose();
+    }
+
+    private static void hexBell(Graphics2D g, Projection p, int age, int tick, int damage, TeamLivery owner) {
+        var tower=hallPart(g,p,-20,-22);
+        solidBox(tower,p,17,15,-112,HexHall.ROOF_DECK+1,0x896345);
+        bellFrame(tower,p,17,-114,age,true);
+        if (damage==3) roofDamage(tower,p,-152,26);
+        else {
+            towerRoof(tower,p,24,-154,25,owner.paint(COTTAGE_TILE),false);
+            cottageEaveOutline(tower,p,24,-154);
+            line(tower,BEAM,2.4,0,-179,0,-210);
+            pennant(tower,p.next().next(),0,-212,tick,owner);
+        }
+        tower.dispose();
+    }
+
+    private static void hexHall(Graphics2D g, Projection p, int phase, int tick, int damage, int age,
+                                TeamLivery owner) {
+        var banner=hallPart(g,p,0,-57);
+        var rear=p.next().next();
+        // Keep a world-fixed bracket right under the rear eave.
+        if (rear.cos<0) {
+            cottageBannerBrackets(banner,rear);
+            cottageBannerCloth(banner,rear,tick,owner);
+        }
+        if (p.cos<=0) hexDoor(g,p,phase,tick,damage,owner);
+        HexHall.paint(g,p,owner,damage);
+        if (rear.cos>=0) {
+            cottageBannerBrackets(banner,rear);
+            cottageBannerCloth(banner,rear,tick,owner);
+        }
+        banner.dispose();
+        boolean flueNear=p.exactDepth(24,3)>p.exactDepth(-20,-22);
+        if (!flueNear) hexFlue(g,p,tick);
+        hexBell(g,p,age,tick,damage,owner);
+        if (flueNear) hexFlue(g,p,tick);
+        // Paint the original live door, jambs and roof on the new, genuine front face.
+        if (p.cos>0) hexDoor(g,p,phase,tick,damage,owner);
+
+    }
+
+    private static void hexDoor(Graphics2D g, Projection p, int phase, int tick, int damage, TeamLivery owner) {
+        var door=hallPart(g,p,0,HexHall.FRONT);
+        door.translate(0,40);
+        door.scale(1.12,1.12);
+        door.translate(-p.exactX(0,47),-p.exactDepth(0,47)*HALL_PITCH-40);
+        tierOneEntrance(door,p,phase,tick,damage,owner);
+        door.dispose();
+    }
+
     private static boolean yard(GameEntity e) {
         return HallYard.ENABLED && e.width() >= GamePrototype.Keep.width
                 && hallLevel(e.hallTier(), upgradeProgress(e)) == 1;
@@ -2243,6 +2312,10 @@ final class TownHall {
         TeamLivery livery=level==1 ? colors.inWorld(mission,e.owner):TeamLivery.BLUE;
         int age = ruin < 0 ? ringing(e) : -1;
         boolean workshop = level == 1 && ruin < 0 && e.alive() && yard(e);
+        if (workshop && !STEPPED_PREVIEW) {
+            hexHall(g,p,phase,tick,damage,age,livery);
+            return;
+        }
         if (e.width()<GamePrototype.Keep.width) foundation(g,p,e.plinth);
         else if (ruin<0) oval(g,0x33171119,0,42,106,38);
         int bx = p.x(BELFRY_U,BELFRY_V), bd = p.depth(BELFRY_U,BELFRY_V);
