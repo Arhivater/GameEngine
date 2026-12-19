@@ -188,9 +188,18 @@ final class WorkerPose {
         return hand;
     }
 
+    boolean usesGripSupport() {
+        return twoHandedStrike(action);
+    }
+
     private Arm arm(int side, Point target) {
         Point sh=mount(side*7.9,.05,-.65);
         Point pole=new Point(side*.78,-.9,-.47);
+        if (side == 1 && usesGripSupport()) {
+            // Lead the supporting elbow around the front of the ribs rather than
+            // folding the upper arm through the chest on a cross-body backswing.
+            pole = across.scale(.85).add(forward.scale(1.43)).sub(spine.scale(.29));
+        }
         if (action==Action.DEATH) pole=new Point(side*.85,.17,.42);
         var reach=hinge(sh,target,pole,UPPER,FORE);
         return new Arm(sh,reach.joint,reach.end);
@@ -270,7 +279,7 @@ final class WorkerPose {
     private static final Strike[] PICK = {
         key(.26,.09,1.0,.20, -7.3,6.0,-11, .06,.60,.80),
         key(.13,.25,.68,-.25, -7.9,4.0,-4, -.06,.29,.95),
-        key(-.09,.37,.79,-1.12, -9.0,1.2,8.2, -.16,-.32,.93),
+        key(-.09,.37,.79,-1.12, -6.1,2.1,8.2, .11,-.26,.96),
         key(.59,-.19,3.8,2.3, -4.3,12.7,-15.8, .09,.77,-.63),
         key(.53,-.14,3.07,1.93, -4.9,11.45,-13.7, .07,.81,-.58),
         key(.34,.0,1.51,.85, -6.3,8.6,-10.6, .01,.82,.57)
@@ -278,7 +287,7 @@ final class WorkerPose {
     private static final Strike[] DIGGING = {
         key(.28,.11,1.2,.36, -7.2,7,-11, .03,.64,.77),
         key(.19,.21,.97,.03, -7.8,5.5,-6, -.06,.37,.92),
-        key(.02,.29,1.02,-.58, -8.7,2.9,4.5, -.14,-.24,.96),
+        key(.02,.29,1.02,-.58, -6.6,3.7,4.5, .08,-.24,.96),
         key(.62,-.13,4.3,2.45, -4.3,12,-17.35, .04,.73,-.68),
         key(.55,-.10,3.7,2.21, -4.95,10.6,-15.0, .08,.87,-.48),
         key(.38,.01,2.03,1.25, -5.9,8.8,-11.6, -.02,.89,.45)
@@ -286,7 +295,7 @@ final class WorkerPose {
     private static final Strike[] CHOPPING = {
         key(.16,.15,.98,.30, -7.5,7.5,-11, .26,.41,.88),
         key(.10,.38,.72,-.10, -8.4,4.2,-7, .37,.18,.91),
-        key(.08,.58,.91,-.76, -10.2,1.2,1.6, -.46,-.30,.84),
+        key(.08,.58,.91,-.76, -7.4,2.4,2.5, -.13,-.25,.95),
         key(.26,-.48,2.9,1.6, -4.9,14,-12.1, .27,.47,.84),
         key(.29,-.52,2.2,1.1, -2.9,12.3,-13.6, .44,.53,.73),
         key(.21,-.14,1.37,.46, -4.9,9.1,-13, .36,.54,.76)

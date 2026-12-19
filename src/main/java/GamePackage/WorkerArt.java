@@ -300,9 +300,40 @@ final class WorkerArt {
         pad(shade(bones() ? BONE:skin,31),mark,1.85,.85);
     }
 
+    private void armSpan(Arm arm, Point from, Point to, Runnable paint) {
+        double dx = x(to)-x(from);
+        double dy = y(to)-y(from);
+        double length = hypot(dx,dy);
+        if (arm != p.left || !p.usesGripSupport() || bones() || length < 2.5) {
+            part(from.to(to,.5),paint);
+            return;
+        }
+        // A cross-body sleeve can straddle the torso in depth. Sort the two halves
+        // separately but clip the same brush, so the join gains no extra black seam.
+        double ux=dx/length, uy=dy/length;
+        for (int half=0; half<2; half++) {
+            double near = half==0 ? -8 : length*.5;
+            double far = half==0 ? length*.5 : length+8;
+            double qx=x(from)+ux*near, qy=y(from)+uy*near;
+            double rx=x(from)+ux*far, ry=y(from)+uy*far;
+            var clip = new Path2D.Double();
+            clip.moveTo(qx-uy*12,qy+ux*12);
+            clip.lineTo(rx-uy*12,ry+ux*12);
+            clip.lineTo(rx+uy*12,ry-ux*12);
+            clip.lineTo(qx+uy*12,qy-ux*12);
+            clip.closePath();
+            part(from.to(to,half==0 ? .24 : .76),()->{
+                var old=g.getClip();
+                g.clip(clip);
+                paint.run();
+                g.setClip(old);
+            });
+        }
+    }
+
     private void arm(Arm arm) {
         Point a=arm.shoulder(), b=arm.elbow(), c=arm.hand();
-        part(a.to(b,.5),()->{
+        armSpan(arm,a,b,()->{
             if(bones()) {
                 segment(a,b,1.85,1.57,BONE,false);
                 return;
@@ -321,7 +352,7 @@ final class WorkerArt {
                 ink(LIGHT_LINEN,1.42,cuff.sub(p.forward.scale(1.4)),cuff.add(p.forward.scale(1.35)));
             }
         });
-        part(b.to(c,.54),()->{
+        armSpan(arm,b,c,()->{
             segment(b,c,bones() ? 1.65:3.66,bones() ? 1.25:2.67,bones() ? BONE:skin,true);
             if(dressed()) {
                 var wrist=b.to(c,arm==p.right ? .80:.87);
@@ -553,6 +584,8 @@ final class WorkerArt {
 
     private void liveFace(HeadSpace head, Point skull, double facing, double sideView, Path2D faceContour) {
         int near = sideView >= 0 ? 1 : -1;
+        boolean mapFace = faceContour != null;
+        boolean cap = foreman && dressed() && !militia;
         if (facing < -.18 && hairline != 3) {
             Point back = skull.sub(head.front.scale(3.82));
             facet(hair, back.sub(head.side.scale(3.38)).add(head.up.scale(1.70)),
@@ -564,7 +597,10 @@ final class WorkerArt {
         if (abs(sideView) > .3) {
             ear(head, near);
         }
-        if (facing > -.09) {
+        if (mapFace) {
+            foremanLocks(head, facing, sideView, cap);
+        }
+        if (facing > (mapFace ? -.16 : -.09)) {
             // Face planes are attached to the head; never painted on its back as a flat overlay.
             for (int s = -1; s <= 1; s += 2) {
                 double cheekFacing = facing + .57 * s * sideView;
@@ -575,10 +611,15 @@ final class WorkerArt {
             if (hairline != 3 && !foreman) {
                 hairAtTemple(head, near, facing);
             }
+            if (mapFace && facing < .33 && abs(sideView) > .85) {
+                mapProfileCheek(head, near);
+            }
+            boolean pairedEyes = eyeVisible(facing, sideView) && eyeVisible(facing, -sideView);
             for (int s = -1; s <= 1; s += 2) {
-                if (eyeVisible(facing, s * sideView)) {
+                boolean profileSocket = mapFace && facing > -.13 && s * sideView > .96;
+                if (eyeVisible(facing, s * sideView) || profileSocket) {
                     if (faceContour != null) {
-                        mapForemanEye(head, s, faceContour);
+                        mapForemanEye(head, s, faceContour, pairedEyes);
                     } else {
                         eye(head, s);
                     }
@@ -596,16 +637,27 @@ final class WorkerArt {
                 ink(0x92543e, .64, scrape, scrape.sub(head.up.scale(.96)));
             }
         }
-        if (foreman) {
-            boolean cap = dressed() && !militia;
+        if (foreman && !mapFace) {
             foremanLocks(head, facing, sideView, cap);
-            if (cap) {
-                woolCap(head);
-            }
+        }
+        if (cap) {
+            woolCap(head);
         }
         if (militia) {
             helmet(head.center, head.side, head.front, head.up);
         }
+    }
+
+    private void mapProfileCheek(HeadSpace head, int near) {
+        // Keep a narrow cheek plane and a definite chin. The shadow stops at the
+        // ear/sideburn instead of occupying the whole cheek in the edge-on view.
+        Point temple = head.point(near * 3.70, .67, .20);
+        Point cheek = head.point(near * 3.10, 2.81, -1.02);
+        Point jaw = head.point(near * 2.75, 2.76, -3.72);
+        Point lobe = head.point(near * 3.39, .09, -1.91);
+        facet(shade(skin, -6), temple, cheek, jaw, lobe);
+        facet(shade(skin, 12), cheek, head.point(near * 1.3, 3.34, -1.59),
+                head.point(near * 1.55, 3.22, -3.75), jaw);
     }
 
     private void foremanLocks(HeadSpace head, double facing, double sideView, boolean cap) {
@@ -620,7 +672,11 @@ final class WorkerArt {
             facet(shade(hair, -17), part, hook, tip, root, curl, back);
             ink(shade(hair, 17), .85, hook, root.to(tip, .66));
             if (facing + abs(sideView) * .65 > .12) {
-                ink(0x95816f, .65, part.to(hook, .42), hook.to(root, .58));
+                if (portraitDetail) {
+                    ink(0x95816f, .65, part.to(hook, .42), hook.to(root, .58));
+                } else {
+                    ink(0x8e7768, .57, part.to(hook, .34), hook.to(root, .36));
+                }
             }
         }
         if (facing < -.17) {
@@ -814,18 +870,20 @@ final class WorkerArt {
 
     static final int MAP_FOREMAN_PUPIL = 0x342634;
 
-    private void mapForemanEye(HeadSpace head, int s, Path2D faceContour) {
+    private void mapForemanEye(HeadSpace head, int s, Path2D faceContour, boolean paired) {
         Point inner = head.point(s * 1.14, 3.81, .38);
         Point outer = head.point(s * 2.84, 3.40, .44);
         Point iris = head.point(s * 1.84, 3.73, .41);
+        // The two visible eyes use one pixel row. Rounding each projected eye
+        // separately makes one drop a full pixel with almost no head movement.
+        int py = (int) floor(paired ? y(head.point(0, 3.72, .41)) : y(iris));
         var formerClip = g.getClip();
         g.clip(faceContour);
-        ink(0xe4c49d, 1.05, inner, outer);
+        line(g, 0xd8b087, 1, x(inner), py+.5, x(outer), py+.5);
         g.setClip(formerClip);
         // Anchor one complete pixel on the cheek, even when the projected outer rim
         // crosses a pixel center at a grazing angle. The sclera never overhangs.
         int px = (int) floor(x(iris));
-        int py = (int) floor(y(iris));
         int towardCenter = x(head.center) >= px + .5 ? 1 : -1;
         for (int i=0; i<3; i++,px+=towardCenter) {
             if (faceContour.contains(px+.5,py+.5)) {

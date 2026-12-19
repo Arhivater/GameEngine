@@ -37,6 +37,10 @@ final class WorkerStrikeTest {
                 if (prop != Prop.HAMMER) {
                     var grip = frame.left.hand().sub(frame.right.hand());
                     assert grip.sub(frame.gripAxis.scale(5.2)).length() < 1e-3 : "off-hand left tool " + action + " @" + i;
+                    Point upper = frame.left.elbow().sub(frame.left.shoulder());
+                    Point fore = frame.left.hand().sub(frame.left.elbow());
+                    assert upper.dot(frame.forward) > .5 : "support elbow cut through ribs " + action + " @" + i;
+                    assert Math.abs(upper.length()-UPPER) < 1e-8 && Math.abs(fore.length()-FORE) < 1e-8 : action;
                 }
                 previous = weapon;
             }

@@ -32,22 +32,38 @@ final class WorkerFaceTest {
         return count;
     }
 
+    private static int pupilRows(java.awt.image.BufferedImage image) {
+        int rows = 0;
+        int color = 0xff000000 | WorkerArt.MAP_FOREMAN_PUPIL;
+        for (int y=0;y<image.getHeight();y++) {
+            for (int x=0;x<image.getWidth();x++) {
+                if (image.getRGB(x,y) == color) {
+                    rows++;
+                    break;
+                }
+            }
+        }
+        return rows;
+    }
+
     private static void foremanAtGameScale() {
         var mission = new Mission();
         var actor = MissionTest.find(mission.TheHuman, GamePrototype.Worker);
         int identity = WorkerVisual.identity(actor.id);
-        int[] visible = {1,1,1,2,2,2,1,1,0,0,0,0,0,0,0,0};
+        int[] visible = {1,1,1,2,2,2,1,1,1,0,0,0,0,0,0,0};
         var idle = new WorkerPose(IDLE, .14, 60, false);
         for (int angle=0;angle<16;angle++) {
             var capped = WorkerArt.render(idle, angle, EQUIPPED, NONE, TeamLivery.BLUE, identity, 0, false);
             var bare = WorkerArt.render(idle, angle, WorkerArt.Layer.BODY, NONE, TeamLivery.BLUE, identity, 0, false);
             assert pupils(capped) == visible[angle] : "native eyes " + angle;
             assert pupils(capped) == pupils(bare) : "cap covers an eye: " + angle;
-            for (var action : new WorkerPose.Action[]{IDLE, WorkerPose.Action.BUILD, WorkerPose.Action.MINE}) {
+            assert pupilRows(capped) <= 1 : "misaligned eyes in pose " + angle;
+            for (var action : new WorkerPose.Action[]{IDLE, WorkerPose.Action.BUILD, WorkerPose.Action.MINE, WorkerPose.Action.CHOP, WorkerPose.Action.DIG}) {
                 for (int p=0;p<16;p++) {
                     var pose = new WorkerPose(action, p/16., 0, false);
                     var frame = WorkerArt.render(pose, angle, EQUIPPED, NONE, TeamLivery.BLUE, identity, 0, false);
                     assert pupils(frame) <= 2 : "extra pupil " + action + " " + angle + "/" + p;
+                    assert pupilRows(frame) <= 1 : "misaligned eyes " + action + " " + angle + "/" + p;
                 }
             }
         }
