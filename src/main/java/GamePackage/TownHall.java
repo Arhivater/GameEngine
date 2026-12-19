@@ -775,16 +775,18 @@ final class TownHall {
         line(g,BRASS,2,-x,eave-pitch-depth,x,eave-pitch+depth);
     }
 
-    private static final int COTTAGE_REAR_WALL=46, COTTAGE_BANNER_ROD=54;
-    private static final int COTTAGE_BANNER_TOP=-37;
+    private record BannerMount(int wall,int rod,int top,int drop,int notch,double emblemHeight,double billow) {}
+    private static final BannerMount COTTAGE_BANNER=new BannerMount(46,54,-37,39,9,1,1);
+    // A compact heraldic hanging under the rear gable, not over the window.
+    private static final BannerMount YARD_BANNER=new BannerMount(46,48,-53,15,4,1.7,.34);
     private record ClothPoint(double x,double y,double depth) {}
     private record ClothPleat(java.awt.geom.Path2D shape,double depth,int color) {}
 
-    private static ClothPoint rearCloth(Projection rear,double u,double t,double wind) {
+    private static ClothPoint rearCloth(Projection rear,double u,double t,double wind,BannerMount mount) {
         double wave=Math.sin(wind+t*2.8);
-        double h=COTTAGE_BANNER_TOP+t*(39-9*Math.abs(u)/11);
-        double v=COTTAGE_BANNER_ROD+1.5*Math.cos((u+1)*.52)*(1-.32*t)
-                +2.6*Math.sin(Math.PI*t)+t*(1.9+1.7*wave);
+        double h=mount.top+t*(mount.drop-mount.notch*Math.abs(u)/11);
+        double v=mount.rod+1.5*Math.cos((u+1)*.52)*(1-.32*t)*mount.billow
+                +2.6*Math.sin(Math.PI*t)*mount.billow+t*(1.9+1.7*wave)*mount.billow;
         double drift=t*t*1.35*Math.sin(wind+t);
         double depth=rear.exactDepth(u+drift,v);
         return new ClothPoint(rear.exactX(u+drift,v),h+depth*HALL_PITCH,depth);
@@ -795,21 +797,26 @@ final class TownHall {
         return new ClothPoint(rear.exactX(u,v),h+depth*HALL_PITCH,depth);
     }
 
-    private static void clothEmblem(Graphics2D g,Projection p,double w,double h,int color,double phase) {
-        var a=rearCloth(p,-w,.44,phase);
-        var b=rearCloth(p,0,.44-h,phase);
-        var c=rearCloth(p,w,.44,phase);
-        var d=rearCloth(p,0,.44+h,phase);
+    private static void clothEmblem(Graphics2D g,Projection p,double w,double h,int color,double phase,BannerMount mount) {
+        h*=mount.emblemHeight;
+        var a=rearCloth(p,-w,.44,phase,mount);
+        var b=rearCloth(p,0,.44-h,phase,mount);
+        var c=rearCloth(p,w,.44,phase,mount);
+        var d=rearCloth(p,0,.44+h,phase,mount);
         poly(g,color,a.x,a.y,b.x,b.y,c.x,c.y,d.x,d.y);
     }
 
     private static void cottageBannerBrackets(Graphics2D g,Projection rear) {
+        bannerBrackets(g,rear,COTTAGE_BANNER);
+    }
+
+    private static void bannerBrackets(Graphics2D g,Projection rear,BannerMount mount) {
         // The roots sit under the gable overhang. Rendering the struts
         // before the roof prevents the hidden part from bleeding over tiles.
         for (int u:new int[]{-9,9}) {
-            var a=hangerPoint(rear,u,COTTAGE_REAR_WALL,COTTAGE_BANNER_TOP+4);
-            var b=hangerPoint(rear,u,COTTAGE_BANNER_ROD,COTTAGE_BANNER_TOP-2);
-            var peg=hangerPoint(rear,u,COTTAGE_REAR_WALL,COTTAGE_BANNER_TOP-2);
+            var a=hangerPoint(rear,u,mount.wall,mount.top+4);
+            var b=hangerPoint(rear,u,mount.rod,mount.top-2);
+            var peg=hangerPoint(rear,u,mount.wall,mount.top-2);
             line(g,INK,3,a.x,a.y,b.x,b.y);
             line(g,0x98633e,2,peg.x,peg.y,b.x,b.y);
             line(g,0xcb9961,.8,a.x,a.y,b.x,b.y);
@@ -817,9 +824,13 @@ final class TownHall {
     }
 
     private static void cottageBannerCloth(Graphics2D g,Projection rear,int tick,TeamLivery livery) {
+        bannerCloth(g,rear,tick,livery,COTTAGE_BANNER);
+    }
+
+    private static void bannerCloth(Graphics2D g,Projection rear,int tick,TeamLivery livery,BannerMount mount) {
         // The rod and cloth hang beyond the overhang and keep their own depth.
-        var a=hangerPoint(rear,-14,COTTAGE_BANNER_ROD,COTTAGE_BANNER_TOP-2);
-        var b=hangerPoint(rear,14,COTTAGE_BANNER_ROD,COTTAGE_BANNER_TOP-2);
+        var a=hangerPoint(rear,-14,mount.rod,mount.top-2);
+        var b=hangerPoint(rear,14,mount.rod,mount.top-2);
         line(g,INK,4.4,a.x,a.y,b.x,b.y);
         line(g,0x96623e,3,a.x,a.y,b.x,b.y);
         line(g,BRASS,1.3,a.x,a.y-.7,b.x,b.y-.7);
@@ -833,18 +844,18 @@ final class TownHall {
         for (int i=0;i<strips;i++) {
             double left=-11+22.*i/strips, right=-11+22.*(i+1)/strips;
             var outline=new java.awt.geom.Path2D.Double();
-            var start=rearCloth(rear,left,0,phase);
+            var start=rearCloth(rear,left,0,phase,mount);
             outline.moveTo(start.x,start.y);
             for (int j=0;j<=rows;j++) {
-                var pt=rearCloth(rear,right,j/(double)rows,phase);
+                var pt=rearCloth(rear,right,j/(double)rows,phase,mount);
                 outline.lineTo(pt.x,pt.y);
             }
             for (int j=rows;j>0;j--) {
-                var pt=rearCloth(rear,left,j/(double)rows,phase);
+                var pt=rearCloth(rear,left,j/(double)rows,phase,mount);
                 outline.lineTo(pt.x,pt.y);
             }
             outline.closePath();
-            var middle=rearCloth(rear,(left+right)*.5,.5,phase);
+            var middle=rearCloth(rear,(left+right)*.5,.5,phase,mount);
             int tint=(int)(18*Math.sin((left+right)*.26)*Math.cos(phase*.4+.25));
             if (rear.cos<0) tint-=13;
             pleats.add(new ClothPleat(outline,middle.depth,shade(livery.paint(0x28528c),tint)));
@@ -860,25 +871,25 @@ final class TownHall {
         var stitching=(Graphics2D)g.create();
         stitching.clip(shell);
         if (livery!=TeamLivery.NEUTRAL && Math.abs(rear.cos)>.23) {
-            clothEmblem(stitching,rear,6,.16,livery.paint(0x243b59),phase);
-            clothEmblem(stitching,rear,4.6,.12,GOLD,phase);
-            clothEmblem(stitching,rear,2.1,.059,0xffdda1,phase);
+            clothEmblem(stitching,rear,6,.16,livery.paint(0x243b59),phase,mount);
+            clothEmblem(stitching,rear,4.6,.12,GOLD,phase,mount);
+            clothEmblem(stitching,rear,2.1,.059,0xffdda1,phase,mount);
         }
         for (int u:new int[]{-10,10}) for (int j=0;j<rows;j++) {
-            var q=rearCloth(rear,u,j/(double)rows,phase);
-            var r=rearCloth(rear,u,(j+1.)/rows,phase);
+            var q=rearCloth(rear,u,j/(double)rows,phase,mount);
+            var r=rearCloth(rear,u,(j+1.)/rows,phase,mount);
             line(stitching,livery.paint(0x8994a1),.7,q.x,q.y,r.x,r.y);
         }
         for (int i=0;i<strips;i++) {
-            var q=rearCloth(rear,-11+22.*i/strips,.94,phase);
-            var r=rearCloth(rear,-11+22.*(i+1)/strips,.94,phase);
+            var q=rearCloth(rear,-11+22.*i/strips,.94,phase,mount);
+            var r=rearCloth(rear,-11+22.*(i+1)/strips,.94,phase,mount);
             line(stitching,0xa58962,1.1,q.x,q.y,r.x,r.y);
         }
         stitching.dispose();
         // Keep the five fabric tabs attached to the rod as the lower hem moves.
         for (int u:new int[]{-9,-4,0,4,9}) {
-            var q=hangerPoint(rear,u,COTTAGE_BANNER_ROD,COTTAGE_BANNER_TOP-2);
-            var r=rearCloth(rear,u,.075,phase);
+            var q=hangerPoint(rear,u,mount.rod,mount.top-2);
+            var r=rearCloth(rear,u,.075,phase,mount);
             line(g,livery.paint(0x1e3657),2.3,q.x,q.y,r.x,r.y);
             line(g,livery.paint(0x6c829e),.75,q.x,q.y,r.x,r.y);
         }
@@ -1137,10 +1148,49 @@ final class TownHall {
         var rear=p.next().next();
         // Keep the flag on its own plane behind the rear wall, not in the roof layer.
         if (rear.cos<=.001) return;
-        var banner=hallPart(g,p,HallRooms.HALL.u(),HallRooms.HALL.minV()+46);
-        cottageBannerBrackets(banner,rear);
-        cottageBannerCloth(banner,rear,tick,owner);
+        var banner=hallPart(g,p,HallRooms.HALL.u(),HallRooms.HALL.minV()+YARD_BANNER.wall);
+        bannerBrackets(banner,rear,YARD_BANNER);
+        bannerCloth(banner,rear,tick,owner,YARD_BANNER);
         banner.dispose();
+    }
+
+    // Test the actual projected fabric envelope (all strips) against the
+    // window together with shutters and sill, including wind and oblique views.
+    static boolean yardBannerClear(double heading,int tick) {
+        var rear=Projection.at(heading).next().next();
+        if (rear.cos<=.001) return true;
+        var mount=YARD_BANNER;
+        double phase=wind(tick);
+        var fabric=new java.awt.geom.Path2D.Double();
+        for (int i=0;i<=16;i++) {
+            var pt=rearCloth(rear,-11+22.*i/16,0,phase,mount);
+            if(i==0) fabric.moveTo(pt.x,pt.y); else fabric.lineTo(pt.x,pt.y);
+        }
+        for (int i=1;i<=6;i++) {
+            var pt=rearCloth(rear,11,i/6.,phase,mount);
+            fabric.lineTo(pt.x,pt.y);
+        }
+        for (int i=15;i>=0;i--) {
+            var pt=rearCloth(rear,-11+22.*i/16,1,phase,mount);
+            fabric.lineTo(pt.x,pt.y);
+        }
+        for (int i=5;i>0;i--) {
+            var pt=rearCloth(rear,-11,i/6.,phase,mount);
+            fabric.lineTo(pt.x,pt.y);
+        }
+        fabric.closePath();
+        var area=new java.awt.geom.Area(fabric);
+        for(int center:HallRooms.windows(HallRooms.HALL,HallRooms.Facade.REAR)) {
+            var window=new java.awt.geom.Path2D.Double();
+            var a=hangerPoint(rear,center-10.5,mount.wall,REBUILT_EAVE+10);
+            var b=hangerPoint(rear,center+10.5,mount.wall,REBUILT_EAVE+10);
+            window.moveTo(a.x,a.y);window.lineTo(b.x,b.y);
+            window.lineTo(b.x,b.y+24);window.lineTo(a.x,a.y+24);window.closePath();
+            var overlap=new java.awt.geom.Area(window);
+            overlap.intersect(area);
+            if(!overlap.isEmpty()) return false;
+        }
+        return true;
     }
 
     private static void councilBay(Graphics2D g, Projection p, int damage, TeamLivery owner) {
@@ -2633,9 +2683,9 @@ final class TownHall {
             var core=HallRooms.HALL;
             layers.add(yardHouse(p,core,false,REBUILT_HALF+4,REBUILT_LENGTH,REBUILT_EAVE,REBUILT_PITCH,
                     part -> steppedCore(part,p,tick,damage,livery)));
-            int flagV=core.minV()-7;
+            int flagV=core.minV()-3;
             layers.add(yardLayer(p,core.u(),flagV,16,5,
-                    YardDepth.box(p,core.u(),flagV,16,5,-42,15),part -> yardBanner(part,p,tick,livery)));
+                    YardDepth.box(p,core.u(),flagV,16,4,-58,-36),part -> yardBanner(part,p,tick,livery)));
             layers.add(yardHouse(p,HallRooms.VESTIBULE,false,25,11,-23,34,
                     part -> steppedEntry(part,p,damage,livery)));
             var tools=HallRooms.TOOL_BAY;

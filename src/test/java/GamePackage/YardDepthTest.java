@@ -49,6 +49,10 @@ class YardDepthTest {
         var low=YardDepth.box(front,0,14,10,7,18,40);
         assert Double.isFinite(high.front(0,-71)) && !Double.isFinite(low.front(0,-71));
         assert !Double.isFinite(high.front(0,39)) && Double.isFinite(low.front(0,39));
+        for(int i=0;i<192;i++)
+            for(int phase=0;phase<16;phase++)
+                assert TownHall.yardBannerClear(i/12.,phase*3)
+                        : "Rear window covered at heading "+i+", wind phase "+phase;
         System.out.println("OK — step behind rear wall, 64 headings, finite canopy and depth changes within one column");
     }
 }
