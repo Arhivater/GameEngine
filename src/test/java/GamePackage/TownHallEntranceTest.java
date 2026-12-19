@@ -239,6 +239,22 @@ final class TownHallEntranceTest {
         assert changed>75 : "rear cloth has no wind motion";
     }
 
+    private static void openChimneyMouth(Mission mission) {
+        for (double heading:new double[]{0,3.8,4,8,8.33,12,15.67}) {
+            double phase=Math.PI/2-heading*Math.PI/8;
+            double x=fixtureX(heading,30,12);
+            double y=-100+.46*(12*Math.cos(phase)-30*Math.sin(phase));
+            var image=detail(mission,heading,x,y);
+            int throat=0, rim=0;
+            for (int py=59;py<=91;py++) for (int px=65;px<=135;px++) {
+                int rgb=image.getRGB(px,py);
+                if (rgb==0xff211c22) throat++;
+                if (rgb==0xff9c7c64) rim++;
+            }
+            assert throat>25 && rim>50 : "chimney mouth closed at "+heading+" ("+throat+", "+rim+")";
+        }
+    }
+
     private static void preview(Mission mission,Path folder) throws Exception {
         Files.createDirectories(folder);
         for (int tick=0;tick<124;tick++) {
@@ -285,6 +301,7 @@ final class TownHallEntranceTest {
         }
         assert sideCanopy(model(mission,12,-1),true)==0 && sideCanopy(model(mission,12,-1),false)==0;
 
+        openChimneyMouth(mission);
         rearBannerRelief(mission);
         cottageWindowBays(mission);
         fenceCorners(mission);

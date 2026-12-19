@@ -1467,6 +1467,59 @@ final class TownHall {
     private static final int COTTAGE_BELL_U=-18, COTTAGE_BELL_V=-29;
     private static final int COTTAGE_FLUE_U=30, COTTAGE_FLUE_V=12;
 
+    private static final int COTTAGE_FLUE_LIP=6;
+
+    private static java.awt.geom.Path2D flueQuad(Projection p,int halfU,int halfV,double y) {
+        var path=new java.awt.geom.Path2D.Double();
+        path.moveTo(p.exactX(-halfU,-halfV),y+p.exactDepth(-halfU,-halfV)*HALL_PITCH);
+        path.lineTo(p.exactX(halfU,-halfV),y+p.exactDepth(halfU,-halfV)*HALL_PITCH);
+        path.lineTo(p.exactX(halfU,halfV),y+p.exactDepth(halfU,halfV)*HALL_PITCH);
+        path.lineTo(p.exactX(-halfU,halfV),y+p.exactDepth(-halfU,halfV)*HALL_PITCH);
+        path.closePath();
+        return path;
+    }
+
+    private static void cottageFlueHead(Graphics2D g,Projection p,int top,int tick) {
+        int lip=top-COTTAGE_FLUE_LIP;
+        solidBox(g,p,11,10,lip,top+2,0x684d40);
+
+        // A stone ring, not an opaque lid. The dark well and the lower
+        // inside corners are clipped to the actual opening at every heading.
+        var mouth=flueQuad(p,7,6,lip);
+        var ring=new java.awt.geom.Area(flueQuad(p,11,10,lip));
+        ring.subtract(new java.awt.geom.Area(mouth));
+        g.setColor(color(0x9c7c64));
+        g.fill(ring);
+
+        var throat=(Graphics2D)g.create();
+        throat.clip(mouth);
+        throat.setColor(color(0x211c22));
+        throat.fill(mouth);
+        var side=p;
+        for (int i=0;i<4;i++,side=side.next()) {
+            if (side.cos>=0) continue;
+            int width=(i&1)==0 ? 7:6, depth=(i&1)==0 ? 6:7;
+            double x0=side.exactX(-width,depth), x1=side.exactX(width,depth);
+            double y0=lip+side.exactDepth(-width,depth)*HALL_PITCH;
+            double y1=lip+side.exactDepth(width,depth)*HALL_PITCH;
+            poly(throat,(i&1)==0 ? 0x49332b:0x5b4034,x0,y0,x1,y1,x1,y1+4,x0,y0+4);
+            line(throat,0x2d2424,.7,x0,y0+1.6,x1,y1+1.6);
+        }
+        // The small haze stays in the throat; the larger puffs are drawn
+        // separately so their layer doesn't switch when the camera orbits.
+        if (idleFrame(tick)%4==0) oval(throat,0x368b8177,0,lip,1.8,1.05);
+        throat.dispose();
+        var edging=(Graphics2D)g.create();
+        edging.clip(ring);
+        edging.setColor(color(0xb78f70));
+        edging.setStroke(new BasicStroke(1.7f,BasicStroke.CAP_BUTT,BasicStroke.JOIN_MITER));
+        edging.draw(flueQuad(p,11,10,lip));
+        edging.setColor(color(0x583e32));
+        edging.setStroke(new BasicStroke(1.25f,BasicStroke.CAP_BUTT,BasicStroke.JOIN_MITER));
+        edging.draw(mouth);
+        edging.dispose();
+    }
+
     private static void cottageChimney(Graphics2D g, Projection p, int tick) {
         var chimney=(Graphics2D)g.create();
         clipCottageSlope(chimney,p,COTTAGE_FLUE_U);
@@ -1511,7 +1564,7 @@ final class TownHall {
         }
         var cap=(Graphics2D)chimney.create();
         cap.translate(x,depth);
-        solidBox(cap,p,11,10,top-5,top+2,0x5d4035);
+        cottageFlueHead(cap,p,top,tick);
         cap.dispose();
         chimney.dispose();
     }
@@ -1522,7 +1575,9 @@ final class TownHall {
         double top=Math.round(cottageRoofHeight(u))-48;
         for (int i=0; i<4; i++) {
             double k = Math.floorMod(idleFrame(tick)+i*4,Animation.POSES)/(double)Animation.POSES;
-            oval(g, ((int)(75-63*k)<<24)|0xd7bd9e,x+k*k*23,top+depth-10-k*38,4+k*6,5+k*5);
+            double lift=2+52*k, spread=1.75+8*k;
+            oval(g, ((int)(87-76*k)<<24)|0xd7bd9e,x+k*k*23,
+                    top-COTTAGE_FLUE_LIP+depth-lift,spread,spread*.92);
         }
     }
 
