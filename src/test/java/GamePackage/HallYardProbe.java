@@ -14,7 +14,7 @@ class HallYardProbe {
         var image = new BufferedImage(960, 640, BufferedImage.TYPE_INT_RGB);
         var g = Art.brush(image);
         Art.grad(g, 0x243039, 0x192129, 0, 0, 960, 640);
-        double scale = gameScale ? .65 : .82;
+        double scale = gameScale ? .65 : .77;
         var scene = (Graphics2D)g.create();
         scene.translate(480, gameScale ? 430 : 474);
         scene.scale(scale, scale);
