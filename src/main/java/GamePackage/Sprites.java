@@ -108,6 +108,9 @@ class Sprites {
     // change depth order independently of the face and the back equipment.
     private static BufferedImage draw(Pose p)
     {
+        if (p.type == Scout) {
+            return IvaRig.draw(p.motion,p.frame,p.diagonal,p.grade,p.shot,p.dir);
+        }
         BufferedImage image=new BufferedImage(FOOT_X,p.type == Rider ? 64 : 54,BufferedImage.TYPE_INT_ARGB);
         Graphics2D g=PixelArt.pixels(image);
         g.translate(FOOT_X,FOOT_Y);
@@ -248,10 +251,9 @@ class Sprites {
             g.translate(!healing(p) && !shooting && p.look/20%2==0 ? -fx*4:0,0);
             if(fy>=0 && !workBody && t!=Priest) cape(g,p,fx,fy,capeSway,coat);
         }
-        if(t==Scout) IvaModel.back(g, fx, fy, stride);
-        if(t!=Scout && !human && fy>=0 && !workBody)
+        if(!human && fy>=0 && !workBody)
             poly(g,INK,-7,-34,8,-33,12-fx*10,-8+stride*2,-fx*12,-12,-12-fx*9,-7-stride*2);
-        if(t!=Scout && !human && fy>=0 && !workBody)
+        if(!human && fy>=0 && !workBody)
             poly(g,coat,-6,-33,7,-32,10-fx*10,-10+stride*2,-fx*11,-14,-10-fx*9,-9-stride*2);
         BowArt kit = t.bow() ? new BowArt(fx, fy, p.shot, t == Crossbow, coat) : null;
         if (kit != null && !shooting) {
@@ -268,7 +270,6 @@ class Sprites {
             arm(g,p,far,fx,fy,stride,swing,cast);
         }
         if(t==Priest) priestGown(g,fx,fy,stride,resting ? -Math.sin(cycle-.25):0);
-        else if(t==Scout) IvaModel.torso(g,fx,fy,stride);
         else {
             poly(g,INK,-11,-32,0,-36,11,-32,8,-24,11,-12,0,-9,-11,-12,-8,-24);
             poly(g,coat,-9,-31,0,-34,9,-31,7,-22,9,-14,0,-11,-9,-14,-7,-22);

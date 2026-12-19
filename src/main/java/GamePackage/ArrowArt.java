@@ -27,6 +27,11 @@ final class ArrowArt {
     }
 
     private static Point2D start(BowArt bow, BowArt.Point p, double fx, double fy, GameEntity actor) {
+        if (actor.origin == GamePrototype.Scout) {
+            int facing = Math.floorMod((int)Math.round(Math.atan2(fy,fx)*8/Math.PI),Animation.DIRECTIONS);
+            var anchor = IvaRig.projectileStart(facing,p);
+            return new Point2D.Double(anchor.x(),anchor.y());
+        }
         boolean human = Kingdom.human(actor);
         boolean tagr = !human && Sprites.look(actor)/10 == 2;
         var transform = AffineTransform.getScaleInstance(human ? 1.13*1.04 : tagr ? 1.13*1.08 : 1.13,
