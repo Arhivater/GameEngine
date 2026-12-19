@@ -79,6 +79,7 @@ final class TownHall {
         ground.rotate(angle);
         box(ground,0x645950,-edge,-edge,2*edge,2*edge);
         blocks(ground,-edge+2,-edge+2,2*edge-4,2*edge-4,19,0x776659);
+        if (yard(e) && e.alive()) HallYard.paving(ground, COURTYARD_MODEL_SCALE, edge, damage);
         int walkHalf=(int)Math.round(gate.width*COURTYARD_MODEL_SCALE);
         int start=(int)Math.floor(gate.v*COURTYARD_MODEL_SCALE)-3;
         // A continuous stone approach leads from the same world anchor as the door.
@@ -451,7 +452,7 @@ final class TownHall {
 
     private static final int BELFRY_U=-70, BELFRY_V=-67;
     private static final int BELFRY_DECK=-111;
-    private static final double HALL_PITCH=.46;
+    static final double HALL_PITCH=.46;
 
     private static void belfry(Graphics2D g, Projection p, int age, int tick, int level, int damage) {
         var tower=(Graphics2D)g.create();
@@ -664,7 +665,7 @@ final class TownHall {
     }
 
     // Local u runs across the front, v points out through the main gate.
-    private record Projection(double cos, double sin) {
+    record Projection(double cos, double sin) {
         static Projection at(double heading) {
             double a = Math.PI/2 - (heading % Animation.DIRECTIONS)*2*Math.PI/Animation.DIRECTIONS;
             return new Projection(Math.cos(a), Math.sin(a));
@@ -1115,7 +1116,7 @@ final class TownHall {
         return phase<0 ? 1:phase==1 || phase==2 ? 13:6;
     }
 
-    private static void fenceSection(Graphics2D g, Projection p, int face, int damage) {
+    private static void fenceSection(Graphics2D g, Projection p, int face, int damage, boolean workshop) {
         // The two adjacent runs finish at the boundary of one shared corner
         // post. Subdivide each intact run over its full length, not an
         // asymmetric integer loop that stops short of the far corner.
@@ -1134,6 +1135,10 @@ final class TownHall {
                 line(g,EDGE,5,x,y+17,x,y+42);
                 diamond(g,BRASS,x,y+16,3);
             }
+        } else if (workshop && face == 3) {
+            // On this side the hall's solid work bay closes the palisade.
+            fenceRun(g, p, -67, -34);
+            fenceRun(g, p, 17, 67);
         } else if (radius==0) fenceRun(g,p,-67,67);
         else {
             fenceRun(g,p,-67,gap-radius);
@@ -1326,8 +1331,8 @@ final class TownHall {
     }
 
     private static void perimeterFace(Graphics2D g, Projection p, int face, int level, int phase, int tick,
-                                      double built, double fort, int damage) {
-        if (level==1) fenceSection(g,p,face,damage);
+                                      double built, double fort, int damage, boolean workshop) {
+        if (level==1) fenceSection(g,p,face,damage,workshop);
         stoneBoundary(g,p,face,level,built,fort,damage);
         if (p.cos<.001) return;
         var f=p.face(g,KEEP_GATE_V);
@@ -1719,8 +1724,8 @@ final class TownHall {
         private record Cached(HallFrame frame, java.awt.image.BufferedImage image) {}
         private final java.util.LinkedHashMap<GameEntity,Cached> frames=new java.util.LinkedHashMap<>(4,.75f,true);
         private final java.util.ArrayList<java.awt.image.BufferedImage> parts=new java.util.ArrayList<>();
-        private final int[] oldOrder=new int[12], order=new int[12];
-        private final double[] depth=new double[12];
+        private final int[] oldOrder=new int[16], order=new int[16];
+        private final double[] depth=new double[16];
 
         private static java.awt.image.BufferedImage buffer() {
             return new java.awt.image.BufferedImage(W,H,java.awt.image.BufferedImage.TYPE_INT_ARGB_PRE);
@@ -2038,6 +2043,11 @@ final class TownHall {
         return tier+(progress >= (tier==1 ? .24:.65) ? 1:0);
     }
 
+    private static boolean yard(GameEntity e) {
+        return HallYard.ENABLED && e.width() >= GamePrototype.Keep.width
+                && hallLevel(e.hallTier(), upgradeProgress(e)) == 1;
+    }
+
     private static void paint(Graphics2D g, GameEntity e, double heading, int phase, int clock, int ruin, SideColors colors) {
         var p = Projection.at(heading);
         int tick = idleFrame(clock)*3;
@@ -2051,6 +2061,7 @@ final class TownHall {
         int level = hallLevel(tier,progress);
         TeamLivery livery=level==1 ? colors.inWorld(mission,e.owner):TeamLivery.BLUE;
         int age = ruin < 0 ? ringing(e) : -1;
+        boolean workshop = level == 1 && ruin < 0 && e.alive() && yard(e);
         if (e.width()<GamePrototype.Keep.width) foundation(g,p,e.plinth);
         else if (ruin<0) oval(g,0x33171119,0,42,106,38);
         int bx = p.x(BELFRY_U,BELFRY_V), bd = p.depth(BELFRY_U,BELFRY_V);
@@ -2082,7 +2093,7 @@ final class TownHall {
             int width=level==1 ? 67:73;
             double d=level==1 ? side.exactDepth(0,center):side.depth(0,center);
             layers.add(new Layer(side.x(0,center),d,3,false,boxFront(side,0,center,width,level==1 ? 4:6),
-                    part -> perimeterFace(part,side,face,level,phase,tick,built,fort,damage)));
+                    part -> perimeterFace(part,side,face,level,phase,tick,built,fort,damage,workshop)));
         }
         if (level==1) {
             int v=55;
@@ -2093,6 +2104,19 @@ final class TownHall {
                         boxFront(p,u,cornerV,4,4),
                         part -> fencePicket(part,p,u,cornerV,4,4,14)));
             }
+        }
+        if (workshop) {
+            layers.add(new Layer(p.x(HallYard.U, HallYard.V), p.exactDepth(HallYard.U, HallYard.V), 3, false,
+                    boxFront(p, HallYard.U, HallYard.V, HallYard.HALF_U, HallYard.HALF_V),
+                    part -> HallYard.workshop(part, p, livery, damage)));
+            layers.add(new Layer(p.x(HallYard.STOCK_U, HallYard.STOCK_V),
+                    p.exactDepth(HallYard.STOCK_U, HallYard.STOCK_V), 3, false,
+                    boxFront(p, HallYard.STOCK_U, HallYard.STOCK_V, HallYard.STOCK_W, HallYard.STOCK_L),
+                    part -> HallYard.stores(part, p, damage)));
+            layers.add(new Layer(p.x(HallYard.WATER_U, HallYard.WATER_V),
+                    p.exactDepth(HallYard.WATER_U, HallYard.WATER_V), 3, false,
+                    boxFront(p, HallYard.WATER_U, HallYard.WATER_V, HallYard.WATER_W, HallYard.WATER_L),
+                    part -> HallYard.waterStation(part, p, damage)));
         }
         if (level==2) {
             int canopyCenter=(T2_CANOPY_BACK+T2_CANOPY_FRONT)/2;
@@ -2129,7 +2153,7 @@ final class TownHall {
             }
         }
         layers.sort(java.util.Comparator.comparingDouble(Layer::depth));
-        if (level>=2 && ruin<0)
+        if ((level>=2 || workshop) && ruin<0)
             occlusion.get().draw(g,new HallFrame(e,heading,tick,phase,level,damage,age,collapseFrame(e),progress),layers);
         else for (var layer : layers) layer.draw(g,ruin);
         if (ruin>=7) wreckage(g,p,level,ruin);
