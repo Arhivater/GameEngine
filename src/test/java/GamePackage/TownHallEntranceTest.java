@@ -185,7 +185,7 @@ final class TownHallEntranceTest {
                     openings.add((start+x)/2-60);
                     start=-1;
                 }
-                if (Math.abs(x-60)>=half-7 || face==0 && Math.abs(x-60)<=27) {
+                if (x-60< -half+7 || x-60>=half-7 || face==0 && Math.abs(x-60)<=27) {
                     for (int y=0;y<70;y++) assert (inset.getRGB(x,y)>>>24)==0 : "window leaks into door/corner";
                 }
             }
@@ -195,6 +195,17 @@ final class TownHallEntranceTest {
                 default -> java.util.List.of(-25,0,25);
             };
             assert openings.equals(expected) : "invalid window bays on face "+face+": "+openings;
+            int hinge=face==0 ? 6:7, reach=face==0 ? 10:12;
+            for (int center:expected) for (int side:new int[]{-1,1}) {
+                int painted=0;
+                for (int u=hinge;u<reach;u++) for (int sy=20;sy<41;sy++) {
+                    int rgb=inset.getRGB(60+center+side*u,sy);
+                    int r=rgb>>16&255, green=rgb>>8&255, b=rgb&255;
+                    if ((rgb>>>24)>200 && b>r+15 && green>r+12) painted++;
+                }
+                assert painted>12 : "open shutter missing on face "+face+" at "+center+" / "+side;
+            }
+
             var front=model(mission,4+4*face,-1);
             // Confirm the same bays are lit in the assembled building.
             int y=(int)Math.floor(240+(face%2==0 ? 46:55)*.46-24+13+5);

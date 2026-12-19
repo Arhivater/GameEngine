@@ -770,6 +770,26 @@ final class TownHall {
         line(g,BRASS,2,-x,eave-pitch-depth,x,eave-pitch+depth);
     }
 
+    private static void cottageShutter(Graphics2D g, int hinge, int y, int side, int width, boolean narrow) {
+        var leaf=(Graphics2D)g.create();
+        leaf.translate(hinge,y);
+        leaf.scale(side,1);
+        // Faded blue plank wood, with a bevel, iron strap hinges and
+        // a small carved lozenge echoing the hall's gable ornament.
+        poly(leaf,0x262525,0,-.8,width-1,-.8,width,1,width,21,width-1,22.5,0,22.5);
+        poly(leaf,0x3f6474,.65,0,width-1,0,width-.65,1.8,width-.65,20.8,width-1,21.6,.65,21.6);
+        line(leaf,0x739290,.55,width-1.08,2,width-1.08,20.5);
+        if (!narrow) line(leaf,0x2d4d59,.65,width*.47,1.2,width*.47,21);
+        for (int band:new int[]{4,17}) {
+            box(leaf,0x26282a,-1,band-1,width-1,1.65);
+            box(leaf,0x9b947e,width-2,band-.5,.75,.75);
+        }
+        double center=width*.54;
+        poly(leaf,0x233d48,center,7.6,width-.9,10.8,center,14.2,1.2,10.8);
+        poly(leaf,0xceb17e,center,8.9,width-1.65,10.8,center,12.9,1.9,10.8);
+        leaf.dispose();
+    }
+
     static void cottageWindows(Graphics2D g, int face, int half, int top, int tick, int damage) {
         // Leave the central entrance and its overhang clear on the front.
         // On the side walls the corner posts, not the roof edge, bound the bays.
@@ -799,6 +819,14 @@ final class TownHall {
             }
             box(inset,EDGE,x-surround,y+23,2*surround,2.5);
             inset.dispose();
+            var fittings=(Graphics2D)g.create();
+            int reach=face==0 ? 10:12;
+            fittings.clipRect(-half+7,top,2*half-14,41-top);
+            fittings.clipRect(x-reach,y-2,2*reach,27);
+            int hinge=pane+(face==0 ? 2:1);
+            for (int side:new int[]{-1,1})
+                cottageShutter(fittings,x+side*hinge,y,side,reach-hinge,face==0);
+            fittings.dispose();
             if (i==1) BuildingDamage.hearth(g,x,y+19,idleFrame(tick)+face*3,damage,.66);
         }
     }
