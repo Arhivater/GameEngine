@@ -487,12 +487,21 @@ class View extends JPanel {
                 if(e.origin==Pine && map.hitClip(e.x*60-210,e.y*60-210,420,420) && m.world.visible(e))
                     units.add(e);
         units.sort(Comparator.comparingInt(camera::foot).thenComparingInt(e->e.id));
+        var foregroundShots = new java.util.LinkedHashMap<GameEntity, ArrowArt.Flight>();
         for(GameEntity e:units)
         {
             if(!e.mobile()) {
                 int reach = e == m.keep ? 760 : 300;
                 if(map.hitClip(e.centerX()*30-reach,e.centerY()*30-reach,2*reach,2*reach)) depth.object(map,m,e,units,camera);
                 continue;
+            }
+            var shot = ArrowArt.visible(m,camera,e);
+            if (shot != null) {
+                if (shot.behind()) {
+                    ArrowArt.draw(map,camera,e,shot);
+                } else {
+                    foregroundShots.put(e,shot);
+                }
             }
             int x=camera.unitX(e),anchor=camera.unitY(e),y=anchor+19-(e.origin.air ? 54:0)-camera.unitRise(e);
             if(!map.hitClip(x-130,anchor-130,260,260)) continue;
@@ -568,6 +577,7 @@ class View extends JPanel {
             if(e.cargo()!=null) diamond(actor,e.cargo() instanceof GoldPicker ? GOLD:0xc2ec84,x+18,y-38,6);
             actor.dispose();
         }
+        foregroundShots.forEach((unit, shot) -> ArrowArt.draw(map,camera,unit,shot));
         for (GameEntity caster : units) {
             if (caster.patient != null) {
                 Leif.draw(map, m, camera, caster);
@@ -767,12 +777,6 @@ class View extends JPanel {
         {
             if(f.layer()!=m.world.layer || !m.map().visible(0,f.x()/2,f.y()/2)) continue;
             int x=f.x()*30,y=f.y()*30,left=f.end()-m.tick;
-            if(f.fromX()!=-1 && left>7 && m.map().visible(0,f.fromX()/2,f.fromY()/2))
-            {
-                double length=(left-7)/5.;
-                line(g,0x854a211b,4,x+(f.fromX()*30-x)*length,y-14+(f.fromY()*30-y)*length,x,y-14);
-                line(g,0xffdb76,2,x+(f.fromX()*30-x)*length,y-14+(f.fromY()*30-y)*length,x,y-14);
-            }
             if(f.fromY()!=-1 && left>6)
             {
                 int radius=18-left;

@@ -11,7 +11,7 @@ import static GamePackage.GameEntity.Motion.*;
 class Sprites {
     static final int FOOT_X=68, FOOT_Y=84;
     private record Pose(GamePrototype type, int dir, GameEntity.Motion motion, int frame, int look, int finish,
-                        int grade, int gesture, int stage, boolean burdened, int face, boolean selfHeal, boolean repair, boolean diagonal) {}
+                        int grade, int gesture, int stage, boolean burdened, int face, boolean selfHeal, boolean repair, boolean diagonal, int shot) {}
     private final java.util.LinkedHashMap<Pose,BufferedImage> cache=new java.util.LinkedHashMap<>(256,.75f,true) {
         protected boolean removeEldestEntry(java.util.Map.Entry<Pose,BufferedImage> e) { return size()>720; }
     };
@@ -19,7 +19,7 @@ class Sprites {
 
     BufferedImage sprite(GamePrototype type, int direction, GameEntity.Motion motion, int frame)
     {
-        return cache.computeIfAbsent(new Pose(type,direction,motion,motion==WALK && !type.air ? frame*(Animation.WALK_SAMPLES/Animation.POSES):frame,0,0,0,0,0,false,-1,false,false,Gait.diagonal(direction)),Sprites::draw);
+        return cache.computeIfAbsent(new Pose(type,direction,motion,motion==WALK && !type.air ? frame*(Animation.WALK_SAMPLES/Animation.POSES):frame,0,0,0,0,0,false,-1,false,false,Gait.diagonal(direction),frame * 3),Sprites::draw);
     }
 
     static int look(GameEntity e)
@@ -67,7 +67,9 @@ class Sprites {
         }
         boolean burdened=motion==WALK && e.transport!=0;
         boolean diagonal = Gait.moving(e) && Gait.diagonal(e.movedir * 2);
-        return cache.computeIfAbsent(new Pose(e.origin,direction,motion,frame,look,finish,grade,gesture,stage,burdened,facePreset(e),e.patient==e, motion==WORK && Repair.repairing(e),diagonal),Sprites::draw);
+        int shot = motion == ATTACK && e.origin.bow()
+                ? (int) BowArt.time(e, camera == null ? 0 : camera.tickFraction()) : 0;
+        return cache.computeIfAbsent(new Pose(e.origin,direction,motion,frame,look,finish,grade,gesture,stage,burdened,facePreset(e),e.patient==e, motion==WORK && Repair.repairing(e),diagonal,shot),Sprites::draw);
     }
 
     private static boolean healing(Pose p) {
@@ -204,7 +206,14 @@ class Sprites {
             double roll=walking ? Gait.ankleRoll(footPhase):0;
             leg(g,hipX,hipY,x,y,fx,fy,roll,foot.lift(),side,guard,side==farLeg);
         }
-        g.translate(lean+fy*sway+fx*swing*3+idleShift,-lift+breath+sway*.34+swing*(p.motion==WORK ? 6:2));
+        boolean shooting = t.bow() && p.motion == ATTACK;
+        if (shooting) {
+            var aim = g.getTransform();
+            BowArt.aim(aim, fx, fy, p.shot);
+            g.setTransform(aim);
+        } else {
+            g.translate(lean+fy*sway+fx*swing*3+idleShift,-lift+breath+sway*.34+swing*(p.motion==WORK ? 6:2));
+        }
         if(resting) {
             g.translate(0,-18);
             g.rotate(Math.cos(cycle+.55)*.046+gesture*fy*.045);
@@ -215,7 +224,7 @@ class Sprites {
             var spell = Leif.pose(p.frame, fx, fy, p.selfHeal);
             g.translate(spell.lean(), spell.lift());
         }
-        if(p.motion==ATTACK && !t.air) {
+        if(p.motion==ATTACK && !t.air && !shooting) {
             double preparation=Math.max(0,1-4*Math.abs(u-.25));
             double followThrough=Math.max(0,1-4*Math.abs(u-.75));
             g.translate(fy*(2.5*preparation-3.5*followThrough),-2*preparation+2*followThrough);
@@ -236,19 +245,22 @@ class Sprites {
                 g.rotate(recoil*swing*(fx<0 ? -1:1));
                 g.translate(0,14);
             }
-            g.translate(!healing(p) && p.look/20%2==0 ? -fx*4:0,0);
+            g.translate(!healing(p) && !shooting && p.look/20%2==0 ? -fx*4:0,0);
             if(fy>=0 && !workBody && t!=Priest) cape(g,p,fx,fy,capeSway,coat);
         }
         if(!human && fy>=0 && !workBody)
             poly(g,INK,-7,-34,8,-33,12-fx*10,-8+stride*2,-fx*12,-12,-12-fx*9,-7-stride*2);
         if(!human && fy>=0 && !workBody)
             poly(g,coat,-6,-33,7,-32,10-fx*10,-10+stride*2,-fx*11,-14,-10-fx*9,-9-stride*2);
-        if (fy >= 0) {
+        BowArt kit = t.bow() ? new BowArt(fx, fy, p.shot, t == Crossbow, coat) : null;
+        if (kit != null && !shooting) {
+            kit.quiver(g, false);
+        }
+        if (fy >= 0 && !shooting) {
             backGear(g, t, fx);
         }
         int far=(hasShield(p) ? fx-fy*.65:fx)>=0 ? 1:-1;
-        BowArt shot = t.bow() && p.motion == ATTACK && p.look < 140
-                ? new BowArt(fx, fy, p.frame, t == Crossbow, coat) : null;
+        BowArt shot = shooting ? kit : null;
         if (shot != null) {
             shot.layer(g, false);
         } else {
@@ -301,7 +313,10 @@ class Sprites {
                 diamond(g,p.look/5%2==1 ? RED:GOLD,fx*5,-31,3);
             }
         }
-        if (fy < 0) {
+        if (kit != null && !shooting) {
+            kit.quiver(g, true);
+        }
+        if (fy < 0 && !shooting) {
             backGear(g, t, fx);
         }
         Graphics2D h=(Graphics2D)g.create();
@@ -360,12 +375,6 @@ class Sprites {
     }
 
     private static void backGear(Graphics2D g, GamePrototype t, double fx) {
-        if(t.bow())
-        {
-            line(g,0x603e29,5,-fx*8-4,-21,-fx*8+4,-37);
-            for(int i=0;i<3;i++)
-                line(g,0xffdc9e,1.7,-fx*8+3+i,-34,-fx*8+4+i*2,-42);
-        }
         if(t==Worker || t==Sapper)
         {
             double x=-fx*9;
@@ -653,7 +662,7 @@ class Sprites {
         }
         if (!main && t == Crossbow) {
             double u = x+fx*9, v = y+fy*4;
-            double stringX = x-fx*(2+9*swing), stringY = y-fy*(1+4*swing);
+            double stringX = u-fx*4, stringY = v-fy*2;
             line(g,INK,6,x-fx*13,y-fy*6,u+fx*4,v+fy*2);
             line(g,0xb46436,3,x-fx*13,y-fy*6,u+fx*4,v+fy*2);
             for (int sign : new int[]{-1,1}) {
@@ -662,7 +671,6 @@ class Sprites {
                 line(g,0xbbc5d6,2,u,v,tipX,tipY);
                 line(g,PAPER,1,tipX,tipY,stringX,stringY);
             }
-            line(g,GOLD,2,stringX,stringY-2,u+fx*6,v+fy*3-2);
         }
         else if(!main && bow)
         {

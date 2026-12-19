@@ -218,6 +218,10 @@ final class Camera {
         return Gait.progress(e,fraction);
     }
 
+    double tickFraction() {
+        return fraction;
+    }
+
     int actionPose(GameEntity e) {
         return Animation.actionPose(e,fraction);
     }
