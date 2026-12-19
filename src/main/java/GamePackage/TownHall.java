@@ -212,7 +212,7 @@ final class TownHall {
         }
     }
 
-    private static void bell(Graphics2D g, Projection p, int bearing, int y, int age) {
+    private static void bell(Graphics2D g, Projection p, int bearing, double y, int age) {
         var bell = (Graphics2D)g.create();
         bell.translate(0,y);
         int frame = bellFrame(age);
@@ -291,7 +291,7 @@ final class TownHall {
 
     private record RoofFace(Projection side, int index) {}
 
-    private static void towerRoof(Graphics2D g, Projection p, int half, int y, int rise, int color, boolean trim) {
+    private static void towerRoof(Graphics2D g, Projection p, int half, double y, int rise, int color, boolean trim) {
         var sides=new java.util.ArrayList<RoofFace>(4);
         for (int i=0; i<4; i++, p=p.next()) {
             if (p.cos*rise+half*.46>0) sides.add(new RoofFace(p,i));
@@ -303,9 +303,9 @@ final class TownHall {
         g.fill(shell);
         for (var face:sides) {
             var side=face.side;
-            int x0=side.x(-half,half), x1=side.x(half,half);
-            double y0=y+side.depth(-half,half)*.46, y1=y+side.depth(half,half)*.46;
-            int peak=y-rise;
+            double x0=side.exactX(-half,half), x1=side.exactX(half,half);
+            double y0=y+side.exactDepth(-half,half)*HALL_PITCH, y1=y+side.exactDepth(half,half)*HALL_PITCH;
+            double peak=y-rise;
             int shade=shade(color,(int)(25*side.cos)+face.index%2*9);
             Graphics2D layer=(Graphics2D)g.create();
             var facet=roofFacet(side,half,y,rise);
@@ -333,16 +333,16 @@ final class TownHall {
         }
     }
 
-    private static java.awt.geom.Path2D roofFacet(Projection side, int half, int y, int rise) {
+    private static java.awt.geom.Path2D roofFacet(Projection side, int half, double y, int rise) {
         var path=new java.awt.geom.Path2D.Double();
         path.moveTo(0,y-rise);
-        path.lineTo(side.x(-half,half),y+side.depth(-half,half)*.46);
-        path.lineTo(side.x(half,half),y+side.depth(half,half)*.46);
+        path.lineTo(side.exactX(-half,half),y+side.exactDepth(-half,half)*HALL_PITCH);
+        path.lineTo(side.exactX(half,half),y+side.exactDepth(half,half)*HALL_PITCH);
         path.closePath();
         return path;
     }
 
-    private static void roofDamage(Graphics2D g, Projection p, int y, int half) {
+    private static void roofDamage(Graphics2D g, Projection p, double y, int half) {
         for (int i=0; i<4; i++, p=p.next()) {
             if (p.cos < .001) continue;
             var f=p.face(g,half);
@@ -353,7 +353,7 @@ final class TownHall {
         }
     }
 
-    private static void bellDeck(Graphics2D g, Projection p, int half, int y, boolean cottage) {
+    private static void bellDeck(Graphics2D g, Projection p, int half, double y, boolean cottage) {
         int edge=half+2;
         // The T1 ridge reaches within five units of its deck. Its fascia
         // fits into that clearance instead of drawing a stroke into the tiles.
@@ -363,7 +363,7 @@ final class TownHall {
         for (int i=0; i<4; i++,side=side.next()) {
             if (side.cos<.001) continue;
             var fascia=side.face(g,edge);
-            if (cottage) fascia.clipRect(-edge,y,2*edge,thickness);
+            if (cottage) fascia.clip(new java.awt.geom.Rectangle2D.Double(-edge,y,2*edge,thickness));
             box(fascia,BEAM,-edge,y,2*edge,thickness);
             line(fascia,0x96673f,2,-edge,y+2,edge,y+2);
             if (cottage) {
@@ -407,7 +407,7 @@ final class TownHall {
     private record BellFramePart(double depth, Runnable paint) {}
     private static final int BELL_LIFT=36;
 
-    private static void bellFrame(Graphics2D g, Projection p, int half, int y, int age, boolean cottage) {
+    private static void bellFrame(Graphics2D g, Projection p, int half, double y, int age, boolean cottage) {
         bellDeck(g,p,half,y,cottage);
         final var view=p;
         var frame=new java.util.ArrayList<BellFramePart>(7);
@@ -418,7 +418,7 @@ final class TownHall {
             var b=point(view,0,half,v,0);
             var center=point(view,0,0,v,0);
             frame.add(new BellFramePart(center.depth,() -> {
-                int axle=y-BELL_LIFT;
+                double axle=y-BELL_LIFT;
                 line(g,INK,7,a.x,axle+a.y,b.x,axle+b.y);
                 line(g,0x985e38,4,a.x,axle+a.y,b.x,axle+b.y);
                 line(g,EDGE,1,a.x,axle+a.y-1,b.x,axle+b.y-1);
@@ -520,13 +520,13 @@ final class TownHall {
         return 2*Math.PI*idleFrame(tick)/Animation.POSES;
     }
 
-    private static void pennant(Graphics2D g, Projection p, int x, int y, int tick) {
+    private static void pennant(Graphics2D g, Projection p, double x, double y, int tick) {
         double t=wind(tick);
         for (int i=0; i<34; i++) {
             double fold=t-i*.26;
             int v=(int)Math.round(Math.sin(fold)*i*.25);
-            int u=x+p.x(i,v);
-            double top=y+p.depth(i,v)*.46+Math.sin(fold)*2.5;
+            double u=x+p.exactX(i,v);
+            double top=y+p.exactDepth(i,v)*HALL_PITCH+Math.sin(fold)*2.5;
             int notch=Math.max(0,i-26);
             int color=shade(AZURE,(int)(32*Math.cos(fold)));
             line(g,color,1.5,u,top,u,top+10-notch);
@@ -534,9 +534,9 @@ final class TownHall {
             line(g,0x689ccd,1,u,top,u,top+1);
         }
         int u=12,v=(int)Math.round(Math.sin(t-u*.26)*u*.25);
-        int at=x+p.x(u,v);
-        double h=y+p.depth(u,v)*.46+11+Math.sin(t-u*.26)*2.5;
-        poly(g,GOLD,x+p.x(u-5,v),h,at,h-5,x+p.x(u+5,v),h,at,h+5);
+        double at=x+p.exactX(u,v);
+        double h=y+p.exactDepth(u,v)*HALL_PITCH+11+Math.sin(t-u*.26)*2.5;
+        poly(g,GOLD,x+p.exactX(u-5,v),h,at,h-5,x+p.exactX(u+5,v),h,at,h+5);
     }
 
     private static void banner(Graphics2D g, int x, int y, int length, int tick) {
@@ -669,13 +669,11 @@ final class TownHall {
             return new Projection(Math.cos(a), Math.sin(a));
         }
 
-        int x(int u, int v) {
-            return (int)Math.round(cos*u + sin*v);
-        }
+        double exactX(double u, double v) { return cos*u + sin*v; }
+        double exactDepth(double u, double v) { return cos*v - sin*u; }
 
-        int depth(int u, int v) {
-            return (int)Math.round(cos*v - sin*u);
-        }
+        int x(int u, int v) { return (int)Math.round(exactX(u,v)); }
+        int depth(int u, int v) { return (int)Math.round(exactDepth(u,v)); }
 
         Projection next() {
             return new Projection(-sin, cos);
@@ -1182,9 +1180,9 @@ final class TownHall {
         int[] us={left,right,right,left}, vs={back,back,front,front};
         for (int i=0; i<4; i++) {
             int j=(i+1)&3;
-            int x0=p.x(us[i],vs[i]), x1=p.x(us[j],vs[j]);
+            double x0=p.exactX(us[i],vs[i]), x1=p.exactX(us[j],vs[j]);
             if (x0<=x1) continue;
-            double d0=p.depth(us[i],vs[i])*HALL_PITCH, d1=p.depth(us[j],vs[j])*HALL_PITCH;
+            double d0=p.exactDepth(us[i],vs[i])*HALL_PITCH, d1=p.exactDepth(us[j],vs[j])*HALL_PITCH;
             double y0=cottageRoofHeight(us[i])+d0, y1=cottageRoofHeight(us[j])+d1;
             var wall=(Graphics2D)g.create();
             var face=new java.awt.geom.Path2D.Double();
@@ -1209,6 +1207,10 @@ final class TownHall {
             wall.setColor(color(INK));
             wall.setStroke(new BasicStroke(3.2f,BasicStroke.CAP_BUTT,BasicStroke.JOIN_MITER));
             wall.draw(face);
+            // The dark flashing belongs to the stair shaft's foot, NOT the
+            // tower eave. Draw it inside the face and behind the opaque slope.
+            line(wall,INK,2.7,x0,y0-.95,x1,y1-.95);
+            line(wall,0xb47c50,.85,x0,y0-2.55,x1,y1-2.55);
             wall.dispose();
         }
     }
@@ -1265,10 +1267,10 @@ final class TownHall {
         var hardware=new java.util.ArrayList<BellFramePart>(5);
         for (int du:new int[]{-half,half}) for (int dv:new int[]{-half,half}) {
             int pu=u+du,pv=v+dv;
-            hardware.add(new BellFramePart(p.depth(pu,pv),
+            hardware.add(new BellFramePart(p.exactDepth(pu,pv),
                     () -> cottageFoot(g,p,pu,pv,du<0 ? 9:-9)));
         }
-        hardware.add(new BellFramePart(p.depth(u-7,v+10),() -> cottageStairwell(g,p,u,v,half)));
+        hardware.add(new BellFramePart(p.exactDepth(u-7,v+10),() -> cottageStairwell(g,p,u,v,half)));
         hardware.sort(java.util.Comparator.comparingDouble(BellFramePart::depth));
         for (var part:hardware) part.paint.run();
     }
@@ -1280,15 +1282,15 @@ final class TownHall {
         var chimney=(Graphics2D)g.create();
         clipCottageSlope(chimney,p,COTTAGE_FLUE_U);
         int u=COTTAGE_FLUE_U, v=COTTAGE_FLUE_V;
-        int x=p.x(u,v);
-        double depth=p.depth(u,v)*HALL_PITCH;
+        double x=p.exactX(u,v);
+        double depth=p.exactDepth(u,v)*HALL_PITCH;
         int top=(int)Math.round(cottageRoofHeight(u))-48;
         // A thin lead apron lies on the same roof plane as the tile courses.
         int[] fu={u-11,u+11,u+11,u-11}, fv={v-10,v-10,v+10,v+10};
         var apron=new double[8];
         for (int i=0; i<4; i++) {
-            apron[2*i]=p.x(fu[i],fv[i]);
-            apron[2*i+1]=cottageRoofHeight(fu[i])+p.depth(fu[i],fv[i])*HALL_PITCH;
+            apron[2*i]=p.exactX(fu[i],fv[i]);
+            apron[2*i+1]=cottageRoofHeight(fu[i])+p.exactDepth(fu[i],fv[i])*HALL_PITCH;
         }
         poly(chimney,0x684d45,apron);
         int[] us={u-9,u+9,u+9,u-9}, vs={v-8,v-8,v+8,v+8};
@@ -1296,9 +1298,9 @@ final class TownHall {
         Projection[] sides={rear,right,p,left};
         for (int i=0; i<4; i++) {
             int j=(i+1)&3;
-            int x0=p.x(us[i],vs[i]), x1=p.x(us[j],vs[j]);
+            double x0=p.exactX(us[i],vs[i]), x1=p.exactX(us[j],vs[j]);
             if (x0<=x1) continue;
-            double d0=p.depth(us[i],vs[i])*HALL_PITCH, d1=p.depth(us[j],vs[j])*HALL_PITCH;
+            double d0=p.exactDepth(us[i],vs[i])*HALL_PITCH, d1=p.exactDepth(us[j],vs[j])*HALL_PITCH;
             double b0=cottageRoofHeight(us[i])+d0+1, b1=cottageRoofHeight(us[j])+d1+1;
             var wall=(Graphics2D)chimney.create();
             var cut=new java.awt.geom.Path2D.Double();
@@ -1323,18 +1325,24 @@ final class TownHall {
         solidBox(cap,p,11,10,top-5,top+2,0x5d4035);
         cap.dispose();
         chimney.dispose();
+    }
+
+    private static void cottageSmoke(Graphics2D g, Projection p, int tick) {
+        int u=COTTAGE_FLUE_U, v=COTTAGE_FLUE_V;
+        double x=p.exactX(u,v), depth=p.exactDepth(u,v)*HALL_PITCH;
+        double top=Math.round(cottageRoofHeight(u))-48;
         for (int i=0; i<4; i++) {
             double k = Math.floorMod(idleFrame(tick)+i*4,Animation.POSES)/(double)Animation.POSES;
             oval(g, ((int)(75-63*k)<<24)|0xd7bd9e,x+k*k*23,top+depth-10-k*38,4+k*6,5+k*5);
         }
     }
 
-    private static void cottageEaveOutline(Graphics2D g, Projection p, int half, int eave) {
+    private static void cottageEaveOutline(Graphics2D g, Projection p, int half, double eave) {
         for (int i=0;i<4;i++,p=p.next()) {
             if (p.cos<=0) continue;
-            int x0=p.x(-half,half), x1=p.x(half,half);
-            double y0=eave+p.depth(-half,half)*HALL_PITCH;
-            double y1=eave+p.depth(half,half)*HALL_PITCH;
+            double x0=p.exactX(-half,half), x1=p.exactX(half,half);
+            double y0=eave+p.exactDepth(-half,half)*HALL_PITCH;
+            double y1=eave+p.exactDepth(half,half)*HALL_PITCH;
             // Keep the strip within the four-unit fascia of towerRoof.
             poly(g,INK,x0,y0+2.35,x1,y1+2.35,x1,y1+4,x0,y0+4);
         }
@@ -1343,23 +1351,24 @@ final class TownHall {
     private static void cottage(Graphics2D g, Projection p, int age, int tick, int damage) {
         // The two fixtures occupy opposite roof corners. At their overlap the
         // nearer fixture must exchange places with the farther one on the return orbit.
-        boolean flueInFront = p.depth(COTTAGE_FLUE_U,COTTAGE_FLUE_V)>p.depth(COTTAGE_BELL_U,COTTAGE_BELL_V);
+        boolean flueInFront = p.exactDepth(COTTAGE_FLUE_U,COTTAGE_FLUE_V)>p.exactDepth(COTTAGE_BELL_U,COTTAGE_BELL_V);
+        cottageSmoke(g,p,tick);
         if (!flueInFront) cottageChimney(g,p,tick);
         int towerU=COTTAGE_BELL_U, towerV=COTTAGE_BELL_V;
-        int x = p.x(towerU,towerV);
-        int foot = (int)(p.depth(towerU,towerV)*.46)-68;
+        double x=p.exactX(towerU,towerV);
+        double foot=p.exactDepth(towerU,towerV)*HALL_PITCH-68;
         cottagePlatformSupports(g,p,towerU,towerV,19);
         var tower=(Graphics2D)g.create();
         tower.translate(x,0);
         bellFrame(tower,p,19,foot-5,age,true);
         if (damage==3) roofDamage(tower,p,foot-48,27);
         else {
-            int apex=foot-73;
+            double apex=foot-73;
             towerRoof(tower,p,27,foot-48,25,0x854032,false);
             cottageEaveOutline(tower,p,27,foot-48);
             // The old cloth started only 13 units above the apex and was
             // 20 units tall: it extended through the roof even at rest.
-            int flagTop=apex-39;
+            double flagTop=apex-39;
             line(tower,BEAM,2.4,0,apex-.6,0,flagTop-2);
             pennant(tower,p.next().next(),0,flagTop,tick);
         }

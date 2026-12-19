@@ -44,7 +44,7 @@ final class TownHallEntranceTest {
             double radians=Math.PI/2-heading*Math.PI/8;
             double cos=Math.cos(radians), sin=Math.sin(radians);
             int x=205+(int)Math.round(-18*cos-29*sin);
-            int apex=240+(int)(Math.round(-29*cos+18*sin)*.46)-68-73;
+            int apex=(int)Math.round(240+(-29*cos+18*sin)*.46-68-73);
             for (int wind=0;wind<Animation.POSES;wind++) {
                 var image=model(mission,heading,-1,wind*3);
                 boolean visible=false;
@@ -66,15 +66,15 @@ final class TownHallEntranceTest {
             double heading=angle/4.;
             double radians=Math.PI/2-heading*Math.PI/8;
             double cos=Math.cos(radians), sin=Math.sin(radians);
-            int x=(int)Math.round(-18*cos-29*sin);
-            int eave=(int)(Math.round(-29*cos+18*sin)*.46)-68-48;
+            double x=-18*cos-29*sin;
+            double eave=(-29*cos+18*sin)*.46-68-48;
             // Sample the central part of the most camera-facing fascia,
             // away from corner posts. The lower edge must remain legible.
             double side=Math.IEEEremainder(radians,Math.PI/2);
             double c=Math.cos(side), s=Math.sin(side);
-            double x0=Math.round(-27*c+27*s), x1=Math.round(27*c+27*s);
-            double y0=eave+Math.round(27*c+27*s)*.46;
-            double y1=eave+Math.round(27*c-27*s)*.46;
+            double x0=-27*c+27*s, x1=27*c+27*s;
+            double y0=eave+(27*c+27*s)*.46;
+            double y1=eave+(27*c-27*s)*.46;
             var image=new BufferedImage(600,680,BufferedImage.TYPE_INT_ARGB);
             var g=Art.brush(image);
             g.translate(300,520);
@@ -92,6 +92,62 @@ final class TownHallEntranceTest {
             // The chimney masks part of the central strip at these two angles.
             int expected=angle==25 || angle==26 ? 2:4;
             assert outlined>=expected : "visible eave outline missing at "+heading+" ("+outlined+")";
+        }
+    }
+
+    private static double fixtureX(double heading,double u,double v) {
+        double a=Math.PI/2-heading*Math.PI/8;
+        return u*Math.cos(a)+v*Math.sin(a);
+    }
+
+    private static BufferedImage detail(Mission mission,double heading,double x,double y) {
+        var image=new BufferedImage(200,150,BufferedImage.TYPE_INT_ARGB);
+        var g=Art.brush(image);
+        g.translate(100-3*x,75-3*y);
+        g.scale(3,3);
+        TownHall.draw(g,mission.keep,heading,-1,0);
+        g.dispose();
+        return image;
+    }
+
+    private static void fixtureMotion(Mission mission, double u, double v,
+                                      double halfPixel, double y) {
+        // Compare the same camera just before/after an old whole-pixel
+        // rounding threshold. Freeze wind so only the orbit can change.
+        double left=4, right=4.2;
+        for (int i=0;i<36;i++) {
+            double mid=(left+right)*.5;
+            if ((fixtureX(mid,u,v)<halfPixel)==(v<0)) left=mid;
+            else right=mid;
+        }
+        double pivot=(left+right)*.5;
+        int[] a=pixels(detail(mission,pivot-.00015,halfPixel,y));
+        int[] b=pixels(detail(mission,pivot+.00015,halfPixel,y));
+        int changed=0;
+        for (int i=0;i<a.length;i++) if (a[i]!=b[i]) {
+            int difference=Math.abs((a[i]>>>24)-(b[i]>>>24));
+            for (int shift:new int[]{0,8,16}) difference+=Math.abs((a[i]>>shift&255)-(b[i]>>shift&255));
+            if (difference>100) changed++;
+        }
+        assert changed<140 : "roof fixture jumped at "+pivot+" (strongly changed pixels: "+changed+")";
+    }
+
+    private static void staircaseRoofJoint(Mission mission) {
+        // On this side the shaft's front face is exposed. Verify the seam at
+        // the actual roof intersection, not the eave above the bell.
+        for (double heading:new double[]{2.5,3,3.5,4}) {
+            double a=Math.PI/2-heading*Math.PI/8;
+            double c=Math.cos(a), s=Math.sin(a);
+            double u=-25, v=-10;
+            double pitch=-24-44*(1-Math.abs(u)/60.);
+            var image=detail(mission,heading,c*u+s*v,pitch+.46*(c*v-s*u));
+            int dark=0, trim=0;
+            for (int y=63;y<76;y++) for (int x=91;x<109;x++) {
+                int rgb=image.getRGB(x,y)&0xffffff;
+                if (rgb==Art.INK) dark++;
+                if (rgb==0xb47c50) trim++;
+            }
+            assert dark>=30 && trim>=2 : "stair-to-tile seam missing at "+heading+" ("+dark+", "+trim+")";
         }
     }
 
@@ -141,6 +197,9 @@ final class TownHallEntranceTest {
         }
         assert sideCanopy(model(mission,12,-1),true)==0 && sideCanopy(model(mission,12,-1),false)==0;
 
+        fixtureMotion(mission,-18,-29,-17.5,-117);
+        fixtureMotion(mission,30,12,29.5,-91);
+        staircaseRoofJoint(mission);
         belfryOutline(mission);
         belfryRoof(mission);
         if(args.length>0) preview(mission,Path.of(args[0]));
