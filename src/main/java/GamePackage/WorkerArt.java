@@ -956,16 +956,32 @@ final class WorkerArt {
         }
     }
 
+    static final int PORTRAIT_FOREMAN_SCLERA = 0xe0c09d;
+    static final int PORTRAIT_FOREMAN_PUPIL = 0x392b2b;
+
     private void foremanEye(HeadSpace head, int s) {
-        Point inner = head.point(s * 1.08, 3.70, .62);
-        Point corner = head.point(s * 2.76, 3.33, .71);
-        Point socket = head.point(s * 1.86, 3.63, 1.03);
-        Point lid = head.point(s * 1.91, 3.60, .12);
-        facet(0x594536, inner, socket, corner, lid);
-        facet(0xf0d4ae, inner.to(socket,.21), socket.to(lid,.23), corner.to(lid,.14), lid.to(socket,.24));
-        Point iris = head.point(s * 1.72, 3.66, .64);
-        pad(eyeColor, iris, .70, .69);
-        pad(0x392b2b, iris, .52, .57);
+        Point inner = head.point(s * 1.08, 3.70, .56);
+        Point outer = head.point(s * 2.76, 3.36, .65);
+        Point arch = head.point(s * 1.88, 3.67, 1.08);
+        Point lower = head.point(s * 1.89, 3.64, .14);
+        Point outerFold = head.point(s * 2.34, 3.55, .25);
+        facet(shade(skin, -30), inner, arch.add(head.up.scale(.25)), outer,
+                outerFold.sub(head.up.scale(.16)), lower.sub(head.up.scale(.18)));
+
+        // One aperture for the sclera, iris and pupil. The pupil is partially
+        // covered by the upper lid, instead of sitting as a free dot on the cheek.
+        Path2D aperture = projected(inner, arch, outer, outerFold, lower);
+        g.setColor(color(PORTRAIT_FOREMAN_SCLERA));
+        g.fill(aperture);
+        var formerClip = g.getClip();
+        g.clip(aperture);
+        Point iris = arch.to(lower,.49).sub(head.side.scale(s*.08));
+        pad(shade(eyeColor, -15), iris, .66, .72);
+        pad(PORTRAIT_FOREMAN_PUPIL, iris, .43, .49);
+        g.setClip(formerClip);
+        ink(0x624437, .33, inner, arch);
+        ink(0x624437, .33, arch, outer);
+        ink(shade(skin, 12), .28, lower, outerFold);
         Point in = head.point(s * 1.06, 3.68, 1.65 + (s == 1 ? .07 : .16));
         Point peak = head.point(s * 1.86, 3.59, 2.04 + (s == 1 ? -.09 : .12));
         Point out = head.point(s * 2.84, 3.31, 1.73);

@@ -148,11 +148,37 @@ final class WorkerFaceTest {
                 == ContactSheet.hash(WorkerArt.portrait(identity, wounds, false, TeamLivery.BLUE, 0));
     }
 
+    private static void portraitPupilsStayInEyes() {
+        var mission = new Mission();
+        int id = WorkerVisual.identity(MissionTest.find(mission.TheHuman, GamePrototype.Worker).id);
+        int white = 0xff000000 | WorkerArt.PORTRAIT_FOREMAN_SCLERA;
+        int pupil = 0xff000000 | WorkerArt.PORTRAIT_FOREMAN_PUPIL;
+        for (int phase=0;phase<16;phase++) {
+            var card = WorkerArt.portrait(id,0, false, TeamLivery.BLUE,phase);
+            int dots = 0;
+            for (int y=50;y<71;y++) {
+                for (int x=61;x<119;x++) {
+                    if (card.getRGB(x,y) != pupil) continue;
+                    dots++;
+                    boolean hasWhite = false;
+                    for (int dy=-4;dy<=4;dy++) {
+                        for (int dx=-5;dx<=5;dx++) {
+                            hasWhite |= card.getRGB(x+dx,y+dy) == white;
+                        }
+                    }
+                    assert hasWhite : "pupil outside the eye: " + phase + " at " + x + "," + y;
+                }
+            }
+            assert dots >= 8 : "the lids swallowed the pupils: " + phase;
+        }
+    }
+
     public static void main(String[] args) {
         socketVisibility();
         foremanAtGameScale();
         profileContinuityAndNeck();
         facesOnMapAndInPortrait();
+        portraitPupilsStayInEyes();
         System.out.println("OK • worker face: profile occlusion, 13 identities, map and portrait routes");
     }
 }
