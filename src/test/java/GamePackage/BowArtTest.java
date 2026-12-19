@@ -123,7 +123,46 @@ final class BowArtTest {
         System.out.println(type.id() + " vs " + victim.id() + " launch " + launch + " impact " + impact);
     }
 
+    private static void lethalShot(GamePrototype type) {
+        Mission m = AcceptanceTest.site();
+        var actor = m.add(type,22,39);
+        var target = m.spawn(Grunt,m.GameMap,m.enemy,26,39,0);
+        target.HitPoints = 1;
+        m.world.survey();
+        // Keep the normal hit roll, including any misses.
+        for (int attempt = 0; target.alive() && attempt < 8; attempt++) {
+            actor.opponent = target;
+            actor.start(GameEntity.Motion.ATTACK,type.interval());
+            while (actor.cadre > actor.duration/2) actor.action(m);
+        }
+        assert !target.alive();
+        assert m.aftermath.items.stream().anyMatch(Aftermath.Trace::strike);
+        for (int d = 0; d < 16; d++) {
+            m.cameraTurn = d;
+            assert ArrowArt.visible(m,new Camera(m),actor) == null;
+            var image = new BufferedImage(100,100,BufferedImage.TYPE_INT_ARGB);
+            var g = Art.brush(image);
+            g.translate(50,76);
+            g.scale(1,Game.PITCH);
+            g.translate(0,-16);
+            g.rotate(d*Math.PI/8);
+            g.translate(-target.centerX()*30,-target.centerY()*30);
+            m.aftermath.draw(g,m,0);
+            g.dispose();
+            assert image.getRGB(50,50) != 0;
+            // A second shaft used to extend 32 pixels back from the hit.
+            for (int y = 0; y < 100; y++) {
+                for (int x = 0; x < 100; x++) {
+                    if (image.getRGB(x,y) != 0) assert Math.hypot(x-50,y-50) < 20;
+                }
+            }
+        }
+        System.out.println(type.id() + " lethal impact without duplicate shaft");
+    }
+
     public static void main(String[] args) throws Exception {
+        lethalShot(Archer);
+        lethalShot(Crossbow);
         grips(true);
         grips(false);
         for (var type : new GamePrototype[]{Archer, Scout, Crossbow}) {

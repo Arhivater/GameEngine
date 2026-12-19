@@ -128,11 +128,8 @@ final class Aftermath {
         int c=t.type==Priest || t.type==Warden ? 0x8de4ff:GOLD;
         if(t.type==Archer || t.type==Crossbow)
         {
-            // A shaft from the attack direction, with three fletching and spark patterns.
-            int end=(int)(30*k);
-            line(f,PAPER,2,end-32,0,end,0);
-            for(int s:new int[]{-1,1}) line(f,0x65bafa,3,end-22,0,end-31,s*5);
-            diamond(f,c,end,0,5);
+            // The projectile has reached the target. Leave only the impact flash and sparks.
+            diamond(f,c,0,0,5);
             for(int j=0;j<3+variant;j++) line(f,c,2,4,0,15+k*24,(j-1-variant*.5)*(5+variant*3)*k);
         }
         else if(t.type==Warden || t.type==Priest)
