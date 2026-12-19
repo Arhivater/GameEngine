@@ -87,7 +87,25 @@ final class HallLifecycleProbe {
         ImageIO.write(image,"png",path.toFile());
     }
 
+    private static void smokeAlpha() {
+        var image=new BufferedImage(320,220,BufferedImage.TYPE_INT_ARGB);
+        for(int direction=0;direction<16;direction++) for(int tick=0;tick<64;tick+=4) {
+            var g=Art.brush(image);
+            g.setComposite(java.awt.AlphaComposite.Clear);
+            g.fillRect(0,0,image.getWidth(),image.getHeight());
+            g.setComposite(java.awt.AlphaComposite.SrcOver);
+            g.translate(160,115);
+            T1YardRuin.smoke(g,TownHall.Projection.at(direction),tick);
+            g.dispose();
+            int peak=0;
+            for(int y=0;y<image.getHeight();y+=2) for(int x=0;x<image.getWidth();x+=2)
+                peak=Math.max(peak,image.getRGB(x,y)>>>24);
+            check(peak>=25 && peak<220,"Invisible or opaque ruin smoke at "+direction+"/"+tick);
+        }
+    }
+
     private static void qa(Path out) throws Exception {
+        smokeAlpha();
         var m=sample();
         byte[] intact=SaveGame.encode(m);
         check(m.mobilization.call(m.keep) && TownHall.ringing(m.keep)==0,"Real mobilization failed");
@@ -118,6 +136,14 @@ final class HallLifecycleProbe {
             }
             check(Arrays.equals(before,SaveGame.encode(m)),"Drawing mutated a live save");
         }
+        // Freeze idle and the camera while the actual world clock advances.
+        // On this frame the impact has ended, so only ongoing smoke can move.
+        int severeTick=m.tick;
+        var severeStill=render(m,4.7,CLOCK,null,null,false,false,false);
+        m.tick+=13;
+        check(fingerprint(severeStill)!=fingerprint(render(m,4.7,CLOCK,null,null,false,false,false)),
+                "Severe damage has no moving smoke");
+        m.tick=severeTick;
         destroy(m);
         int fallStart=m.tick;
         for(int angle=0;angle<16;angle++) {
@@ -142,6 +168,10 @@ final class HallLifecycleProbe {
             check(fingerprint(old)==fingerprint(newer),"Ruin changed on reload at "+angle);
             write(out.resolve("ruins").resolve("%02d.png".formatted(angle)),old);
         }
+        long smolder=fingerprint(render(loaded,6.3,CLOCK,null,null,false,true,false));
+        loaded.tick+=11; // Ruin pose still fully settled.
+        check(smolder!=fingerprint(render(loaded,6.3,CLOCK,null,null,false,true,false)),
+                "Settled ruin has no moving smoke");
         check(Arrays.equals(saved,SaveGame.encode(m)),"Drawing mutated the destroyed site");
         System.out.println("OK — mobilization/settle, three damage stages, eight collapse samples per angle and stable ruins after reload, all 16 angles");
     }
@@ -159,10 +189,10 @@ final class HallLifecycleProbe {
         }
         for(int n=1;n<=3;n++) {
             stage(m,n);
-            for(int t=0;t<23;t++) {
-                double view=2.5+(n-1)*1.12+t*.04;
+            for(int t=0;t<(n==3?43:23);t++) {
+                double view=2.5+(n-1)*1.12+Math.min(t,23)*.04;
                 write(out.resolve("%03d.png".formatted(i++)),render(m,view,m.tick,STAGES[n],
-                        "Следы удара остаются на самой постройке",false,false,false));
+                        n==3 && t>=23?"Опоры звонницы и дым над кровлей":"Следы удара остаются на постройке",n==3 && t>=23,false,false));
                 advance(m);
             }
         }

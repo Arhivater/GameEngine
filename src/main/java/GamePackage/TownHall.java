@@ -279,17 +279,25 @@ final class TownHall {
         line(part,0x84623e,5,0,-2,0,3);
         oval(part,BRASS,0,0,2.2,2.2);
         casting(part,p,pose.swing(),pose.tongue(),true);
-        if(pose.strike()>.015) {
+        if(pose.strike()>.04) {
             var hit=point(p,pose.swing(),12*pose.side(),0,19);
-            double alpha=pose.strike();
-            double rayX=pose.side()*p.cos, rayY=-pose.side()*p.sin*HALL_PITCH;
-            int color=((int)(178*alpha)<<24)|0xffd48c;
-            // Small accents originate at the struck lip and expand briefly,
-            // rather than appearing as a constant effect around the tower.
-            for(int i=0;i<2;i++) {
-                double d=4+i*3+4*(1-alpha);
-                double x=hit.x+rayX*d,yHit=hit.y+rayY*d;
-                line(part,color,1.1,x,yHit-2-i,x+rayX*2,yHit+2+i);
+            // The cue represents sound, not material attached to the bell.
+            // Start beyond the projected posts so even an edge-on view reads.
+            double rail=bearing*(Math.abs(p.cos)+Math.abs(p.sin));
+            double centerY=17+(hit.y-17)*.28;
+            for(int side:new int[]{-1,1}) for(int i=0;i<2;i++) {
+                double radius=Math.max(24,rail+5)+pose.spread()*10+8*i;
+                double x=side*radius+hit.x*.14;
+                double height=8+2.6*i+2.4*pose.spread();
+                var arc=new java.awt.geom.QuadCurve2D.Double(x,centerY-height,
+                        x+side*(10+i*2),centerY,x,centerY+height);
+                double strength=pose.strike()*(i==0?1:.84);
+                part.setStroke(new BasicStroke(i==0?4.7f:4.15f,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
+                part.setColor(color(((int)(222*strength)<<24)|0x231720));
+                part.draw(arc);
+                part.setStroke(new BasicStroke(i==0?2.45f:2.05f,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
+                part.setColor(color(((int)(249*strength)<<24)|(i==0?0xffdc76:0xffbc53)));
+                part.draw(arc);
             }
         }
         part.dispose();
@@ -1240,6 +1248,28 @@ final class TownHall {
         line(g,BRASS,2,-x,REBUILT_EAVE-REBUILT_PITCH-depth,x,REBUILT_EAVE-REBUILT_PITCH+depth);
     }
 
+    private static void damagedYardSmoke(Graphics2D g,Projection p,int clock) {
+        var room=HallRooms.HALL;
+        var cover=YardDepth.house(p,room,false,REBUILT_HALF+4,REBUILT_LENGTH,REBUILT_EAVE,REBUILT_PITCH);
+        // Both vents start in the holes visible in the model's own pitched roof.
+        for(int side:new int[]{-1,1}) {
+            double u=room.u()+side*21,v=room.v()-20;
+            for(int i=6;i>=0;i--) {
+                double t=Math.floorMod(clock+i*9+side*7,63)/63.;
+                double drift=Math.sin(t*5+side*.8)*(2+t*7);
+                double uu=u+drift+side*9*t*t, vv=v-9*t;
+                double z=REBUILT_EAVE-REBUILT_PITCH+19-58*t;
+                double x=p.exactX(uu,vv),depth=p.exactDepth(uu,vv),y=depth*HALL_PITCH+z;
+                if(depth+2<cover.front(x,y)) continue;
+                int alpha=(int)(125*Math.sin(Math.PI*t)*(.95-.38*t));
+                if (alpha<=2) continue;
+                double width=3+t*(7+i%3),height=3+t*6;
+                oval(g,alpha<<24 | 0x74746e,x,y,width,height);
+                oval(g,(alpha/2)<<24 | 0xa39a89,x-1.6,y-1.6,width*.83,height*.7);
+            }
+        }
+    }
+
     private static void yardBanner(Graphics2D g,Projection p,int tick,TeamLivery owner) {
         var rear=p.next().next();
         // Keep the flag on its own plane behind the rear wall, not in the roof layer.
@@ -1543,6 +1573,46 @@ final class TownHall {
         flue.dispose();
     }
 
+    private static void towerTimber(Graphics2D g,BellPoint a,BellPoint b,double width) {
+        line(g,0x382a26,width+1.6,a.x,a.y,b.x,b.y);
+        line(g,0x93633f,width,a.x,a.y,b.x,b.y);
+        line(g,0xcb9962,1.05,a.x,a.y-1,b.x,b.y-1);
+    }
+
+    private static void yardBrokenBelfryRoof(Graphics2D g,Projection p,int eave,TeamLivery owner) {
+        double seat=eave+2; // The real top of the four uprights in bellFrame.
+        var leftBack=point(p,0,-17,-17,seat);
+        var rightBack=point(p,0,17,-17,seat);
+        var leftFront=point(p,0,-17,17,seat);
+        var rightFront=point(p,0,17,17,seat);
+        for (var edge:new BellPoint[][]{{leftBack,rightBack},{leftBack,leftFront},
+                {rightBack,rightFront},{leftFront,rightFront}})
+            towerTimber(g,edge[0],edge[1],3.2);
+        // Keep only rafters that are still bolted to a corner or the tie beam.
+        var highBack=point(p,0,0,-17,eave-16);
+        towerTimber(g,leftBack,highBack,3.8);
+        towerTimber(g,rightBack,highBack,3.8);
+        var brokenFront=point(p,0,9,17,eave-6);
+        towerTimber(g,rightFront,brokenFront,3.4);
+        line(g,0xd3a676,1.8,brokenFront.x,brokenFront.y,brokenFront.x+1.2,brokenFront.y-2.1);
+        // One remnant of blue roofing is nailed directly to the surviving
+        // right eave. Its jagged high edge is not a floating fragment.
+        int tile=owner.paint(shade(COTTAGE_TILE,-20));
+        var last=point(p,0,17,9,seat);
+        var d=point(p,0,8,7,eave-7);
+        var e=point(p,0,6,-5,eave-9);
+        var f=point(p,0,3,-11,eave-13);
+        poly(g,tile,rightBack.x,rightBack.y,last.x,last.y,d.x,d.y,e.x,e.y,f.x,f.y,highBack.x,highBack.y);
+        for (int u:new int[]{11,6}) {
+            var a=point(p,0,u,-17,eave-(17-u)*.88);
+            var b=point(p,0,u,u>6?8:-5,eave-(17-u)*.88);
+            line(g,shade(tile,26),1.25,a.x,a.y,b.x,b.y);
+        }
+        towerTimber(g,rightBack,last,2.1);
+        line(g,0xa78156,1.4,d.x,d.y,e.x,e.y);
+        line(g,0xb98d5d,1.05,e.x,e.y,f.x,f.y);
+    }
+
     private static void groundedBellStair(Graphics2D g, Projection p, int age, int tick,
                                          int damage, TeamLivery owner) {
         var room=HallRooms.STAIRS;
@@ -1583,7 +1653,7 @@ final class TownHall {
             boards.dispose();
         }
         bellFrame(tower,p,17,deck-4,age,true,true);
-        if (damage==3) roofDamage(tower,p,deck-47,25);
+        if (damage==3) yardBrokenBelfryRoof(tower,p,deck-47,owner);
         else {
             towerRoof(tower,p,24,deck-47,24,owner.paint(COTTAGE_TILE),false);
             cottageEaveOutline(tower,p,24,deck-47);
@@ -2932,6 +3002,7 @@ final class TownHall {
                 }
                 T1YardRuin.settled(g,p,ruin,livery);
                 T1YardRuin.dust(g,p,ruin,damage);
+                if (ruin>=7) T1YardRuin.smoke(g,p,mission.tick);
             }
         } else {
             if ((level>=2 || workshop) && ruin<0)
@@ -2944,6 +3015,7 @@ final class TownHall {
                 else collapse(g,p,level,damage,falling);
             }
         }
+        if (workshop && ruin<0 && damage>=3) damagedYardSmoke(g,p,mission.tick);
         if (ruin < 0 && tech.upgrading(e)) Kingdom.scaffold(g,-30,69,p.sin<0 ? 2 : 0,tier,progress);
     }
 }

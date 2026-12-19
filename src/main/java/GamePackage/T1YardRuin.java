@@ -148,16 +148,103 @@ final class T1YardRuin {
     }
 
     private static void bell(Graphics2D g,TownHall.Projection p,int u,int v) {
-        // A broken axle leaves the bronze casting on its side beside its own pier.
-        var mouth=at(u,v+8,4);
-        var crown=at(u+2,v-5,6);
-        stroke(g,p,SOOT,12,mouth,crown);
-        stroke(g,p,0xa36b24,9,mouth,crown);
-        stroke(g,p,0xe3aa49,3,raised(mouth,7),raised(crown,9));
-        oval(g,0x563b24,x(p,mouth),y(p,mouth),5.4,4.1);
-        oval(g,0xf2bc55,x(p,mouth),y(p,mouth)-1,4.7,3.5);
-        oval(g,0x241d21,x(p,mouth),y(p,mouth),3.7,2.4);
-        stroke(g,p,0xe3aa49,1.3,at(u-7,v-4,2),at(u+7,v-4,2));
+        // Fallen hardwood yoke, perpendicular to a single bronze casting. The crown
+        // still rests against it, while the flared mouth actually touches the rubble.
+        beam(g,p,at(u-13,v-12,3),at(u+14,v-10,6),4);
+        stroke(g,p,0x514031,2.4,at(u,v-12,7),at(u,v-9,11));
+        double[][] profile={{-10,1.8},{-8,3},{-6,4.7},{-2,5.25},
+                {2,5.9},{6,7.5},{8,10.1},{9.5,10.3},{10,8.4},{7,7.5},{3,5.65},{-2,3.8},{-5,1.1}};
+        int slices=16;
+        var faces=new ArrayList<Part>();
+        for(int ring=0;ring<profile.length-1;ring++) {
+            for(int i=0;i<slices;i++) {
+                double a=(2*Math.PI*i)/slices,b=(2*Math.PI*(i+1))/slices;
+                var q=bellPoint(u,v,profile[ring],a);
+                var r=bellPoint(u,v,profile[ring+1],a);
+                var t=bellPoint(u,v,profile[ring+1],b);
+                var w=bellPoint(u,v,profile[ring],b);
+                double normal=(a+b)/2;
+                int light=(int)(33*Math.sin(normal)-15*Math.cos(normal));
+                int brass=ring==7?0xc38d41:ring>=8?0x57391f:ring==6?0xd39b45:0xa77535;
+                int color=shade(brass,ring>=8 ? -light/3 : light);
+                double depth=(bellDepth(p,q)+bellDepth(p,r)+bellDepth(p,t)+bellDepth(p,w))/4;
+                // The facets are convex on the outside and concave past the lip;
+                // cull backs in screen space before sorting the visible bronze.
+                double signed=(x(p,r)-x(p,q))*(y(p,w)-y(p,q))-(y(p,r)-y(p,q))*(x(p,w)-x(p,q));
+                if(signed>0) faces.add(new Part(depth,()->paint(g,p,color,q,r,t,w)));
+            }
+        }
+        var tip=at(u+.8,v+8.8,9.3);
+        if (p.cos() > .11) faces.add(new Part(bellDepth(p,tip),()-> {
+            stroke(g,p,0x6a4628,2,at(u,v+1,11.3),tip);
+            oval(g,0x9a6836,x(p,tip),y(p,tip),2.2,1.8);
+        }));
+        faces.sort(Comparator.comparingDouble(Part::depth));
+        for(var f:faces) f.paint.run();
+    }
+
+    private static Point bellPoint(double u,double v,double[] ring,double angle) {
+        double axial=ring[0], radius=ring[1];
+        return at(u+radius*Math.cos(angle),v+axial,radius*Math.sin(angle)+12.2-.17*axial);
+    }
+
+    private static double bellDepth(TownHall.Projection p,Point a) {
+        return p.exactDepth(a.u,a.v)+a.height*TownHall.HALL_PITCH;
+    }
+
+    private static void wall(Graphics2D g,TownHall.Projection p,ArrayList<Part> parts,int u,int v,
+                             boolean runsU,int... courses) {
+        for(int i=0;i<courses.length;i++) {
+            int pu=u+(runsU?8*i:0),pv=v+(runsU?0:8*i);
+            int size=courses[i];
+            if(size<=0) continue;
+            add(parts,p,pu,pv,()->{
+                double hw=runsU?4.05:3.7, hl=runsU?3.7:4.05;
+                box3(g,p,pu,pv,hw,hl,size*5.2,MORTAR);
+                for(int course=0;course<size;course++) {
+                    var copy=(Graphics2D)g.create();
+                    copy.translate(0,-course*5.2);
+                    int tint=shade(STONE,Math.floorMod(pu*13+pv*17+course*23,36)-10);
+                    box3(copy,p,pu,pv,hw-.22,hl-.22,4.6,tint);
+                    boolean shift=(course&1)==0;
+                    double seam=shift?1.6:-1.55;
+                    double frontV=p.cos()>0?hl:-hl, frontU=p.sin()>0?-hw:hw;
+                    stroke(copy,p,MORTAR,.82,at(pu+seam,pv+frontV,1),at(pu+seam+.2,pv+frontV,4.35));
+                    stroke(copy,p,MORTAR,.75,at(pu+frontU,pv-seam,1),at(pu+frontU,pv-seam-.15,4.35));
+                    copy.dispose();
+                }
+            });
+        }
+    }
+
+    static void smoke(Graphics2D g,TownHall.Projection p,int tick) {
+        // Smouldering beams in two fixed cells, not steam issuing from a vanished chimney.
+        var previousPaint = g.getPaint();
+        int[][] sources={{-20,-35,7},{60,-13,4}};
+        for(int s=0;s<sources.length;s++) {
+            var n=sources[s];
+            for(int i=0;i<8;i++) {
+                double age=Math.floorMod(tick+i*8+23*s,64)/64.;
+                double u=n[0] + (13+4*s)*age + Math.sin(age*7+2*s)*3*age;
+                double v=n[1]-20*age;
+                var center=at(u,v,n[2]+(66-14*s)*age);
+                double radius=(4+17*age)*(1-.18*s);
+                int alpha=(int)((136-23*s)*Math.min(1,age*10)*Math.pow(1-age,1.3));
+                if (alpha < 3) continue;
+                float px = (float)x(p,center);
+                float py = (float)y(p,center);
+                float spread = (float)radius;
+                float[] stops = {0, .54f, 1};
+                java.awt.Color[] tints = {
+                        new java.awt.Color(176,161,149,alpha),
+                        new java.awt.Color(176,161,149,alpha/3),
+                        new java.awt.Color(176,161,149,0)
+                };
+                g.setPaint(new java.awt.RadialGradientPaint(px,py,spread,stops,tints));
+                g.fill(new java.awt.geom.Ellipse2D.Float(px-spread,py-spread,2*spread,2*spread));
+            }
+        }
+        g.setPaint(previousPaint);
     }
 
     static void foundation(Graphics2D g,TownHall.Projection p) {
@@ -192,6 +279,14 @@ final class T1YardRuin {
             }
             roomSill(g,p,HallRooms.VESTIBULE,11,parts);
             roomSill(g,p,HallRooms.PANTRY,16,parts);
+            // Standing fragments are on the original sills and rise as staggered
+            // masonry courses, leaving genuine breaks to read the ruined L plan.
+            wall(g,p,parts,-33,-52,false,6,6,5,4,2);
+            wall(g,p,parts,-29,-55,true,6,5,4,3);
+            wall(g,p,parts,44,-65,true,2,3,5,5);
+            wall(g,p,parts,71,-62,false,5,5,4,2);
+            wall(g,p,parts,31,0,false,2,4,5,4);
+            wall(g,p,parts,-11,28,true,1,2,3,2,1);
         }
         if (frame>=10) {
             int tile=owner.paint(0x3e608b);

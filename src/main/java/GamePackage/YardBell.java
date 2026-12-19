@@ -7,8 +7,8 @@ final class YardBell {
     static final double CLAPPER_LENGTH=22.6;
     private YardBell() {}
 
-    record Pose(double swing,double tongue,double strike,int side) {}
-    private static final Pose REST=new Pose(0,0,0,1);
+    record Pose(double swing,double tongue,double strike,double spread,int side) {}
+    private static final Pose REST=new Pose(0,0,0,0,1);
 
     private static double ease(double x) {
         double t=Math.clamp(x,0,1);
@@ -27,7 +27,9 @@ final class YardBell {
         double tongue=body-CLAPPER_TRAVEL*envelope*Math.cos(contactPhase);
         double impact=Math.floor(contactPhase/Math.PI);
         double since=(contactPhase-impact*Math.PI)*PERIOD/(2*Math.PI);
-        double strike=age<11 || age>end-12 ? 0 : envelope*(1-ease(since/3.5));
-        return new Pose(body,tongue,strike,((int)impact & 1)==0 ? -1:1);
+        double spread=Math.clamp(since/8.4,0,1);
+        double tail=ease((end-9-age)/12.);
+        double strike=age<10 ? 0:envelope*tail*(1-Math.pow(spread,2.4));
+        return new Pose(body,tongue,strike,strike==0?0:spread,((int)impact & 1)==0 ? -1:1);
     }
 }
