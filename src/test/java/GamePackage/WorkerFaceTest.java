@@ -108,6 +108,12 @@ final class WorkerFaceTest {
         // Lit throat and shaded side must both read above the collar.
         assert card.getRGB(82,98) != card.getRGB(91,101) : "flat portrait neck";
         assert card.getRGB(88,101) != card.getRGB(88,113) : "no break between skin and collar";
+        // The middle of the approved face must meet warm neck pixels, not a cut-out border.
+        for (int x=82;x<=94;x++) {
+            for (int y=90;y<=91;y++) {
+                assert ((card.getRGB(x,y) >>> 16) & 255) > 105 : "portrait head floats above neck";
+            }
+        }
     }
 
     private static void facesOnMapAndInPortrait() {

@@ -2,6 +2,7 @@ package GamePackage;
 
 import java.awt.BasicStroke;
 import java.awt.Graphics2D;
+import java.awt.geom.Area;
 import java.awt.geom.Path2D;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
@@ -143,13 +144,17 @@ final class WorkerArt {
     private static Point at(Point c,Point along,Point front,Point up,double x,double y,double z) {
         return c.add(along.scale(x)).add(front.scale(y)).add(up.scale(z));
     }
-    private void facet(int color,Point... q) {
-        var path=new Path2D.Double();
+    private Path2D projected(Point... q) {
+        var path = new Path2D.Double();
         path.moveTo(x(q[0]),y(q[0]));
-        for(int i=1;i<q.length;i++) path.lineTo(x(q[i]),y(q[i]));
+        for (int i=1;i<q.length;i++) path.lineTo(x(q[i]),y(q[i]));
         path.closePath();
+        return path;
+    }
+
+    private void facet(int color, Point... q) {
         g.setColor(color(color));
-        g.fill(path);
+        g.fill(projected(q));
     }
 
     private Point[] ring(Point c,Point side,Point nose,double width,double thick) {
@@ -510,9 +515,10 @@ final class WorkerArt {
         Point jaw=at(h,side,front,up,0,.37,-4.68-chinShape);
         Point[] skinRim = ring(skull, side, front, 4.17, 3.83);
         Point[] hairRim = ring(skull, side, front, 4.22, 3.88);
+        Path2D neckJoin = null;
         if (!bones()) {
             if (portraitDetail) {
-                portraitNeck(h, side, front, up);
+                neckJoin = portraitNeck(h, side, front, up);
             } else {
                 Point neck = p.mount(0, .65, 2.2);
                 ink(shade(skin, -23), 5.4, neck, h.sub(up.scale(4.8)));
@@ -556,7 +562,18 @@ final class WorkerArt {
                 g.setColor(color(shade(skin, -53)));
                 g.fill(headOutline);
             }
-            outline(headOutline, 1.40f);
+            if (neckJoin == null) {
+                outline(headOutline, 1.40f);
+            } else {
+                // Only the two jaw corners remain silhouetted; the middle is
+                // inside the neck volume, not a cut-out edge above the collar.
+                var openOutline = new Area(new java.awt.geom.Rectangle2D.Double(-300,-300,600,600));
+                openOutline.subtract(new Area(neckJoin));
+                var originalClip = g.getClip();
+                g.clip(openOutline);
+                outline(headOutline, 1.40f);
+                g.setClip(originalClip);
+            }
             fillShell(skinRim, chinRim, chin);
             fillShell(crownRim, hairRim, mane);
             if (foreman && !portraitDetail) {
@@ -583,21 +600,31 @@ final class WorkerArt {
         }
     }
 
-    private void portraitNeck(Point h, Point side, Point front, Point up) {
-        // Connect the existing jaw to a low collar opening without changing its vertices.
-        // Paint before the chin so the jaw hides the upper attachment naturally.
-        Point top = h.sub(up.scale(4.74)).add(front.scale(1.23));
-        Point left = top.sub(side.scale(1.91));
-        Point right = top.add(side.scale(1.88));
-        Point collarL = p.mount(-2.15, 2.80, 1.15);
-        Point collarR = p.mount(2.17, 2.95, 1.08);
-        Point throat = p.mount(.08, 4.08, .95);
-        facet(shade(skin, -35), left, right, collarR, throat, collarL);
-        facet(shade(skin, -13), left.to(right, .31), right.to(left, .16),
-                collarR.to(throat, .21), throat, collarL.to(throat, .46));
-        Point tendon = top.add(side.scale(.55)).sub(up.scale(.58));
-        ink(shade(skin, 5), .70, tendon, throat.to(collarR, .36).add(up.scale(.44)));
-        ink(shade(skin, -30), .71, collarL.to(throat,.22), throat);
+    private Path2D portraitNeck(Point h, Point side, Point front, Point up) {
+        // A continuous tapered neck goes through a V opening in the shirt, then
+        // the collar folds sit over its base. The face is still the same mesh.
+        Point top = h.sub(up.scale(4.23)).add(front.scale(1.22));
+        Point left = top.sub(side.scale(1.98));
+        Point right = top.add(side.scale(1.87));
+        Point collarL = p.mount(-2.39, 3.04, 1.14);
+        Point collarR = p.mount(2.33, 3.23, .98);
+        Point throat = p.mount(.10, 4.13, .36);
+        facet(shade(skin, -30), left, right, collarR, throat, collarL);
+        facet(shade(skin, -9), left.to(right, .29), right.to(left, .16),
+                collarR.to(throat, .22), throat, collarL.to(throat, .47));
+        Point shadowL = left.to(collarL,.36);
+        Point shadowR = right.to(collarR,.36);
+        facet(shade(skin, -25), left, right, shadowR, shadowL);
+
+        Point leftFold = p.mount(-3.64, 3.76, 1.17);
+        Point rightFold = p.mount(3.63, 3.80, 1.08);
+        Point leftTip = p.mount(-1.07, 4.73, -1.65);
+        Point rightTip = p.mount(1.17, 4.77, -1.56);
+        facet(shade(LINEN, -18), leftFold, collarL, throat, leftTip);
+        facet(shade(LINEN, 4), rightFold, collarR, throat, rightTip);
+        ink(shade(LINEN, -32), .58, collarL, throat);
+        ink(shade(LINEN, 21), .63, throat, collarR);
+        return projected(left.to(right,.10), right.to(left,.10), collarR, throat, collarL);
     }
 
     private record HeadSpace(Point center, Point side, Point front, Point up) {
