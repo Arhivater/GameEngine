@@ -6,6 +6,10 @@
 
 [Кадры игры](docs/screens.md) · [Маршрут приёмки и границы проверок](docs/checks.md) · [Стандарт графики построек](docs/building-art-standard.md) · [Универсальный стандарт юнитов и эталон Стража Т1](docs/unit-art-standard.md) · [Сборки Windows x64](https://github.com/Arhivater/GameEngine/actions/workflows/tesil-windows.yml?query=branch%3Acodex%2Ftesil-border-watch)
 
+## Тестовая ветка Рабочего Людей
+
+[Сборки Windows x64 для `codex/human-worker-25d`](https://github.com/Arhivater/GameEngine/actions/workflows/worker-windows.yml?query=branch%3Acodex%2Fhuman-worker-25d). После успешного запуска проверьте, что в нём зелёная задача `windows`, и скачайте **Tesiliset-Worker-Windows-x64** из Artifacts. [Модель, действия и проверки](docs/human-worker-25d.md). Сборка ниже относится к другой ветке.
+
 ## Запуск
 
 Войдите в GitHub, откройте успешный запуск ветки `codex/tesil-border-watch` и скачайте **Tesiliset-Windows-x64** из Artifacts. Распакуйте весь ZIP в одну папку и дважды щёлкните **Tesiliset.exe**. Оставьте рядом `game.jar` и `runtime`. Java уже внутри. Игра работает локально без установки и сетевых запросов.

@@ -1,0 +1,75 @@
+name: Рабочий Людей · проверка Windows x64
+on:
+  push:
+    branches: [codex/human-worker-25d]
+permissions:
+  contents: read
+concurrency:
+  group: worker-windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  portable:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64-posix binutils-mingw-w64-x86-64
+          python3 build.py --windows
+          python3 tools/check_windows_zip.py build/Tesiliset-Windows-x64.zip --require-class GamePackage.WorkerArt
+          python3 -m zipfile -e build/Tesiliset-Windows-x64.zip build/portable
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tesiliset-Worker-Windows-x64
+          path: build/portable/
+          if-no-files-found: error
+  windows:
+    needs: portable
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/download-artifact@v4
+        with:
+          name: Tesiliset-Worker-Windows-x64
+          path: portable
+      - name: Launch Tesiliset.exe and run Worker lifecycle fixtures using the bundled JVM
+        shell: pwsh
+        run: |
+          $game = Start-Process -FilePath (Resolve-Path 'portable/Tesiliset.exe').Path -PassThru
+          try {
+            for ($n = 0; $n -lt 60; $n++) {
+              Start-Sleep -Seconds 1
+              $game.Refresh()
+              if ($game.HasExited) { throw "Launcher exited ($($game.ExitCode))" }
+              if ($game.MainWindowTitle -eq 'Тесилисет • Переправа' -and $game.Responding) { break }
+            }
+            if ($game.MainWindowTitle -ne 'Тесилисет • Переправа' -or -not $game.Responding) {
+              throw "Game window not active: $($game.MainWindowTitle)"
+            }
+            $null = $game.CloseMainWindow()
+            if (-not $game.WaitForExit(15000) -or $game.ExitCode -ne 0) { throw 'Launcher did not exit cleanly' }
+          } finally {
+            if (-not $game.HasExited) { $game.Kill() }
+          }
+          $jar = (Resolve-Path 'portable/game.jar').Path
+          $sources = (Get-ChildItem 'src/test/java/GamePackage/*.java').FullName
+          javac --release 21 -encoding UTF-8 -cp $jar -d test-output @sources
+          if ($LASTEXITCODE) { throw 'Compilation failed' }
+          foreach ($check in 'WorkerVisualTest','WorkerRemainsTest','MobilizationTest','RepairTest') {
+            & './portable/runtime/bin/java.exe' -Xmx512m -ea '-Djava.awt.headless=true' -cp "test-output;$jar" "GamePackage.$check"
+            if ($LASTEXITCODE) { throw "$check failed" }
+          }
