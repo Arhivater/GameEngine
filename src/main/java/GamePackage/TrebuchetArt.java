@@ -48,6 +48,10 @@ final class TrebuchetArt {
     private void frame(double phase, double release, double roll, double collapse, boolean loaded) {
         double far = fx >= 0 ? -1 : 1;
         double rear = fy >= 0 ? -15 : 15;
+        // Both timber trestles hinge outwards about their own side rails.
+        double fall = collapse * (Math.PI/2 + 2*Math.atan2(5, 26));
+        double pinHeight = 11 + 26*Math.cos(fall) + 5*Math.sin(fall);
+        double span = 11 + 26*Math.sin(fall) - 5*Math.cos(fall);
         double pivot = 37 - 31*collapse;
         double angle = (.31 + release*2.15 + .045*Math.sin(phase))*(1-collapse);
         double reach = 33*Math.cos(angle);
@@ -55,8 +59,8 @@ final class TrebuchetArt {
         double wave = Math.sin(phase-.45)*5*(1-collapse);
         for (int layer = 0; layer < 2; layer++) {
             double side = layer == 0 ? far : -far;
-            double offset = side*(6 + 17*collapse);
-            Point pin = at(0, offset, pivot);
+            double offset = side*span;
+            Point pin = at(0, offset, pinHeight);
             beam(at(-18,side*11,11), at(18,side*11,11));
             for (double end : new double[]{rear, -rear}) {
                 beam(at(end,side*11,11), pin);
@@ -68,7 +72,7 @@ final class TrebuchetArt {
                 for (double end : new double[]{rear, -rear}) {
                     beam(at(end,-11,9), at(end,11,9));
                 }
-                beam(pin, at(0,-offset,pivot));
+                beam(at(0,-6,pivot), at(0,6,pivot));
                 Point tip = at(-reach, 0, pivot+lift);
                 Point weight = at(reach*.37, 0, pivot-lift*.37);
                 beam(tip, weight);
@@ -86,7 +90,7 @@ final class TrebuchetArt {
                 }
             } else {
                 double x = pin.x;
-                double length = Math.min(pivot - 1, 21);
+                double length = Math.min(pinHeight - 1, 21);
                 double y = pin.y;
                 poly(g, 0x244785, x-5,y,x+5,y,x+wave+6,y+length*.8,x+wave,y+length,x+wave-5,y+length*.8);
                 diamond(g, GOLD, x+wave*.6,y+length*(.55+.12*Math.cos(phase)),3);

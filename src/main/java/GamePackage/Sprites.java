@@ -687,7 +687,7 @@ class Sprites {
         return p.look<140 && (p.type==Shield || p.type==Captain || p.type==Guard);
     }
 
-    private static void shield(Graphics2D g,double elbowX,double elbowY,double wristX,double wristY,
+    static void shield(Graphics2D g,double elbowX,double elbowY,double wristX,double wristY,
                                double fx,double fy,double inspect,boolean heavy) {
         double x=elbowX*.32+wristX*.68+fy*1.9+fx*.6;
         double y=elbowY*.32+wristY*.68-.9;

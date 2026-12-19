@@ -23,8 +23,8 @@ final class Aftermath {
         // Non-strike traces already carry two unused direction components.
         int dx = 0;
         int dy = 0;
-        if (e.origin == Trebuchet) {
-            int facing = Gait.moving(e) ? e.facing : e.shownFacing;
+        if (e.mobile()) {
+            int facing = Gait.moving(e) ? GameEntity.direction(Map.dx[e.movedir], Map.dy[e.movedir]) : e.shownFacing;
             dx = (int) Math.round(1000 * Math.cos(facing * Math.PI / 8));
             dy = (int) Math.round(1000 * Math.sin(facing * Math.PI / 8));
         }
@@ -60,6 +60,15 @@ final class Aftermath {
         items.removeIf(t->m.tick-t.born>=(t.strike ? 15:t.type.ticksToMove==0 ? 100:ttl));
     }
 
+    private record Fall(GamePrototype type, int direction, double progress, boolean bones) {}
+    private final java.util.LinkedHashMap<Fall, java.awt.image.BufferedImage> fallen =
+            new java.util.LinkedHashMap<>(128, .75f, true) {
+                @Override
+                protected boolean removeEldestEntry(java.util.Map.Entry<Fall, java.awt.image.BufferedImage> e) {
+                    return size() > 256;
+                }
+            };
+
     void draw(Graphics2D g,Mission m,int mode)
     {
         Camera camera=new Camera(m);
@@ -88,37 +97,21 @@ final class Aftermath {
                 f.translate(x,y);
                 f.scale(1,1/Game.PITCH);
                 if(t.strike) flourish(f,t,age,mode,camera.heading());
-                else if (t.type == Trebuchet) {
-                    int facing = camera.facing(GameEntity.direction(t.dx, t.dy));
-                    int pose = Math.floorMod(t.born / 5 + t.seed * 713 + 331, Animation.POSES);
-                    f.translate(0, (3 - 8*m.map().altitude[t.x][t.y])*Game.PITCH);
-                    TrebuchetArt.wreck(f, facing, age, pose);
-                }
-                else if(age<m.rules.get(Scenario.Key.BODY)*Mission.SECOND)
-                {
-                    double k=Math.min(1,age/(mode==0 ? 12.:5.));
-                    f.scale(t.seed%2==0 ? 1:-1,1);
-                    oval(f,0x99110f20,0,0,24,7);
-                    f.translate(0,-20+16*k);
-                    f.rotate(1.48*k*k);
-                    for(int i:new int[]{-1,1}) line(f,0x543328,6,3*i,5,6*i,17);
-                    poly(f,INK,-10,-12,9,-12,11,9,-9,10);
-                    box(f,0x25457b,-8,-10,16,19);
-                    box(f,BRASS,-8,3,16,2);
-                    oval(f,0x824934,0,-15,8,7);
-                    oval(f,t.type==Worker ? 0xda953b:0x828398,0,-18,8,5);
-                    line(f,0xb5a98f,4,-7,-8,-10,5);
-                    if(t.type==Guard || t.type==Shield || t.type==Captain) diamond(f,0xc59852,8,2,9);
-                    if(t.type==Archer) f.drawArc(-6,-18,24,29,270,180);
-                }
                 else {
-                    f.rotate(t.seed%5*.21-.45);
-                    oval(f,0x6923222c,0,0,19,7);
-                    oval(f,0xc4ae89,-13,0,6,5);
-                    box(f,INK,-15,-2,3,2);
-                    line(f,0xa89977,3,-8,0,11,0);
-                    for(int j=0;j<4;j++) line(f,0xb5aa8b,2,-6+4*j,-4,-7+4*j,4);
-                    for(int s:new int[]{-1,1}) line(f,0x988b74,2,8,1,18,s*4);
+                    int facing = camera.facing(GameEntity.direction(t.dx, t.dy));
+                    int rise = m.map().elevation != null && m.map().elevation.levelGround(t.x,t.y)
+                            ? 8 * m.map().altitude[t.x][t.y] : 0;
+                    f.translate(0, (3 - rise)*Game.PITCH);
+                    if (t.type == Trebuchet) {
+                        int pose = Math.floorMod(t.born / 5 + t.seed * 713 + 331, Animation.POSES);
+                        TrebuchetArt.wreck(f, facing, age, pose);
+                    } else {
+                        boolean bones = age >= m.rules.get(Scenario.Key.BODY)*Mission.SECOND;
+                        double progress = bones ? 1 : Math.min(1, age/(mode == 0 ? 12. : 5.));
+                        var key = new Fall(t.type, facing, progress, bones);
+                        var image = fallen.computeIfAbsent(key, k -> FallArt.render(k.type,k.direction,k.progress,k.bones));
+                        f.drawImage(image, -Sprites.FOOT_X, -Sprites.FOOT_Y, null);
+                    }
                 }
             }
             f.dispose();

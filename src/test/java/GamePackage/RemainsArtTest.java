@@ -10,7 +10,7 @@ import static GamePackage.Scenario.Key.*;
 final class RemainsArtTest {
     private static BufferedImage render(Mission m, int d) {
         m.cameraTurn = d;
-        var image = new BufferedImage(136, 108, BufferedImage.TYPE_INT_ARGB);
+        var image = new BufferedImage(136, 128, BufferedImage.TYPE_INT_ARGB);
         var g = Art.brush(image);
         g.translate(Sprites.FOOT_X, Sprites.FOOT_Y);
         g.scale(1, Game.PITCH);
@@ -32,27 +32,32 @@ final class RemainsArtTest {
         int body = m.rules.get(BODY)*Mission.SECOND;
         int ttl = body + m.rules.get(BONES)*Mission.SECOND;
         int[] ages = {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,body-1,body,ttl-1};
-        var sheet = new BufferedImage(136*ages.length,108*16,BufferedImage.TYPE_INT_RGB);
+        var sheet = new BufferedImage(136*ages.length,128*16,BufferedImage.TYPE_INT_RGB);
         var g = Art.brush(sheet);
         int[][] settled = new int[16][];
-        var blank = new int[136*108];
+        var blank = new int[136*128];
         for (int i = 0; i < ages.length; i++) {
             m.tick = ages[i];
             m.aftermath.step(m);
+            Mission before = m;
             if (m.tick == 8 || m.tick == body || m.tick == ttl - 1) {
                 m = MissionTest.resume(m);
             }
             for (int d = 0; d < 16; d++) {
                 var image = render(m,d);
+                assert !HumanAnimationTest.border(image) : type.id() + " edge " + d;
                 var pixels = KingdomTest.pixels(image);
                 assert !Arrays.equals(blank, pixels);
+                if (before != m) {
+                    assert Arrays.equals(pixels, KingdomTest.pixels(render(before,d))) : "changed on reload";
+                }
                 if (m.tick == 16) {
                     settled[d] = pixels;
                 } else if (m.tick > 16 && (type == Trebuchet || m.tick < body)) {
                     assert Arrays.equals(settled[d], pixels) : type.id() + " drift " + d;
                 }
-                Art.box(g, (d+i)%2 == 0 ? 0x32424a : 0x403739, i*136,d*108,136,108);
-                g.drawImage(image,i*136,d*108,null);
+                Art.box(g, (d+i)%2 == 0 ? 0x32424a : 0x403739, i*136,d*128,136,128);
+                g.drawImage(image,i*136,d*128,null);
             }
         }
         g.dispose();
@@ -67,6 +72,10 @@ final class RemainsArtTest {
     }
 
     public static void main(String[] args) throws Exception {
-        review(Trebuchet);
+        for (var type : Types) {
+            if (type.Alignment == Race.Human && type.ticksToMove > 0) {
+                review(type);
+            }
+        }
     }
 }
