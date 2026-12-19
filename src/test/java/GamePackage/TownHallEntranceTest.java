@@ -11,10 +11,14 @@ import javax.imageio.ImageIO;
 
 final class TownHallEntranceTest {
     private static BufferedImage model(Mission mission,double heading,int phase) {
+        return model(mission,heading,phase,0);
+    }
+
+    private static BufferedImage model(Mission mission,double heading,int phase,int clock) {
         var image=new BufferedImage(410,350,BufferedImage.TYPE_INT_ARGB);
         var graphics=Art.brush(image);
         graphics.translate(205,240);
-        TownHall.draw(graphics,mission.keep,heading,phase,0);
+        TownHall.draw(graphics,mission.keep,heading,phase,clock);
         graphics.dispose();
         return image;
     }
@@ -32,6 +36,29 @@ final class TownHallEntranceTest {
             if ((pixel>>>24)>200 && b>g+18 && g>r+12) count++;
         }
         return count;
+    }
+
+    private static void belfryRoof(Mission mission) {
+        for (int angle=0;angle<64;angle++) {
+            double heading=angle/4.;
+            double radians=Math.PI/2-heading*Math.PI/8;
+            double cos=Math.cos(radians), sin=Math.sin(radians);
+            int x=205+(int)Math.round(-18*cos-29*sin);
+            int apex=240+(int)(Math.round(-29*cos+18*sin)*.46)-68-73;
+            for (int wind=0;wind<Animation.POSES;wind++) {
+                var image=model(mission,heading,-1,wind*3);
+                boolean visible=false;
+                for (int y=apex-37;y<apex+13;y++) for (int px=x-18;px<=x+18;px++) {
+                    int c=image.getRGB(px,y);
+                    int r=c>>16&255, g=c>>8&255, b=c&255;
+                    if ((c>>>24)<180 || b<=g+17 || g<=r+12) continue;
+                    assert y<apex+1 : "blue flag crosses the roof peak at "+heading+" / "+wind;
+                    visible=true;
+                }
+                assert visible : "flag missing at "+heading+" / "+wind;
+                assert !HumanAnimationTest.border(image) : "raised flag clipped at "+heading+" / "+wind;
+            }
+        }
     }
 
     private static void preview(Mission mission,Path folder) throws Exception {
@@ -80,6 +107,7 @@ final class TownHallEntranceTest {
         }
         assert sideCanopy(model(mission,12,-1),true)==0 && sideCanopy(model(mission,12,-1),false)==0;
 
+        belfryRoof(mission);
         if(args.length>0) preview(mission,Path.of(args[0]));
         System.out.println("T1: inspected 64 quarter-directions; door opens from the front only; canopy stays visible on both side angles.");
     }

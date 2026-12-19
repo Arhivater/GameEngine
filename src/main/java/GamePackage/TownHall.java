@@ -355,14 +355,17 @@ final class TownHall {
 
     private static void bellDeck(Graphics2D g, Projection p, int half, int y, boolean cottage) {
         int edge=half+2;
+        // The T1 ridge reaches within five units of its deck. Its fascia
+        // fits into that clearance instead of drawing a stroke into the tiles.
+        int thickness=cottage ? 4:7;
         // The bottom of each upright meets this one physical deck.
         var side=p;
         for (int i=0; i<4; i++,side=side.next()) {
             if (side.cos<.001) continue;
             var fascia=side.face(g,edge);
-            box(fascia,BEAM,-edge,y,2*edge,7);
+            box(fascia,BEAM,-edge,y,2*edge,thickness);
             line(fascia,0x96673f,2,-edge,y+2,edge,y+2);
-            line(fascia,INK,1.5,-edge,y+7,edge,y+7);
+            line(fascia,INK,1.5,-edge,y+thickness-(cottage ? .75:0),edge,y+thickness-(cottage ? .75:0));
             fascia.dispose();
         }
         var deck=(Graphics2D)g.create();
@@ -419,8 +422,12 @@ final class TownHall {
         for (int u:new int[]{-half,half}) for (int v:new int[]{-half,half}) {
             var post=point(view,0,u,v,0);
             frame.add(new BellFramePart(post.depth,() -> {
-                line(g,INK,8,post.x,y-41+post.y,post.x,y+3+post.y);
-                line(g,post.depth<0 ? BEAM:EDGE,4,post.x,y-41+post.y,post.x,y+2+post.y);
+                var upright=(Graphics2D)g.create();
+                if (cottage) upright.clip(new java.awt.geom.Rectangle2D.Double(
+                        post.x-5,y-46+post.y,10,49));
+                line(upright,INK,8,post.x,y-41+post.y,post.x,y+3+post.y);
+                line(upright,post.depth<0 ? BEAM:EDGE,4,post.x,y-41+post.y,post.x,y+2+post.y);
+                upright.dispose();
             }));
         }
         frame.sort(java.util.Comparator.comparingDouble(BellFramePart::depth));
@@ -1170,15 +1177,26 @@ final class TownHall {
             int x0=p.x(us[i],vs[i]), x1=p.x(us[j],vs[j]);
             if (x0<=x1) continue;
             double d0=p.depth(us[i],vs[i])*HALL_PITCH, d1=p.depth(us[j],vs[j])*HALL_PITCH;
-            double y0=cottageRoofHeight(us[i])+d0+2, y1=cottageRoofHeight(us[j])+d1+2;
-            poly(g,i%2==0 ? 0x895335:0x613a28,x0,-73+d0,x1,-73+d1,x1,y1,x0,y0);
+            double y0=cottageRoofHeight(us[i])+d0, y1=cottageRoofHeight(us[j])+d1;
+            var wall=(Graphics2D)g.create();
+            var face=new java.awt.geom.Path2D.Double();
+            face.moveTo(x0,-73+d0);
+            face.lineTo(x1,-73+d1);
+            face.lineTo(x1,y1);
+            face.lineTo(x0,y0);
+            face.closePath();
+            // The shaft meets the tiles flush; round stroke caps cannot
+            // escape the physical face and leave lines across the roof.
+            wall.clip(face);
+            clipCottageSlope(wall,p,left);
+            poly(wall,i%2==0 ? 0x895335:0x613a28,x0,-73+d0,x1,-73+d1,x1,y1,x0,y0);
             for (int board=0; board<=4; board++) {
                 double t=board/4.;
                 double x=x0+(x1-x0)*t, depth=d0+(d1-d0)*t;
-                double bottom=cottageRoofHeight((int)Math.round(us[i]+(us[j]-us[i])*t))+depth+1;
-                line(g,board==0 || board==4 ? INK:0x553623,board==0 || board==4 ? 2:1,x,-73+depth,x,bottom);
+                double bottom=y0+(y1-y0)*t;
+                line(wall,board==0 || board==4 ? INK:0x553623,board==0 || board==4 ? 2:1,x,-73+depth,x,bottom);
             }
-            line(g,EDGE,1.5,x0,y0-1,x1,y1-1);
+            wall.dispose();
         }
     }
 
@@ -1201,16 +1219,22 @@ final class TownHall {
         double deck=-73+depth;
         double height=cottageRoofHeight(u);
         double roof=height+depth;
-        // A small shoe is cut to the pitch and the post ends precisely on it.
-        int[] us={u-3,u+3,u+3,u-3}, vs={v-3,v-3,v+3,v+3};
-        double[] shoe=new double[8];
-        for (int i=0; i<4; i++) {
-            shoe[2*i]=p.cos*us[i]+p.sin*vs[i];
-            shoe[2*i+1]=cottageRoofHeight(us[i])+(p.cos*vs[i]-p.sin*us[i])*HALL_PITCH-.7;
-        }
-        poly(foot,0x56352a,shoe);
-        line(foot,INK,6,x,deck-1,x,roof-2.5);
-        line(foot,0x965132,3.8,x,deck-1,x,roof-2.5);
+        // Cut the base on the pitch instead of painting a dark shoe over the tiles.
+        // Trim the timber and its outline on the same roof plane as its shoe.
+        // Clipping only the far slope leaves stroke caps on top of near tiles.
+        double left=x-3.5, right=x+3.5;
+        double slope=(44./60.)*Math.signum(u)*p.cos;
+        var end=new java.awt.geom.Path2D.Double();
+        end.moveTo(left,deck-8);
+        end.lineTo(right,deck-8);
+        end.lineTo(right,roof+slope*3.5);
+        end.lineTo(left,roof-slope*3.5);
+        end.closePath();
+        var post=(Graphics2D)foot.create();
+        post.clip(end);
+        line(post,INK,6,x,deck-1,x,roof+3);
+        line(post,0x965132,3.8,x,deck-1,x,roof+3);
+        post.dispose();
         if (height>-59) {
             // Each knee brace belongs to one upright, not a strip across the roof.
             double bx=p.cos*(u+inset)+p.sin*v, bd=(p.cos*v-p.sin*(u+inset))*HALL_PITCH;
@@ -1303,8 +1327,13 @@ final class TownHall {
         bellFrame(tower,p,19,foot-5,age,true);
         if (damage==3) roofDamage(tower,p,foot-48,27);
         else {
+            int apex=foot-73;
             towerRoof(tower,p,27,foot-48,25,0x854032,false);
-            pennant(tower,p.next().next(),0,foot-86,tick);
+            // The old cloth started only 13 units above the apex and was
+            // 20 units tall: it extended through the roof even at rest.
+            int flagTop=apex-39;
+            line(tower,BEAM,2.4,0,apex-.6,0,flagTop-2);
+            pennant(tower,p.next().next(),0,flagTop,tick);
         }
         tower.dispose();
         if (flueInFront) cottageChimney(g,p,tick);
