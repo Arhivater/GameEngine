@@ -6,6 +6,8 @@
 
 **Начинаете с описания или эскиза?** Используйте [производственный маршрут от наброска до игры](building-from-sketch.md).
 
+Для рисования отдельных граней, мелкого декора и объёмных эскизов можно использовать [пиксельную сетку 2:1](pixel-art-2-to-1.md). Это не замена штатной проекции при поворотах камеры.
+
 ## Золотой стандарт: ратуши Людей Т1–Т3
 
 Эталон зафиксирован в [`49a0a29`](https://github.com/Arhivater/GameEngine/commit/49a0a293d47c450c291b15de0d45b98f90f424db): [геометрия и материалы ратуши](https://github.com/Arhivater/GameEngine/blob/49a0a293d47c450c291b15de0d45b98f90f424db/src/main/java/GamePackage/TownHall.java) и [контрольные проверки](https://github.com/Arhivater/GameEngine/blob/49a0a293d47c450c291b15de0d45b98f90f424db/src/test/java/GamePackage/TownHallTest.java). Для точного воспроизведения собери этот коммит командой `python3 build.py`. Готовую сборку ищи [в README](https://github.com/Arhivater/GameEngine#актуальная-сборка-для-теста); для сверки Т2 нужна сборка, в которой уже есть правка одного входа.
